@@ -1,0 +1,11 @@
+.vscode/
+
+# Caches
+__pycache__/
+
+# Databases
+db.sqlite3
+
+# Environment variables
+.env
+venv/
