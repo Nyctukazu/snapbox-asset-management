@@ -1,0 +1,65 @@
+/* tokens.css: owned by one person. Values come from the Figma "Theme" variables. */
+
+:root,
+[data-theme="normal"] {
+  --surface:        #FFF8F3;
+  --bg:             #FAD6B6;
+  --surface-raised: #FFF8F3;
+  --border:         #5A5F82;
+  --text:           #34374B;
+  --text-muted:     #676C8F;
+  --text-accent:    #34374B;
+  --accent:         #FF8800;
+  --button-hover:   #FFC47A;
+  --admin-banner:   #FFC300;
+  --error-color:    #FF6B5B;
+  --warn-color:     #FFC300;
+  --pass-color:     #8FD65A;
+}
+
+[data-theme="admin"] {
+  --surface:        #34374B;
+  --bg:             #161826;
+  --surface-raised: #444864;
+  --text:           #FFF8F3;
+  --text-muted:     #B8BCD6;
+  --admin-banner:   #FFF8F3;
+  /* border, text-accent, accent, button-hover, error, warn, pass
+     are identical in both modes, so they're inherited from :root */
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter_24pt_regular.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter_24pt_medium.woff2") format("woff2");
+  font-weight: 500; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter_24pt_semi_bold.woff2") format("woff2");
+  font-weight: 600; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter_24pt_bold.woff2") format("woff2");
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter_24pt_light_italic.woff2") format("woff2");
+  font-weight: 300; font-style: italic; font-display: swap;
+}
+
+:root {
+  --font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --h1-size: 1.5rem;     --h1-weight: 700; --h1-spacing: 0.5em;
+  --h2-size: 1.125rem;   --h2-weight: 600; --h2-spacing: 0.25em;
+  --h3-size: 0.875rem;   --h3-weight: 600; --h3-spacing: 0.1em;
+  --p-size: 0.75rem;     --p-weight: 400;  --p-spacing: 0;
+  --secondary-size: 0.5rem; --secondary-weight: 300; --secondary-spacing: 0;
+}
