@@ -1,0 +1,21 @@
+/* SnapBox · Custodian list. Layout, chips, footer come from inventory.css. */
+
+.inv-person {
+  display: flex; gap: 12px; padding: 12px 14px 12px 12px;
+  background: var(--surface); border-radius: 20px;
+}
+.inv-person__avatar {
+  flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%;
+  background: var(--text-muted); color: var(--surface);
+  font-size: 1rem; font-weight: 700; text-transform: uppercase;
+}
+.inv-person__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.inv-person__name { display: flex; align-items: center; gap: 8px; }
+.inv-person__title { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.inv-person__email { font-size: var(--h3-size); color: var(--text-muted); overflow-wrap: anywhere; }
+.inv-person__meta  { font-size: var(--h3-size); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .inv-person { transition: transform 0.12s ease; }
+  .inv-person:active { transform: scale(0.98); }
+}

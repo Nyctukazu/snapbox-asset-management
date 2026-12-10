@@ -1,0 +1,33 @@
+{% for c in custodians %}
+<a class="inv-person" href="{{ c.get_absolute_url }}">
+  <span class="inv-person__avatar" aria-hidden="true">{{ c.initials }}</span>
+
+  <span class="inv-person__info">
+    <span class="inv-person__name">
+      <span class="inv-person__title">{{ c.name }}</span>
+      <span class="inv-chip">
+        {% include "core/partials/icon.html" with name="box" size=12 %}{{ c.asset_count }} asset{{ c.asset_count|pluralize }}
+      </span>
+    </span>
+    <span class="inv-person__email">{{ c.email }}</span>
+    <span class="inv-person__meta">
+      {% if c.ministry %}{{ c.ministry }}{% endif %}{% if c.ministry and c.phone %} · {% endif %}{% if c.phone %}{{ c.phone }}{% endif %}
+    </span>
+  </span>
+</a>
+{% empty %}
+  <p class="inv-empty">No custodians match this filter.</p>
+{% endfor %}
+
+{% if custodians %}
+<div class="inv-foot">
+  <p class="inv-foot__count">Showing {{ shown }} of {{ total }}</p>
+  {% if next_page %}
+    <button type="button" class="inv-foot__more"
+            hx-get="?filter={{ current }}&page={{ next_page }}"
+            hx-target="closest .inv-foot" hx-swap="outerHTML" hx-disabled-elt="this">
+      Load more
+    </button>
+  {% endif %}
+</div>
+{% endif %}

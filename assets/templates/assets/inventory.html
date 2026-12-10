@@ -2,7 +2,6 @@
 {% load static %}
 
 {% block title %}Inventory{% endblock %}
-
 {% block header %}{% endblock %}
 
 {% block page_css %}
@@ -10,16 +9,34 @@
 {% endblock %}
 
 {% block content %}
-<div class="inventory">
+{% url 'custody:list' as u_custodians %}
 
-  <header class="inventory__header">
-    <h1 class="home__title">Inventory</h1>
-  </header>
+<main class="inv">
+  <h1 class="inv__title">Inventory</h1>
 
+  <nav class="inv-seg" aria-label="Inventory view">
+    <a class="inv-seg__tab is-active" href="{{ request.path }}" aria-current="page">Inventory</a>
+    <a class="inv-seg__tab" href="{% url 'custody:custodian' %}">Custodian</a>
+  </nav>
 
-</div>
+  <div class="inv-filters" role="group" aria-label="Filter by status">
+    {% for slug, label in filters %}
+      <a class="inv-filter{% if slug == status %} is-active{% endif %}"
+         href="?status={{ slug }}"
+         hx-get="?status={{ slug }}" hx-target="#inv-list" hx-swap="innerHTML"
+         hx-push-url="true" hx-indicator="#inv-list"
+         {% if slug == status %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  <h2 class="inv__label">Assets</h2>
+
+  <div id="inv-list" class="inv-list">
+    {% include "assets/partials/list.html" %}
+  </div>
+</main>
 {% endblock %}
 
 {% block page_js %}
-<script src="{% static 'assets/js/inventory.js' %}"></script>
+<script src="{% static 'assets/js/inventory.js' %}" defer></script>
 {% endblock %}

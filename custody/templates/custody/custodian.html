@@ -1,0 +1,43 @@
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block title %}Custodians{% endblock %}
+{% block header %}{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'assets/css/inventory.css' %}">  {# shared layout #}
+<link rel="stylesheet" href="{% static 'custody/css/custodian.css' %}">
+{% endblock %}
+
+{% block content %}
+{% url 'assets:list' as u_inventory %}
+
+<main class="inv">
+  <h1 class="inv__title">Custodian</h1>
+
+  <nav class="inv-seg" aria-label="Inventory view">
+    <a class="inv-seg__tab" href="{{ u_inventory|default:'#' }}">Inventory</a>
+    <a class="inv-seg__tab is-active" href="{{ request.path }}" aria-current="page">Custodian</a>
+  </nav>
+
+  <div class="inv-filters" role="group" aria-label="Filter custodians">
+    {% for slug, label in filters %}
+      <a class="inv-filter{% if slug == current %} is-active{% endif %}"
+         href="?filter={{ slug }}"
+         hx-get="?filter={{ slug }}" hx-target="#inv-list" hx-swap="innerHTML"
+         hx-push-url="true" hx-indicator="#inv-list"
+         {% if slug == current %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  <h2 class="inv__label">Custodians</h2>
+
+  <div id="inv-list" class="inv-list">
+    {% include "custody/partials/list.html" %}
+  </div>
+</main>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% static 'assets/js/inventory.js' %}" defer></script>  {# shared chip behavior #}
+{% endblock %}

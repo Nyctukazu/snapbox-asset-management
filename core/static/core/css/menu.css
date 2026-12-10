@@ -99,3 +99,4 @@ body { background: var(--bg); }
 .menu-page__signout:hover { background: var(--button-hover); color: var(--text); }
 .menu-page__signout:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 .menu-page__version { margin: 0; text-align: center; color: var(--text-muted); }
+

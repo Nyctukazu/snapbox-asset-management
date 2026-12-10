@@ -1,0 +1,53 @@
+{% for asset in assets %}
+<a class="inv-card" href="{{ asset.get_absolute_url }}">
+  <span class="inv-card__photo">
+    {% if asset.photo_url %}
+      <img src="{{ asset.photo_url }}" alt="" loading="lazy">
+    {% else %}
+      {% include "core/partials/icon.html" with name=asset.icon|default:"box" size=26 %}
+    {% endif %}
+  </span>
+
+  <span class="inv-card__info">
+    <span class="inv-card__name">
+      <span class="inv-card__title">{{ asset.name }}</span>
+      {% include "core/partials/icon.html" with name="chevron-right" size=18 %}
+    </span>
+
+    <span class="inv-card__chips">
+      <span class="inv-chip inv-chip--{{ asset.status }}">
+        {% include "core/partials/icon.html" with name=asset.status_icon size=12 %}{{ asset.get_status_display }}
+      </span>
+      <span class="inv-chip inv-chip--{{ asset.condition }}">
+        {% include "core/partials/icon.html" with name=asset.condition_icon size=12 %}{{ asset.get_condition_display }}
+      </span>
+    </span>
+
+    <span class="inv-card__meta">
+      <span class="inv-card__code">{{ asset.code }}</span>
+      {% if asset.custodian_name %}
+        {% include "core/partials/icon.html" with name="user" size=14 %}
+        <strong>{{ asset.custodian_name }}</strong>
+      {% elif asset.location %}
+        {% include "core/partials/icon.html" with name="pin" size=14 %}
+        <span>{{ asset.location }}</span>
+      {% endif %}
+    </span>
+  </span>
+</a>
+{% empty %}
+  <p class="inv-empty">No assets match this filter.</p>
+{% endfor %}
+
+{% if assets %}
+<div class="inv-foot">
+  <p class="inv-foot__count">Showing {{ shown }} of {{ total }}</p>
+  {% if next_page %}
+    <button type="button" class="inv-foot__more"
+            hx-get="?status={{ status }}&page={{ next_page }}"
+            hx-target="closest .inv-foot" hx-swap="outerHTML" hx-disabled-elt="this">
+      Load more
+    </button>
+  {% endif %}
+</div>
+{% endif %}
