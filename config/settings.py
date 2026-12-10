@@ -8,7 +8,17 @@ load_dotenv(BASE_DIR / '.env')
 SECRET_KEY = os.environ['SECRET_KEY']
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 AUTH_USER_MODEL = "accounts.User"
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -69,6 +79,9 @@ DATABASES = {
     }
 }
 
+LOGIN_URL = "accounts:login"          # where @login_required sends logged-out users
+LOGIN_REDIRECT_URL = "core:home"      # where to go after a successful login
+LOGOUT_REDIRECT_URL = "accounts:login"
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators

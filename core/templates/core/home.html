@@ -15,13 +15,13 @@
   <header class="home__header">
     <h1 class="home__title">Home</h1>
     <a href="#" class="icon-btn" aria-label="Notifications ({{ unread_notifications }} unread)">
-      {% include "core/_icon.html" with name="bell" size=24 %}
+      {% include "core/partials/icon.html" with name="bell" size=24 %}
       {% if unread_notifications %}<span class="badge">{{ unread_notifications }}</span>{% endif %}
     </a>
   </header>
 
   <a href="#" class="search-fab" aria-label="Search assets">
-    {% include "core/_icon.html" with name="search" size=26 %}
+    {% include "core/partials/icon.html" with name="search" size=26 %}
   </a>
 
   <section class="greeting">
@@ -41,17 +41,17 @@
       <span class="kpi__row"><span class="kpi__value">{{ kpis.checked_out }}</span><span class="kpi__chev">›</span></span></a>
     <a href="#" class="kpi"><span class="kpi__label">Needs Attention</span>
       <span class="kpi__row"><span class="kpi__value">{{ kpis.attention }}</span>
-        {% include "core/_icon.html" with name="warning" size=20 %}<span class="kpi__chev">›</span></span></a>
+        {% include "core/partials/icon.html" with name="warning" size=20 %}<span class="kpi__chev">›</span></span></a>
   </section>
 
   <!-- Quick actions -->
   <section class="quick" aria-labelledby="qa-title">
     <h2 class="h3" id="qa-title">Quick actions</h2>
     <div class="quick__grid">
-      <a href="#" class="qa">{% include "core/_icon.html" with name="edit" size=24 %}<span>Manage Labels</span></a>
-      <a href="#" class="qa">{% include "core/_icon.html" with name="export" size=24 %}<span>Export Reports</span></a>
+      <a href="#" class="qa">{% include "core/partials/icon.html" with name="edit" size=24 %}<span>Manage Labels</span></a>
+      <a href="#" class="qa">{% include "core/partials/icon.html" with name="export" size=24 %}<span>Export Reports</span></a>
       {% if can_use_admin_mode %}
-      <a href="#" class="qa qa--admin">{% include "core/_icon.html" with name="admin" size=24 %}<span>Admin Mode</span></a>
+      <a href="#" class="qa qa--admin">{% include "core/partials/icon.html" with name="admin" size=24 %}<span>Admin Mode</span></a>
       {% endif %}
     </div>
   </section>
@@ -131,7 +131,7 @@
   <section class="panel" aria-labelledby="attn-title">
     <header class="panel__head"><h2 id="attn-title">Needs Attention</h2><a href="#">View all</a></header>
     {% for asset in needs_attention %}
-      {% include "core/_asset_row.html" %}
+      {% include "core/partials/asset_row.html" %}
       {% if not forloop.last %}<hr class="divider">{% endif %}
     {% endfor %}
   </section>
@@ -156,7 +156,7 @@
       </div>
       <hr class="divider divider--inset">
       {% endif %}
-      {% for asset in entry.assets %}{% include "core/_asset_row.html" %}{% endfor %}
+      {% for asset in entry.assets %}{% include "core/partials/asset_row.html" %}{% endfor %}
     </article>
     {% if not forloop.last %}<hr class="divider">{% endif %}
     {% endfor %}

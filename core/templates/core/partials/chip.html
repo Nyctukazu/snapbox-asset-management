@@ -1,8 +1,8 @@
 {% comment %}Usage: {% include "core/_chip.html" with kind="available" %}{% endcomment %}
-{% if kind == "available" %}<span class="chip chip--available">{% include "core/_icon.html" with name="check" size=12 %}Available</span>
-{% elif kind == "checked_out" %}<span class="chip chip--checked-out">{% include "core/_icon.html" with name="swap" size=12 %}Checked Out</span>
-{% elif kind == "needs_repair" %}<span class="chip chip--warn">{% include "core/_icon.html" with name="wrench" size=12 %}Needs repair</span>
-{% elif kind == "unusable" %}<span class="chip chip--error">{% include "core/_icon.html" with name="ban" size=12 %}Unusable</span>
-{% elif kind == "damaged" %}<span class="chip chip--error">{% include "core/_icon.html" with name="warning" size=12 %}Damaged</span>
-{% elif kind == "good" %}<span class="chip chip--outline">{% include "core/_icon.html" with name="check" size=12 %}Good</span>
+{% if kind == "available" %}<span class="chip chip--available">{% include "core/partials/icon.html" with name="check" size=12 %}Available</span>
+{% elif kind == "checked_out" %}<span class="chip chip--checked-out">{% include "core/partials/icon.html" with name="swap" size=12 %}Checked Out</span>
+{% elif kind == "needs_repair" %}<span class="chip chip--warn">{% include "core/partials/icon.html" with name="wrench" size=12 %}Needs repair</span>
+{% elif kind == "unusable" %}<span class="chip chip--error">{% include "core/partials/icon.html" with name="ban" size=12 %}Unusable</span>
+{% elif kind == "damaged" %}<span class="chip chip--error">{% include "core/partials/icon.html" with name="warning" size=12 %}Damaged</span>
+{% elif kind == "good" %}<span class="chip chip--outline">{% include "core/partials/icon.html" with name="check" size=12 %}Good</span>
 {% endif %}

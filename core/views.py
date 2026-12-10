@@ -10,6 +10,24 @@ from django.shortcuts import render
 # ---------------------------------------------------------------------------
 
 
+ROLE_KINDS = {
+    "Inventory Manager": "inventory",
+    "Assignment Officer": "assignment",
+}
+
+
+def _role_chips(user):
+    """Operational roles only. Admin roles stay hidden here and live behind
+    Admin Mode. Everyone is at least a Viewer."""
+    if user.is_viewer_only:
+        return [{"label": "Viewer", "kind": "viewer"}]
+    chips = [
+        {"label": r.name, "kind": ROLE_KINDS.get(r.name, "viewer")}
+        for r in user.roles.filter(is_admin=False)
+    ]
+    return chips or [{"label": "Viewer", "kind": "viewer"}]
+
+
 def _greeting(now=None):
     hour = (now or datetime.now()).hour
     if hour < 12:
@@ -75,15 +93,11 @@ def home(request):
     context = {
         "active_nav": "home",
         "greeting": _greeting(),
-        "display_name": user.first_name or user.get_username(),
+        "display_name": user.first_name or user.email,
         "unread_notifications": 3,
-        # Replace with the user's real operational roles (accounts app).
-        "roles": [
-            {"label": "Inventory Manager", "kind": "inventory"},
-            {"label": "Assignment Officer", "kind": "assignment"},
-        ],
-        # Replace with a real permission check (Admin Mode requires re-auth).
-        "can_use_admin_mode": True,
+        "roles": _role_chips(user),
+        # Admin Mode itself re-checks this and requires email verification.
+        "can_use_admin_mode": user.can_enter_admin_mode,
         "kpis": kpis,
         "audit": {"percent": 72, "days": 90, "heatmap": _heatmap()},
         "status": _status_breakdown(available, checked_out, attention),

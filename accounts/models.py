@@ -126,6 +126,16 @@ class User(AbstractBaseUser):
                 .values_list("permission_code", flat=True)
             )
         return code in self._perm_codes
+    
+    @property
+    def is_staff(self):
+        return self.is_superadmin and self.is_active
+
+    def has_perm(self, perm, obj=None):
+        return self.is_superadmin
+
+    def has_module_perms(self, app_label):
+        return self.is_superadmin
 
 
 class UserRole(models.Model):

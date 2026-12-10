@@ -1,0 +1,14 @@
+{# Expects `asset` in context. TODO: link to the asset detail page. #}
+<a class="asset-row" href="#" aria-label="{{ asset.name }}">
+  <span class="asset-row__photo">
+    {% if asset.photo_url %}<img src="{{ asset.photo_url }}" alt="">{% else %}{% include "core/partials/icon.html" with name=asset.icon size=26 %}{% endif %}
+  </span>
+  <span class="asset-row__info">
+    <span class="asset-row__name">{{ asset.name }}{% include "core/partials/icon.html" with name="chev" size=18 %}</span>
+    <span class="asset-row__chips">{% for c in asset.chips %}{% include "core/partials/chip.html" with kind=c %}{% endfor %}</span>
+    <span class="asset-row__meta">
+      <span class="muted">{{ asset.tag }}</span>
+      {% if asset.location %}{% include "core/partials/icon.html" with name="pin" size=14 %}<span>{{ asset.location }}</span>{% endif %}
+    </span>
+  </span>
+</a>

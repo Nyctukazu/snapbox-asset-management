@@ -12,34 +12,40 @@
 
 {% block content %}
 <div class="auth-page">
-  {% include "accounts/partials/auth_brand.html" %}
+    {% include "accounts/partials/auth_brand.html" %}
 
-  <div class="auth-card">
-    <div class="auth-card__header">
-      <h1 class="auth-card__title">Welcome Back</h1>
-      <p class="auth-card__subtitle">Login to continue to your account</p>
+    <div class="auth-card">
+        <div class="auth-card__header">
+        <h1 class="auth-card__title">Welcome Back</h1>
+        <p class="auth-card__subtitle">Login to continue to your account</p>
+        </div>
+
+        <form method="post" class="auth-form" novalidate>
+        {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <p class="auth-error" role="alert">{{ form.non_field_errors.0 }}</p>
+            {% endif %}
+
+        <input type="hidden" name="next" value="{{ next }}">
+
+        {% include "accounts/partials/input_field.html" with name="username" type="email" placeholder="Email" icon="email" autocomplete="email" %}
+
+        {% include "accounts/partials/input_field.html" with name="password" type="password" placeholder="Password" icon="password" autocomplete="current-password" show_toggle=True %}
+
+        <div class="auth-form__forgot">
+            <a href="{% url 'accounts:password_reset' %}" class="auth-link">Forgot Password?</a>
+        </div>
+
+        <button type="submit" class="btn btn--primary btn--full">
+            Log In
+        </button>
+        </form>
+
+        <div class="auth-card__footer">
+        <span class="auth-card__footer-text">Don’t have an account?</span>
+        <a href="{% url 'accounts:register' %}" class="auth-link">Sign Up</a>
+        </div>
     </div>
-
-    <form method="post" class="auth-form" novalidate>
-      {% csrf_token %}
-
-      {% include "accounts/partials/input_field.html" with name="email" type="email" placeholder="Email" icon="email" autocomplete="email" %}
-
-      {% include "accounts/partials/input_field.html" with name="password" type="password" placeholder="Password" icon="password" autocomplete="current-password" show_toggle=True %}
-
-      <div class="auth-form__forgot">
-        <a href="{% url 'accounts:password_reset' %}" class="auth-link">Forgot Password?</a>
-      </div>
-
-      <button type="submit" class="btn btn--primary btn--full">
-        Log In
-      </button>
-    </form>
-
-    <div class="auth-card__footer">
-      <span class="auth-card__footer-text">Don’t have an account?</span>
-      <a href="{% url 'accounts:register' %}" class="auth-link">Sign Up</a>
-    </div>
-  </div>
 </div>
 {% endblock %}

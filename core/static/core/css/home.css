@@ -63,6 +63,7 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 }
 .role--inventory { background: var(--accent); color: var(--surface); }
 .role--assignment { background: var(--warn-color); color: var(--text); }
+.role--viewer { border: 1px solid var(--text-muted); color: var(--text); }
 
 /* ---------- KPI cards ---------- */
 .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 12px; }
