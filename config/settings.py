@@ -22,6 +22,7 @@ INSTALLED_APPS = [
     'custody',
     'integrity',
     'operations',
+    'core',
 ]
 
 MIDDLEWARE = [

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Verification Code{% endblock %}
+
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+{% endblock %}
+
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  {% include "accounts/partials/auth_brand.html" %}
+
+  <div class="auth-card">
+    <div class="auth-card__header">
+      <h1 class="auth-card__title">Verification Code</h1>
+      <p class="auth-card__subtitle">We sent a 6-digit code to your email</p>
+    </div>
+
+    <form method="post" class="auth-form" id="verify-form">
+      {% csrf_token %}
+
+      <div class="code-inputs" data-code-inputs>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit1" autocomplete="one-time-code" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit2" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit3" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit4" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit5" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit6" required>
+      </div>
+
+      {# Hidden field that will hold the full 6-digit code #}
+      <input type="hidden" name="code" id="full-code">
+
+      <button type="submit" class="btn btn--primary btn--full">
+        Verify Account
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+  // Auto-advance between code inputs + assemble full code
+  (function () {
+    const inputs = document.querySelectorAll('[data-code-inputs] .code-input');
+    const fullCode = document.getElementById('full-code');
+
+    inputs.forEach((input, idx) => {
+      input.addEventListener('input', (e) => {
+        const value = e.target.value.replace(/\D/g, '');
+        e.target.value = value.slice(0, 1);
+
+        if (value && idx < inputs.length - 1) {
+          inputs[idx + 1].focus();
+        }
+        updateFullCode();
+      });
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !e.target.value && idx > 0) {
+          inputs[idx - 1].focus();
+        }
+      });
+    });
+
+    function updateFullCode() {
+      fullCode.value = Array.from(inputs).map(i => i.value).join('');
+    }
+  })();
+</script>
+{% endblock %}

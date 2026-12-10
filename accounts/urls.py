@@ -1,0 +1,15 @@
+from django.urls import path
+from django.views.generic import TemplateView
+
+from .views import SnapBoxLoginView, SnapBoxRegisterView
+
+app_name = "accounts"
+
+urlpatterns = [
+    path("login/", SnapBoxLoginView.as_view(), name="login"),
+    path("register/", SnapBoxRegisterView.as_view(), name="register"),
+    path("terms/", TemplateView.as_view(template_name="accounts/terms.html"), name="terms"),
+    path("verify/", TemplateView.as_view(template_name="accounts/verify_code.html"), name="verify"),
+    path("reset-password/", TemplateView.as_view(template_name="accounts/reset_password.html"), name="password_reset"),
+    path("success/", TemplateView.as_view(template_name="accounts/success.html"), name="success"),
+]

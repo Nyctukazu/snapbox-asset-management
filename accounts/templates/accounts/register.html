@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Register{% endblock %}
+
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+  {# login.css already contains all shared auth styles #}
+{% endblock %}
+
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  {% include "accounts/partials/auth_brand.html" %}
+
+  <div class="auth-card auth-card--tall">
+    <div class="auth-card__header">
+      <h1 class="auth-card__title">Register</h1>
+      <p class="auth-card__subtitle">Create your new account</p>
+    </div>
+
+    <form method="post" class="auth-form" novalidate>
+      {% csrf_token %}
+
+      {% include "accounts/partials/input_field.html" with name="email" type="email" placeholder="Email" icon="email" autocomplete="email" %}
+
+      {% include "accounts/partials/input_field.html" with name="first_name" type="text" placeholder="First name" icon="person" autocomplete="given-name" %}
+
+      {% include "accounts/partials/input_field.html" with name="last_name" type="text" placeholder="Last name" icon="person" autocomplete="family-name" %}
+
+      {% include "accounts/partials/input_field.html" with name="password1" type="password" placeholder="Password" icon="password" autocomplete="new-password" show_toggle=True %}
+
+      {% include "accounts/partials/input_field.html" with name="password2" type="password" placeholder="Confirm password" icon="password" autocomplete="new-password" show_toggle=True %}
+
+      <label class="auth-checkbox">
+        <input type="checkbox" name="terms" required class="auth-checkbox__input">
+        <span class="auth-checkbox__box" aria-hidden="true"></span>
+        <span class="auth-checkbox__label">
+          Agree with the
+          <a href="{% url 'accounts:terms' %}" class="auth-link">Terms &amp; Conditions</a>
+        </span>
+      </label>
+
+      <button type="submit" class="btn btn--primary btn--full">
+        Sign up
+      </button>
+    </form>
+
+    <div class="auth-card__footer">
+      <span 

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ title|default:"Success" }}{% endblock %}
+
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+{% endblock %}
+
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  {% include "accounts/partials/auth_brand.html" %}
+
+  <div class="auth-card auth-card--success">
+    <div class="success-badge {% if status == 'error' %}success-badge--error{% endif %}">
+      {% if status == 'error' %}
+        <span class="success-badge__icon">!</span>
+      {% else %}
+        <span class="success-badge__icon">✓</span>
+      {% endif %}
+    </div>
+
+    <h1 class="auth-card__title">{{ title|default:"Success" }}</h1>
+    <p class="auth-card__subtitle">
+      {{ message|default:"This page will redirect to the homepage" }}
+    </p>
+  </div>
+</div>
+{% endblock %}

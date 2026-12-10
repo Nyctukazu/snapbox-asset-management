@@ -1,0 +1,38 @@
+<div class="input-field {% if focused %}input-field--focused{% endif %}">
+  <div class="input-field__inner">
+    {% if icon == "email" %}
+      <svg class="input-field__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 6h16v12H4V6zm0 0l8 6 8-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    {% elif icon == "password" %}
+      <svg class="input-field__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M8 11V8a4 4 0 118 0v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    {% elif icon == "person" %}
+      <svg class="input-field__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M5 19c0-3.5 3-6 7-6s7 2.5 7 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    {% endif %}
+
+    <input
+      type="{{ type }}"
+      name="{{ name }}"
+      id="id_{{ name }}"
+      class="input-field__control"
+      placeholder="{{ placeholder }}"
+      autocomplete="{{ autocomplete|default:'' }}"
+      {% if required %}required{% endif %}
+    >
+
+    {% if show_toggle %}
+      <button type="button" class="input-field__toggle" aria-label="Show password" data-toggle-password>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" stroke="currentColor" stroke-width="1.5"/>
+          <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.5"/>
+        </svg>
+      </button>
+    {% endif %}
+  </div>
+</div>

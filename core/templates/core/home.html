@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Home{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'core/css/home.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="home">
+
+  <header class="home__header">
+    <h1 class="home__title">Home</h1>
+    <a href="#" class="icon-btn" aria-label="Notifications ({{ unread_notifications }} unread)">
+      {% include "core/_icon.html" with name="bell" size=24 %}
+      {% if unread_notifications %}<span class="badge">{{ unread_notifications }}</span>{% endif %}
+    </a>
+  </header>
+
+  <a href="#" class="search-fab" aria-label="Search assets">
+    {% include "core/_icon.html" with name="search" size=26 %}
+  </a>
+
+  <section class="greeting">
+    <h2 class="h2">{{ greeting }}, {{ display_name }}</h2>
+    <div class="roles">
+      {% for r in roles %}<span class="role role--{{ r.kind }}">{{ r.label }}</span>{% endfor %}
+    </div>
+  </section>
+
+  <!-- KPIs -->
+  <section class="kpis" aria-label="Asset overview">
+    <a href="#" class="kpi"><span class="kpi__label">Total Assets</span>
+      <span class="kpi__row"><span class="kpi__value">{{ kpis.total }}</span><span class="kpi__chev">›</span></span></a>
+    <a href="#" class="kpi"><span class="kpi__label">Available</span>
+      <span class="kpi__row"><span class="kpi__value">{{ kpis.available }}</span><span class="kpi__chev">›</span></span></a>
+    <a href="#" class="kpi"><span class="kpi__label">Checked Out</span>
+      <span class="kpi__row"><span class="kpi__value">{{ kpis.checked_out }}</span><span class="kpi__chev">›</span></span></a>
+    <a href="#" class="kpi"><span class="kpi__label">Needs Attention</span>
+      <span class="kpi__row"><span class="kpi__value">{{ kpis.attention }}</span>
+        {% include "core/_icon.html" with name="warning" size=20 %}<span class="kpi__chev">›</span></span></a>
+  </section>
+
+  <!-- Quick actions -->
+  <section class="quick" aria-labelledby="qa-title">
+    <h2 class="h3" id="qa-title">Quick actions</h2>
+    <div class="quick__grid">
+      <a href="#" class="qa">{% include "core/_icon.html" with name="edit" size=24 %}<span>Manage Labels</span></a>
+      <a href="#" class="qa">{% include "core/_icon.html" with name="export" size=24 %}<span>Export Reports</span></a>
+      {% if can_use_admin_mode %}
+      <a href="#" class="qa qa--admin">{% include "core/_icon.html" with name="admin" size=24 %}<span>Admin Mode</span></a>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Audit coverage -->
+  <section class="card card--audit" aria-labelledby="audit-title">
+    <h2 class="h3" id="audit-title">Audit coverage</h2>
+    <p class="big">{{ audit.percent }}%</p>
+    <p class="muted small">of assets verified in the last {{ audit.days }} days</p>
+    <div class="heatmap-wrap">
+      <div class="heatmap__range"><span>10 weeks ago</span><span>This week</span></div>
+      <div class="heatmap" role="img" aria-label="Verification heatmap, last 10 weeks">
+        {% for week in audit.heatmap %}
+        <div class="heatmap__week">
+          {% for level in week %}<span class="cell cell--{{ level }}"></span>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="legend-scale">
+        <span class="muted small">Less</span>
+        <span class="cell cell--1 cell--sm"></span><span class="cell cell--2 cell--sm"></span>
+        <span class="cell cell--3 cell--sm"></span><span class="cell cell--4 cell--sm"></span>
+        <span class="muted small">More</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Asset status donut -->
+  <section class="card" aria-labelledby="status-title">
+    <div class="card__head"><h2 class="h3" id="status-title">Asset status</h2><span class="note">Current</span></div>
+    <div class="status">
+      <div class="donut" style="--p1: {{ status.stop1 }}%; --p2: {{ status.stop2 }}%;" role="img"
+           aria-label="{{ status.total }} total assets">
+        <div class="donut__label"><strong>{{ status.total }}</strong><span>Total assets</span></div>
+      </div>
+      <ul class="status__legend">
+        {% for row in status.rows %}
+        <li><span class="dot dot--{{ row.key }}"></span><span class="grow">{{ row.label }}</span>
+          <strong>{{ row.count }}</strong><span class="muted tiny">{{ row.pct }}%</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+
+  <!-- Utilization -->
+  <section class="card" aria-labelledby="util-title">
+    <div class="card__head"><h2 class="h3" id="util-title">Asset utilization</h2><span class="note">Last 6 months</span></div>
+    <div class="util__summary">
+      <strong class="util__avg">{{ utilization.average }}%</strong>
+      <span class="muted util__text">average utilization</span>
+      <span class="util__delta">{{ utilization.delta }}</span>
+    </div>
+    <div class="bars">
+      {% for b in utilization.bars %}
+      <div class="bars__col"><span class="tiny muted">{{ b.pct }}%</span>
+        <span class="bar{% if b.current %} bar--current{% endif %}" style="height: {{ b.height }}px"></span></div>
+      {% endfor %}
+    </div>
+    <hr class="baseline">
+    <div class="bars__months">{% for b in utilization.bars %}<span>{{ b.month }}</span>{% endfor %}</div>
+  </section>
+
+  <!-- Verification due -->
+  <section class="card" aria-labelledby="due-title">
+    <div class="card__head"><h2 class="h3" id="due-title">Verification due</h2><span class="note">Next 30 days</span></div>
+    <ul class="due">
+      {% for r in verification_due %}
+      <li><span class="due__name">{{ r.name }}</span>
+        <span class="track"><span class="track__fill" style="width: {{ r.width }}%"></span></span>
+        <strong class="due__count">{{ r.count }}</strong></li>
+      {% endfor %}
+    </ul>
+    <p class="note note--block">{{ verification_total }} assets are approaching their verification date.</p>
+  </section>
+
+  <!-- Needs attention -->
+  <section class="panel" aria-labelledby="attn-title">
+    <header class="panel__head"><h2 id="attn-title">Needs Attention</h2><a href="#">View all</a></header>
+    {% for asset in needs_attention %}
+      {% include "core/_asset_row.html" %}
+      {% if not forloop.last %}<hr class="divider">{% endif %}
+    {% endfor %}
+  </section>
+
+  <!-- Activity toggle -->
+  <div class="segmented" role="tablist" aria-label="Activity type">
+    <button type="button" role="tab" class="segmented__btn is-active" aria-selected="true" aria-controls="panel-recent" id="tab-recent">Recent Activity</button>
+    <button type="button" role="tab" class="segmented__btn" aria-selected="false" aria-controls="panel-audit" id="tab-audit">Audit Activity</button>
+  </div>
+
+  <section class="panel" id="panel-recent" role="tabpanel" aria-labelledby="tab-recent">
+    <header class="panel__head"><h2>Recent Activity</h2><a href="#">View all</a></header>
+    {% for entry in recent_activity %}
+    <article class="activity">
+      <p class="activity__time">{{ entry.time }}</p>
+      <h3 class="activity__title">{{ entry.title }}</h3>
+      {% if entry.custodian %}
+      <div class="custodian">
+        <span class="avatar">{{ entry.custodian.initials }}</span>
+        <span class="custodian__info"><strong>{{ entry.custodian.name }}</strong>
+          <span class="muted">{{ entry.custodian.email }}</span><span>{{ entry.custodian.meta }}</span></span>
+      </div>
+      <hr class="divider divider--inset">
+      {% endif %}
+      {% for asset in entry.assets %}{% include "core/_asset_row.html" %}{% endfor %}
+    </article>
+    {% if not forloop.last %}<hr class="divider">{% endif %}
+    {% endfor %}
+  </section>
+
+  <section class="panel" id="panel-audit" role="tabpanel" aria-labelledby="tab-audit" hidden>
+    <header class="panel__head"><h2>Audit Activity</h2><a href="#">View all</a></header>
+    {# TODO: load via HTMX → hx-get="{% url 'integrity:audit_feed' %}" hx-trigger="revealed" #}
+    <p class="note note--block">No audit activity to show yet.</p>
+  </section>
+
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "components/bottom_nav.html" %}
+{% endblock %}
+
+{% block page_js %}
+<script src="{% static 'core/js/home.js' %}"></script>
+{% endblock %}

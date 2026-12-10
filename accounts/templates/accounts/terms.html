@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Terms & Conditions{% endblock %}
+
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+{% endblock %}
+
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  {% include "accounts/partials/auth_brand.html" %}
+
+  <div class="auth-card auth-card--terms">
+    <div class="auth-card__header">
+      <h1 class="auth-card__title">Terms &amp; Conditions</h1>
+      <p class="auth-card__subtitle">Version 1.0 | Last updated: November 14, 2026</p>
+    </div>
+
+    <div class="terms-content">
+      <p class="terms-intro">
+        In short: Use SnapBox only for church asset work. Keep your account private.
+        Your actions in the app are recorded.
+      </p>
+
+      <section class="terms-section">
+        <h2>1. ABOUT SNAPBOX</h2>
+        <p>
+          SnapBox helps the church track and manage its assets using QR labels.
+          It is run by the church’s IT support team. This version is a
+          capstone prototype made by students of PUP IT.
+        </p>
+      </section>
+
+      <section class="terms-section">
+        <h2>2. WHO CAN USE SNAPBOX</h2>
+        <p>
+          Only people with an account by an administrator may use SnapBox.
+          Your account is yours alone. Do not share your login with anyone.
+        </p>
+      </section>
+
+      <section class="terms-section">
+        <h2>3. ROLES AND PERMISSIONS</h2>
+        <p>
+          Every user has the Viewer role. You may also have other roles,
+          such as Inventory Manager, Assignment Officer, or Super Admin.
+          You may only do what your roles allow. Do not try to get around these limits.
+        </p>
+      </section>
+
+      <section class="terms-section">
+        <h2>4. PROPER USE</h2>
+        <ul>
+          <li>Enter only true and accurate information.</li>
+          <li>Scan, edit, or assign only assets you are allowed to handle.</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="terms-actions">
+      <form method="post" action="{% url 'accounts:accept_terms' %}">
+        {% csrf_token %}
+        <button type="submit" name="action" value="accept" class="btn btn--primary btn--full">
+          Accept
+        </button>
+      </form>
+      <a href="{% url 'accounts:register' %}" class="btn btn--ghost btn--full">
+        Decline
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}
