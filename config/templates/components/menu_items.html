@@ -1,0 +1,38 @@
+{% comment %}
+Single source of truth for the user menu.
+Rendered inside the desktop sidebar and on the mobile /menu/ page.
+`{% url ... as var %}` never raises, so links to pages that don't exist yet fall back to "#".
+{% endcomment %}
+{% url 'core:home' as u_home %}
+{% url 'accounts:logout' as u_logout %}
+{% url 'accounts:admin_enter' as u_admin %}
+<nav class="menu" aria-label="Menu">
+  <ul class="menu__list">
+    <li><a class="menu__link{% if active_nav == 'home' %} is-active{% endif %}" href="{{ u_home|default:'#' }}">
+      {% include "core/partials/icon.html" with name="home" size=22 %}<span>Home</span></a></li>
+    <li><a class="menu__link{% if active_nav == 'inventory' %} is-active{% endif %}" href="#">  {# TODO assets:list #}
+      {% include "core/partials/icon.html" with name="inventory" size=22 %}<span>Inventory</span></a></li>
+    <li><a class="menu__link{% if active_nav == 'custodians' %} is-active{% endif %}" href="#">  {# TODO custody:list #}
+      {% include "core/partials/icon.html" with name="users" size=22 %}<span>Custodians</span></a></li>
+    <li><a class="menu__link{% if active_nav == 'activity' %} is-active{% endif %}" href="#">  {# TODO integrity:activity #}
+      {% include "core/partials/icon.html" with name="activity" size=22 %}<span>Activity log</span></a></li>
+    <li><a class="menu__link" href="#">  {# TODO labels #}
+      {% include "core/partials/icon.html" with name="edit" size=22 %}<span>Manage labels</span></a></li>
+    <li><a class="menu__link" href="#">  {# TODO reports #}
+      {% include "core/partials/icon.html" with name="export" size=22 %}<span>Export reports</span></a></li>
+    <li><a class="menu__link" href="#">  {# TODO accounts:profile #}
+      {% include "core/partials/icon.html" with name="user" size=22 %}<span>Profile</span></a></li>
+  </ul>
+
+  {% if user.can_enter_admin_mode %}
+  <a class="menu__link menu__link--admin" href="{{ u_admin|default:'#' }}">
+    {% include "core/partials/icon.html" with name="admin" size=22 %}<span>Admin Mode</span></a>
+  {% endif %}
+
+  {# Logout must be a POST in Django 5+ #}
+  <form method="post" action="{{ u_logout|default:'#' }}" class="menu__logout">
+    {% csrf_token %}
+    <button type="submit" class="menu__link">
+      {% include "core/partials/icon.html" with name="logout" size=22 %}<span>Log out</span></button>
+  </form>
+</nav>

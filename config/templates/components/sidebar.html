@@ -1,0 +1,9 @@
+{# Desktop sidebar. Hidden below 1024px by shell.css (mobile uses bottom nav + /menu/). #}
+<aside class="sidebar" aria-label="Sidebar">
+  <a class="sidebar__brand" href="{% url 'core:home' %}">SnapBox</a>
+  {% include "components/menu_items.html" %}
+  <div class="sidebar__user">
+    <span class="sidebar__avatar">{{ user.first_name|slice:":1" }}{{ user.last_name|slice:":1" }}</span>
+    <span class="sidebar__who"><strong>{{ user.full_name }}</strong><span>{{ user.email }}</span></span>
+  </div>
+</aside>

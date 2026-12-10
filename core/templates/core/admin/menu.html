@@ -1,0 +1,16 @@
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block title %}Menu{% endblock %}
+{% block header %}{% endblock %}
+
+{% block content %}
+<div class="menu-page" data-desktop-redirect="{% url 'core:home' %}">
+  <h1 class="menu-page__title">Menu</h1>
+  {% include "components/menu_items.html" %}
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% static 'core/js/menu.js' %}"></script>
+{% endblock %}

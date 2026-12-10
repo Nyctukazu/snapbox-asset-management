@@ -1,9 +1,10 @@
 from django.urls import path
 
-from . import views
+from .views import user
 
 app_name = "core"
 
 urlpatterns = [
-    path("", views.home, name="home"),
+    path("", user.home, name="home"),
+    path("menu/", user.menu, name="menu"),
 ]

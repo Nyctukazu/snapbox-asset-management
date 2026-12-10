@@ -1,0 +1,61 @@
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block title %}Menu{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'core/css/menu.css' %}">
+{% endblock %}
+
+{% block content %}
+{% url 'accounts:admin_enter' as u_admin %}
+{% url 'accounts:logout' as u_logout %}
+
+<nav class="menu-page" aria-label="Main menu">
+  <h1 class="menu-page__title">Main Menu</h1>
+
+  <header class="menu-page__profile">
+    <div class="menu-page__avatar" aria-hidden="true">{{ user.initials }}</div>
+    <div class="menu-page__identity">
+      <p class="menu-page__name">{{ user.get_full_name|default:user.email }}</p>
+      <p class="menu-page__email">{{ user.email }}</p>
+    </div>
+  </header>
+
+  <ul class="menu-page__tags" aria-label="Your roles">
+    {% for role in user_roles %}
+      <li class="role-tag role-tag--{{ role.slug }}">{{ role.name }}</li>
+    {% endfor %}
+  </ul>
+
+  {% for section in menu_sections %}
+    <h2 class="menu-page__section">{{ section.title }}</h2>
+    <ul class="menu-page__card">
+      {% for item in section.items %}
+        {% include "core/partials/menu_row.html" with href=item.href icon=item.icon title=item.title desc=item.desc %}
+      {% endfor %}
+    </ul>
+  {% endfor %}
+
+  {% if user.can_enter_admin_mode %}
+    <h2 class="menu-page__section">Admin-only section</h2>
+    <ul class="menu-page__card menu-page__card--admin">
+      {% include "core/partials/menu_row.html" with href=u_admin icon="admin" title="Enter Admin Mode" desc="Requires your password and an email verification code" %}
+    </ul>
+  {% endif %}
+
+  {# Logout must be a POST in Django 5+ #}
+  <form method="post" action="{{ u_logout|default:'#' }}" class="menu-page__logout">
+    {% csrf_token %}
+    <button type="submit" class="menu-page__signout">Sign out</button>
+  </form>
+
+  <p class="menu-page__version">Version {{ app_version|default:"1.0.0" }}</p>
+</nav>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% static 'core/js/menu.js' %}"></script>
+{% endblock %}

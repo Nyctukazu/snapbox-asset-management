@@ -147,3 +147,9 @@ def home(request):
         ],
     }
     return render(request, "core/home.html", context)
+
+
+@login_required
+def menu(request):
+    """Mobile menu page. On desktop the same menu is the sidebar (see base layout)."""
+    return render(request, "core/menu.html", {"active_nav": "menu"})

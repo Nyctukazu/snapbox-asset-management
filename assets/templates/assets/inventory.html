@@ -1,0 +1,25 @@
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block title %}Inventory{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'assets/css/inventory.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="inventory">
+
+  <header class="inventory__header">
+    <h1 class="home__title">Inventory</h1>
+  </header>
+
+
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% static 'assets/js/inventory.js' %}"></script>
+{% endblock %}

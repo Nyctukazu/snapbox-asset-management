@@ -1,0 +1,10 @@
+<li class="menu__row">
+  <a class="menu__link" href="{{ href|default:'#' }}">
+    {% include "core/partials/icon.html" with name=icon size=24 %}
+    <span class="menu__text">
+      <span class="menu__label">{{ title }}</span>
+      <span class="menu__desc">{{ desc }}</span>
+    </span>
+    <span class="menu__chev">{% include "core/partials/icon.html" with name="chevron-right" size=24 %}</span>
+  </a>
+</li>

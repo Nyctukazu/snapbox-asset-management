@@ -5,7 +5,10 @@
 
 {% block title %}Admin{% endblock %}
 
+{% block body_class %}has-shell has-shell--admin{% endblock %}
+
 {% block header %}
+{% url 'admin_exit' as admin_exit_url %}
 <header class="app-header app-header--admin">
   <a class="app-header__brand" href="/">SnapBox Admin</a>
 
@@ -15,7 +18,9 @@
   <div class="admin-session" data-expires-at="{{ admin_expires_at|default:'' }}">
     <span class="admin-session__label">Admin mode</span>
     <span class="admin-session__timer" aria-live="polite"></span>
-    <a class="admin-session__exit" href="{% url 'admin_exit' %}">Exit admin mode</a>
+    <a class="admin-session__exit" href="{{ admin_exit_url|default:'#' }}">Exit admin mode</a>
   </div>
 </header>
 {% endblock %}
+
+{% block sidebar %}{% include "components/admin_sidebar.html" %}{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{# Signed-in user pages: desktop gets the sidebar menu, mobile gets the bottom nav. #}
+
+{% block body_class %}has-shell{% endblock %}
+
+{% block sidebar %}{% include "components/sidebar.html" %}{% endblock %}
+
+{% block footer %}{% include "components/bottom_nav.html" %}{% endblock %}
