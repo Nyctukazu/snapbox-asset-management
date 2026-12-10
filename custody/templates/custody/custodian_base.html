@@ -1,0 +1,189 @@
+
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block body_class %}has-shell custodian-page{% endblock %}
+
+{% block sidebar %}{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'integrity/css/activity.css' %}">
+<link rel="stylesheet" href="{% static 'assets/css/inventory.css' %}">
+<link rel="stylesheet" href="{% static 'custody/css/custodian.css' %}">
+{% endblock %}
+
+{% block header %}
+
+<header class="desktop-nav" aria-label="Primary navigation">
+
+    <div class="desktop-nav__inner">
+
+        <!-- SnapBOX logo -->
+        <a href="{% url 'core:home' %}"
+           class="desktop-nav__brand">
+
+            <img src="{% static 'integrity/assets/snapbox-logo.png' %}"
+                 alt=""
+                 class="desktop-nav__logo"
+                 width="61"
+                 height="61">
+
+            <span class="desktop-nav__brand-text">
+                SnapBOX
+            </span>
+
+        </a>
+
+        <!-- Desktop navigation tabs -->
+        <nav class="desktop-nav__tabs"
+             aria-label="Main pages">
+
+            <a href="{% url 'core:home' %}"
+               class="desktop-nav__tab">
+
+                <img src="{% static 'integrity/assets/nav-home.svg' %}"
+                     alt="" width="24" height="24">
+
+                <span>Home</span>
+
+            </a>
+
+            <a href="{% url 'assets:inventory' %}"
+               class="desktop-nav__tab is-active">
+
+                <img src="{% static 'integrity/assets/nav-inventory.svg' %}"
+                     alt="" width="22" height="22">
+
+                <span>Inventory</span>
+
+                <span class="desktop-nav__indicator"
+                      aria-hidden="true"></span>
+
+            </a>
+
+            <a href="{% url 'integrity:activity' %}"
+               class="desktop-nav__tab">
+
+                <img src="{% static 'integrity/assets/nav-activity.svg' %}"
+                     alt="" width="24" height="24">
+
+                <span>Activity</span>
+
+            </a>
+
+        </nav>
+
+        <div class="desktop-nav__right">
+
+            <!-- Search placeholder -->
+            <div class="nav-search">
+
+                <img src="{% static 'integrity/assets/icon-search.svg' %}"
+                     alt=""
+                     class="nav-search__icon"
+                     width="16"
+                     height="16">
+
+                <input type="search"
+                       placeholder="Search ID, Asset, Person"
+                       aria-label="Global search not yet connected"
+                       disabled>
+
+            </div>
+
+            <!-- Notification shortcut -->
+            <a href="{% url 'integrity:activity' %}"
+               class="nav-notif-btn"
+               aria-label="View activity and notifications">
+
+                <img src="{% static 'integrity/assets/icon-bell.svg' %}"
+                     alt="" width="24" height="24">
+
+            </a>
+
+            <!-- Logged-in user -->
+            <div class="nav-user">
+
+                <span class="avatar-circle">
+                    {{ user.first_name|slice:":1" }}{{ user.last_name|slice:":1" }}
+                </span>
+
+                <span class="nav-user__meta">
+
+                    <span class="nav-user__name">
+                        {{ user.first_name|default:user.email }}
+                    </span>
+
+                    <span class="nav-user__role">
+                        {{ user.get_role_display|default:"" }}
+                    </span>
+
+                </span>
+
+            </div>
+
+            <!-- Hamburger menu -->
+            <button type="button"
+                    class="nav-menu-btn"
+                    id="custodian-menu-open"
+                    aria-label="Open menu"
+                    aria-expanded="false"
+                    aria-controls="custodian-menu-drawer">
+
+                <span></span>
+                <span></span>
+                <span></span>
+
+            </button>
+
+        </div>
+
+    </div>
+
+</header>
+
+<!-- Right-side menu drawer -->
+<aside class="menu-drawer"
+       id="custodian-menu-drawer"
+       role="dialog"
+       aria-modal="true"
+       aria-label="Navigation menu"
+       hidden>
+
+    <div class="menu-drawer__backdrop"
+         data-close-custodian-menu></div>
+
+    <div class="menu-drawer__panel">
+
+        <div class="menu-drawer__head">
+
+            <strong>Menu</strong>
+
+            <button type="button"
+                    class="modal-close"
+                    data-close-custodian-menu
+                    aria-label="Close menu">
+                ✕
+            </button>
+
+        </div>
+
+        {% include "components/menu_items.html" with active_nav="custodians" %}
+
+    </div>
+
+</aside>
+
+{% endblock %}
+
+{% block footer %}
+
+{% include "components/bottom_nav.html" with active_nav="inventory" %}
+
+{% endblock %}
+
+{% block page_js %}
+
+<script src="{% static 'custody/js/custodian-menu.js' %}" defer></script>
+
+{% endblock %}

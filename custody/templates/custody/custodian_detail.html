@@ -1,0 +1,261 @@
+
+{% extends "custody/custodian_base.html" %}
+{% load static %}
+
+{% block title %}Custodian Information{% endblock %}
+
+{% block body_class %}has-shell custodian-page custodian-info-page{% endblock %}
+
+{% block content %}
+
+{% include "custody/partials/custodian_detail_mobile.html" %}
+
+<section class="custodian-detail-page">
+
+    <!-- Back navigation -->
+
+    <a class="custodian-back"
+       href="{% url 'custody:custodian' %}">
+
+        <span aria-hidden="true">←</span>
+
+        Back to custodians
+
+    </a>
+
+    <!-- Page heading -->
+
+    <h1 class="custodian-detail-title">
+        Custodian Information
+    </h1>
+
+    <div class="custodian-detail-layout">
+
+        <!-- Custodian profile -->
+
+        <aside class="custodian-profile">
+
+            <div class="custodian-profile__avatar"
+                 aria-hidden="true">
+
+                {{ holder.initials }}
+
+            </div>
+
+            <h2 class="custodian-profile__name">
+                {{ holder.name }}
+            </h2>
+
+            <p class="custodian-profile__ministry">
+                {{ holder.ministry }}
+            </p>
+
+            <div class="custodian-profile__contacts">
+
+                <div class="custodian-contact">
+
+                    <span class="custodian-contact__label">
+                        Email address
+                    </span>
+
+                    <span class="custodian-contact__value">
+                        {{ holder.email }}
+                    </span>
+
+                </div>
+
+                <div class="custodian-contact">
+
+                    <span class="custodian-contact__label">
+                        Contact number
+                    </span>
+
+                    <span class="custodian-contact__value">
+                        {{ holder.phone }}
+                    </span>
+
+                </div>
+
+            </div>
+
+            <!-- Enabled in the next development phase -->
+
+            {% if can_edit %}<a class="custodian-edit-btn" href="{% url 'custody:custodian_edit' holder.pk %}">Edit Custodian</a>{% endif %}
+
+        </aside>
+
+        <!-- Asset information -->
+
+        <div class="custodian-detail-main">
+
+            <!-- Asset statistics -->
+
+            <div class="custodian-stats">
+
+                <div class="custodian-stat">
+
+                    <strong class="custodian-stat__number">
+                        {{ holding_count }}
+                    </strong>
+
+                    <span class="custodian-stat__label">
+                        Holding
+                    </span>
+
+                </div>
+
+                <div class="custodian-stat"
+                     title="Assignment due dates are not yet available">
+
+                    <strong class="custodian-stat__number">
+                        {{ overdue_count|default_if_none:"—" }}
+                    </strong>
+
+                    <span class="custodian-stat__label">
+                        Overdue
+                    </span>
+
+                </div>
+
+                <div class="custodian-stat">
+
+                    <strong class="custodian-stat__number">
+                        {{ returned_count }}
+                    </strong>
+
+                    <span class="custodian-stat__label">
+                        Returned
+                    </span>
+
+                </div>
+
+            </div>
+
+            <!-- Asset tabs -->
+
+            <nav class="custodian-asset-tabs"
+                 aria-label="Custodian assets">
+
+                <a href="?tab=current"
+                   class="custodian-asset-tab{% if active_tab == 'current' %} is-active{% endif %}"
+                   {% if active_tab == 'current' %}aria-current="page"{% endif %}>
+
+                    Current assets
+
+                </a>
+
+                <a href="?tab=past"
+                   class="custodian-asset-tab{% if active_tab == 'past' %} is-active{% endif %}"
+                   {% if active_tab == 'past' %}aria-current="page"{% endif %}>
+
+                    Past assets
+
+                </a>
+
+            </nav>
+
+            <h2 class="custodian-assets-heading">
+
+                {% if active_tab == "current" %}
+                    Current assets
+                {% else %}
+                    Past assets
+                {% endif %}
+
+            </h2>
+
+            <!-- Asset cards -->
+
+            <div class="custodian-assets-list">
+
+                {% for asset in assets %}
+
+                    <a class="custodian-asset-card"
+                        href="{% url 'assets:asset_detail' asset.unit_number %}?from_custodian={{ holder.pk }}&amp;return_tab={{ active_tab }}">
+
+                        <div class="custodian-asset-card__icon"
+                            aria-hidden="true">
+
+                                {% include "core/partials/asset_icon.html" with asset=asset size=28 %}
+
+                        </div>
+           
+                    <div class="custodian-asset-card__info">
+
+                        <h3>{{ asset.model }}</h3>
+
+                        <span class="custodian-asset-card__id">
+                            {{ asset.unit_number }}
+                        </span>
+
+                        <span class="custodian-asset-card__category">
+                            {{ asset.category }}
+                        </span>
+
+                        {% if asset.assigned_at %}
+
+                        <span class="custodian-asset-card__date">
+
+                            Assigned:
+                            {{ asset.assigned_at|date:"M d, Y" }}
+
+                        </span>
+
+                        {% endif %}
+
+                        {% if asset.returned_at %}
+
+                        <span class="custodian-asset-card__date">
+
+                            Returned:
+                            {{ asset.returned_at|date:"M d, Y" }}
+
+                        </span>
+
+                        {% endif %}
+
+                    </div>
+
+                    <span class="custodian-asset-status{% if asset.status == 'Returned' %} is-returned{% endif %}">
+
+                        {{ asset.status }}
+
+                    </span>
+
+                </a>
+
+                {% empty %}
+
+                <div class="custodian-assets-empty">
+
+                    <h3>No assets found</h3>
+
+                    <p>
+
+                        {% if active_tab == "current" %}
+
+                            This custodian is not currently
+                            holding any assets.
+
+                        {% else %}
+
+                            This custodian has no returned
+                            asset records.
+
+                        {% endif %}
+
+                    </p>
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}

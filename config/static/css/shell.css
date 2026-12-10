@@ -66,3 +66,22 @@
   width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center;
   background: var(--accent); color: var(--surface); box-shadow: 0 4px 6px rgb(88 42 99 / 0.35);
 }
+
+
+/* ==========================================
+   RESPONSIVE NAVIGATION VISIBILITY
+========================================== */
+
+/* Desktop: hide mobile bottom navigation and scanner */
+@media (min-width: 1024px) {
+    .bottom-nav {
+        display: none !important;
+    }
+}
+
+/* Mobile and tablet: hide desktop sidebar */
+@media (max-width: 1023px) {
+    .sidebar {
+        display: none;
+    }
+}

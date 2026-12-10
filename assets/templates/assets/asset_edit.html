@@ -1,0 +1,14 @@
+{% extends 'custody/custodian_base.html' %}
+{% load static %}
+{% block title %}Edit Asset{% endblock %}
+{% block body_class %}has-shell custodian-page asset-info-page{% endblock %}
+{% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}">{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<section class="ae"><header class="ad-head"><a class="ad-back" href="{{ cancel_url }}" aria-label="Cancel editing"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></a><h1>Asset<span class="ad-desktop"> — Edit</span></h1></header>
+<form method="post" class="ae-form">{% csrf_token %}{{ form.non_field_errors }}
+<div class="ae-photo"><span class="ad-photo">{% include 'core/partials/asset_icon.html' with asset=asset size=40 %}</span><div><button type="button" disabled>Change photo</button><button type="button" disabled>Remove photo</button></div></div>
+{% for field in form %}<div class="ae-field {% if field.name == 'condition' %}ae-condition{% endif %}">{% if field.name == 'condition' %}<span class="ae-label">Condition</span>{% else %}<label for="{{ field.id_for_label }}">{{ field.label }}{% if field.name == 'old_tag_number' or field.name == 'location' or field.name == 'warranty_expiry' %} (optional){% endif %}</label>{% endif %}{{ field }}{{ field.errors }}</div>{% endfor %}
+<p class="ae-note">The asset ID and status can't be edited here. Status changes through check out, check in, or storage.</p>
+<div class="ae-actions"><a href="{{ cancel_url }}">Cancel</a><button type="submit">✓ Save changes</button></div></form></section>
+{% endblock %}

@@ -49,4 +49,14 @@
     </form>
 
     <div class="auth-card__footer">
-      <span 
+    <span class="auth-card__footer-text">
+        Already have an account?
+    </span>
+
+    <a href="{% url 'accounts:login' %}" class="auth-link">
+        Log In
+    </a>
+</div>
+    </div>
+</div>
+{% endblock %}

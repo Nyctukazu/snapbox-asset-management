@@ -1,0 +1,93 @@
+{% extends 'custody/custodian_base.html' %}
+{% load static %}
+{% block title %}Asset Information{% endblock %}
+{% block body_class %}has-shell custodian-page asset-info-page{% endblock %}
+{% block page_css %}
+    {{ block.super }}
+
+    <link rel="stylesheet"
+          href="{% static 'assets/css/asset_detail.css' %}">
+
+    <link rel="stylesheet"
+          href="{% static 'assets/css/asset_repairs.css' %}">
+
+    <link rel="stylesheet"
+          href="{% static 'assets/css/asset_activity.css' %}">
+
+<link rel="stylesheet" href="{% static 'assets/css/asset_label.css' %}">
+{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<section class="ad">
+<header class="ad-head">
+    <a href="{{ back_url }}"
+   class="ad-back"
+   aria-label="{{ back_label }}"
+   title="{{ back_label }}">
+
+    <svg xmlns="http://www.w3.org/2000/svg"
+         width="24"
+         height="24"
+         viewBox="0 0 24 24"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         stroke-linecap="round"
+         stroke-linejoin="round"
+         aria-hidden="true">
+
+        <path d="m15 18-6-6 6-6"/>
+
+    </svg>
+
+</a>
+    <h1>Asset<span class="ad-desktop"> Information</span></h1>{% if can_edit_asset %}<a class="ad-edit-link" href="{% url 'assets:asset_edit' asset.code %}?tab={{ tab }}{{ navigation_query }}">{% include "core/partials/icon.html" with name="edit" size=18 %} Edit</a>{% else %}<button disabled>Edit</button>{% endif %}
+</header>
+
+<div class="ad-layout"><div>
+<section class="ad-panel">
+    <div class="ad-profile">
+        <span class="ad-photo">
+        {% include "core/partials/asset_icon.html" with asset=asset size=40 %}
+        </span>
+<div>
+        <h2>{{ asset.name }}</h2>
+        <p>{{ asset.code }}</p><span class="inv-chip inv-chip--{{ asset.status }}">{{ asset.get_status_display }}</span> 
+        <span class="inv-chip inv-chip--{{ asset.condition }}">{{ asset.get_condition_display }}</span>
+    </div>
+</div>
+<dl>
+    <div>
+        <dt>Category</dt><dd>{{ asset.category }}</dd>
+    </div>
+    <div>
+        <dt>Location</dt><dd>{{ asset.location|default:'Not set' }}</dd>
+    </div>
+    <div>
+        <dt>Custodian</dt><dd>{% if asset.current %}
+            <a href="{% url 'custody:custodian_detail' asset.current.holder.pk %}">{{ asset.current.holder.name }} ›</a>{% else %}None{% endif %}</dd></div><div><dt>Last verified</dt><dd>{{ asset.last_verified_at|date:'M j, Y'|default:'Not recorded' }}</dd></div></dl></section>
+<div class="ad-actions">
+    <button disabled>{% if asset.current %}Check in{% else %}Check out{% endif %}</button><button disabled>Verify</button><button disabled>QR label</button><button disabled>Report problem</button></div><p class="ad-note">Operational actions are not connected yet.</p></div>
+<div>
+    <nav class="ad-tabs" aria-label="Asset information tabs">{% for slug,title in tabs %}<a href="?tab={{ slug }}{{ navigation_query }}" {% if tab == slug %}class="active" aria-current="page"{% endif %}>{{ title }}</a>{% endfor %}</nav>
+{% if tab == 'custody' %}
+
+    {% include 'assets/partials/asset_custody.html' %}
+
+{% elif tab == 'repairs' %}
+
+    {% include 'assets/partials/asset_repairs.html' %}
+
+{% elif tab == 'activity' %}
+
+    {% include 'assets/partials/asset_activity.html' %}
+
+{% else %}
+
+    {% include 'assets/partials/asset_label.html' %}
+
+{% endif %}
+</div>
+</div>
+</section>
+{% endblock %}

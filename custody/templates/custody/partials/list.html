@@ -1,33 +1,125 @@
-{% for c in custodians %}
-<a class="inv-person" href="{{ c.get_absolute_url }}">
-  <span class="inv-person__avatar" aria-hidden="true">{{ c.initials }}</span>
 
-  <span class="inv-person__info">
-    <span class="inv-person__name">
-      <span class="inv-person__title">{{ c.name }}</span>
-      <span class="inv-chip">
-        {% include "core/partials/icon.html" with name="box" size=12 %}{{ c.asset_count }} asset{{ c.asset_count|pluralize }}
-      </span>
+{% for c in custodians %}
+
+<a class="custodian-card custodian-card--link"
+   href="{% url 'custody:custodian_detail' c.pk %}"
+   aria-label="View {{ c.name }} information">
+
+    <span class="custodian-card__avatar"
+          aria-hidden="true">
+
+        {{ c.initials }}
+
     </span>
-    <span class="inv-person__email">{{ c.email }}</span>
-    <span class="inv-person__meta">
-      {% if c.ministry %}{{ c.ministry }}{% endif %}{% if c.ministry and c.phone %} · {% endif %}{% if c.phone %}{{ c.phone }}{% endif %}
+
+    <div class="custodian-card__info">
+
+        <div class="custodian-card__heading">
+
+            <h3 class="custodian-card__name">
+                {{ c.name }}
+            </h3>
+
+            <span class="custodian-card__count">
+
+                <svg width="12" height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linejoin="round"
+                    aria-hidden="true">
+
+                    <path d="M12 3 3 8v8l9 5 9-5V8l-9-5Z"/>
+                    <path d="m3 8 9 5 9-5"/>
+                    <path d="M12 13v8"/>
+
+</svg>
+
+                {{ c.asset_count }}
+                asset{{ c.asset_count|pluralize }}
+
+            </span>
+
+        </div>
+
+        <span class="custodian-card__email">
+            {{ c.email }}
+        </span>
+
+        <div class="custodian-card__meta">
+
+            <span>{{ c.ministry }}</span>
+
+            {% if c.ministry and c.phone %}
+                <span class="custodian-card__separator">
+                    ·
+                </span>
+            {% endif %}
+
+            <span>{{ c.phone }}</span>
+
+        </div>
+
+    </div>
+
+    <span class="custodian-card__arrow"
+          aria-hidden="true">
+        ›
     </span>
-  </span>
+
 </a>
+
 {% empty %}
-  <p class="inv-empty">No custodians match this filter.</p>
+
+<div class="custodian-empty">
+
+    <span class="custodian-empty__icon">
+
+        {% include "core/partials/icon.html" with name="users" size=32 %}
+
+    </span>
+
+    <h3>No custodians found</h3>
+
+    <p>
+        No custodians match the selected filter.
+    </p>
+
+    {% if current != "all" %}
+
+    <a href="?filter=all">
+        View all custodians
+    </a>
+
+    {% endif %}
+
+</div>
+
 {% endfor %}
 
+
 {% if custodians %}
-<div class="inv-foot">
-  <p class="inv-foot__count">Showing {{ shown }} of {{ total }}</p>
-  {% if next_page %}
-    <button type="button" class="inv-foot__more"
-            hx-get="?filter={{ current }}&page={{ next_page }}"
-            hx-target="closest .inv-foot" hx-swap="outerHTML" hx-disabled-elt="this">
-      Load more
-    </button>
-  {% endif %}
+
+<div class="custodian-pagination">
+
+    <p class="custodian-pagination__count">
+        Showing {{ shown }} of {{ total }}
+    </p>
+
+    {% if next_page %}
+
+    <a class="custodian-pagination__more"
+       href="?filter={{ current }}&amp;page={{ next_page }}">
+
+        Load more
+
+        <span aria-hidden="true">⌄</span>
+
+    </a>
+
+    {% endif %}
+
 </div>
+
 {% endif %}

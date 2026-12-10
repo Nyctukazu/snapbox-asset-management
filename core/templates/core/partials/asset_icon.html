@@ -1,0 +1,35 @@
+{% firstof asset.model asset.name "" as resolved_asset_name %}
+{% with asset_name=resolved_asset_name|lower %}
+
+    {% if "tripod" in asset_name %}
+        {% include "core/partials/icon.html" with name="tripod" %}
+
+    {% elif "camera" in asset_name or "dslr" in asset_name %}
+        {% include "core/partials/icon.html" with name="camera" %}
+
+    {% elif "phone" in asset_name or "samsung" in asset_name or "iphone" in asset_name %}
+        {% include "core/partials/icon.html" with name="phone" %}
+
+    {% elif "mic" in asset_name %}
+        {% include "core/partials/icon.html" with name="mic" %}
+
+    {% elif "projector" in asset_name %}
+        {% include "core/partials/icon.html" with name="projector" %}
+
+    {% elif "chair" in asset_name %}
+        {% include "core/partials/icon.html" with name="chair" %}
+
+    {% elif "laptop" in asset_name or "macbook" in asset_name %}
+        {% include "core/partials/icon.html" with name="laptop" %}
+
+    {% elif "speaker" in asset_name %}
+        {% include "core/partials/icon.html" with name="speaker" %}
+
+    {% elif "monitor" in asset_name or "television" in asset_name %}
+        {% include "core/partials/icon.html" with name="monitor" %}
+
+    {% else %}
+        {% include "core/partials/icon.html" with name="inventory" %}
+    {% endif %}
+
+{% endwith %}

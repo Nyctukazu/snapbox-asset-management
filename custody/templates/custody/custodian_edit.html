@@ -1,0 +1,16 @@
+{% extends "custody/custodian_base.html" %}
+{% block title %}Edit Custodian{% endblock %}
+{% block body_class %}has-shell custodian-page custodian-edit-page{% endblock %}
+{% block content %}
+<section class="ce-page">
+  <header class="ce-header"><a href="{% url 'custody:custodian_detail' holder_pk %}" aria-label="Back to custodian">‹</a><h1>CUSTODIAN</h1></header>
+  <form method="post" class="ce-form">
+    {% csrf_token %}
+    <div class="ce-photo"><span class="ce-avatar">{{ initials }}</span><div><strong>PROFILE PHOTO</strong><div class="ce-photo-actions"><button type="button" disabled>Change photo</button><button type="button" disabled>Remove</button></div><small>Photo storage is not available yet.</small></div></div>
+    {{ form.non_field_errors }}
+    {% for field in form %}<div class="ce-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+    <p class="ce-note">ⓘ Contact details only. Assets are managed through check out and check in.</p>
+    <div class="ce-actions"><a href="{% url 'custody:custodian_detail' holder_pk %}">Cancel</a><button type="submit">✓ Save changes</button></div>
+  </form>
+</section>
+{% endblock %}

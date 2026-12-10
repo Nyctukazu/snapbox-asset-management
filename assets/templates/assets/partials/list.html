@@ -16,10 +16,10 @@
 
     <span class="inv-card__chips">
       <span class="inv-chip inv-chip--{{ asset.status }}">
-        {% include "core/partials/icon.html" with name=asset.status_icon size=12 %}{{ asset.get_status_display }}
+        {{ asset.get_status_display }}
       </span>
       <span class="inv-chip inv-chip--{{ asset.condition }}">
-        {% include "core/partials/icon.html" with name=asset.condition_icon size=12 %}{{ asset.get_condition_display }}
+        {{ asset.get_condition_display }}
       </span>
     </span>
 
@@ -45,7 +45,7 @@
   {% if next_page %}
     <button type="button" class="inv-foot__more"
             hx-get="?status={{ status }}&page={{ next_page }}"
-            hx-target="closest .inv-foot" hx-swap="outerHTML" hx-disabled-elt="this">
+            hx-target="#inv-list" hx-swap="innerHTML" hx-push-url="true" hx-disabled-elt="this">
       Load more
     </button>
   {% endif %}

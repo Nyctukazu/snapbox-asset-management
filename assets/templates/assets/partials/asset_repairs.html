@@ -1,0 +1,13 @@
+{% for repair in repairs %}
+<section class="ad-panel ad-repair">
+  <div class="ad-repair-head"><h3>{% if repair.repaired_at %}Repaired{% else %}Open{% endif %}</h3><span class="ad-repair-badge {% if repair.repaired_at %}ad-repair-done{% else %}ad-repair-open{% endif %}">{% if repair.repaired_at %}✓ Repaired{% else %}◷ Open{% endif %}</span></div>
+  <p class="ad-repair-issue">{{ repair.issue }}</p>
+  <p class="ad-repair-meta">Reported {{ repair.reported_at|date:'M j, Y' }}{% if repair.repaired_at %} · repaired {{ repair.repaired_at|date:'M j, Y' }}{% else %} by {{ repair.reporter }}{% endif %}</p>
+</section>
+{% empty %}
+<section class="ad-panel"><h3>Repairs</h3><p>No repair reports recorded.</p></section>
+{% endfor %}
+<section class="ad-panel ad-condition-history"><h3>Condition history</h3>
+{% for entry in condition_history %}<div class="ad-condition-row"><span class="inv-chip inv-chip--{{ entry.condition|lower }}">{{ entry.condition }}</span><span>{{ entry.recorded_at|date:'M j, Y' }} · {{ entry.reason }}</span></div>{% empty %}<p class="ad-repair-meta">No historical conditions recorded.</p>{% endfor %}
+</section>
+<button class="ad-report-button" disabled>⚑ Report a problem</button>

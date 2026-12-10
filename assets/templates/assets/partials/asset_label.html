@@ -1,0 +1,12 @@
+<section class="ad-panel al-panel">
+ <header><h3>QR label</h3><span class="al-status">Not linked</span></header>
+ <dl><div><dt>Label code</dt><dd>Not recorded</dd></div><div><dt>Printed in</dt><dd>Not recorded</dd></div><div><dt>Linked</dt><dd>Not recorded</dd></div></dl>
+ <div class="al-actions"><button disabled>{% include "core/partials/icon.html" with name="qr" size=18 %} View label</button><button disabled>Replace label</button></div>
+ <p class="al-note">QR label integration pending.</p>
+</section>
+<section class="ad-panel al-panel">
+ <header><h3>Warranty and tags</h3><span class="al-status al-{{ warranty_status|slugify }}">{{ warranty_status }}</span></header>
+ <dl><div><dt>Warranty expires</dt><dd>{{ warranty_date|date:"M j, Y"|default:"Not recorded" }}</dd></div></dl>
+ {% if warranty_status == "Active" %}<p class="al-note">{{ warranty_days }} day{{ warranty_days|pluralize }} left</p>{% elif warranty_status == "Expired" %}<p class="al-note">Warranty has expired.</p>{% endif %}
+ <dl><div><dt>Serial number</dt><dd>{{ asset.serial_number|default:"None" }}</dd></div><div><dt>Old tag number</dt><dd>{{ asset.old_tag_number|default:"None" }}</dd></div></dl>
+</section>

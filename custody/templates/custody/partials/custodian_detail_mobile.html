@@ -1,0 +1,57 @@
+<section class="ci-mobile" aria-label="Custodian information">
+    <header class="ci-header">
+        <a href="{% url 'custody:custodian' %}" aria-label="Back to custodians" class="ci-back">‹</a>
+        <h1>CUSTODIAN</h1>
+        {% if can_edit %}<a class="ci-edit" href="{% url 'custody:custodian_edit' holder.pk %}">✎ Edit</a>{% endif %}
+    </header>
+    <section class="ci-panel">
+        <div class="ci-profile">
+            <div class="ci-avatar" aria-hidden="true">{{ holder.initials }}</div>
+            <div class="ci-identity"><h2>{{ holder.name }}</h2>{% if holder.ministry %}<span class="ci-ministry">{{ holder.ministry }}</span>{% endif %}</div>
+        </div>
+        <div class="ci-contacts">
+            <div class="ci-contact"><div><span>Email</span><strong>{{ holder.email|default:"—" }}</strong></div>
+                {% if holder.email %}<a class="ci-icon" href="mailto:{{ holder.email }}" aria-label="Email custodian"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 7 9-7"/></svg></a>{% endif %}
+            </div>
+            <div class="ci-contact"><div><span>Phone</span><strong>{{ holder.phone|default:"—" }}</strong></div>
+                {% if holder.phone %}<a class="ci-icon" href="tel:{{ holder.phone|cut:' ' }}" aria-label="Call custodian"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h4l2 5-3 2a15 15 0 0 0 7 7l2-3 5 2v4c0 1-1 2-2 2C9 21 3 15 2 5c0-1 1-2 2-2Z"/></svg></a>{% endif %}
+            </div>
+        </div>
+    </section>
+    <div class="ci-stats">
+        <div><strong>{{ holding_count }}</strong><span>Holding</span></div>
+        <div><strong>{{ overdue_count|default_if_none:"—" }}</strong><span>Overdue</span></div>
+        <div><strong>{{ returned_count }}</strong><span>Returned</span></div>
+    </div>
+    <section class="ci-panel ci-assets">
+        <h2>HOLDING NOW</h2>
+        {% for asset in current_assets %}
+            <a class="ci-asset" href="{% url 'assets:asset_detail' asset.unit_number %}?from_custodian={{ holder.pk }}&amp;return_tab=current">
+                <div class="ci-icon ci-asset-icon" aria-hidden="true">
+                {% include "core/partials/asset_icon.html" with asset=asset size=24 %}
+                </div>
+                <div class="ci-asset-info"><h3>{{ asset.model }}</h3>
+                    <p>{{ asset.unit_number }}{% if asset.assigned_at %} · since {{ asset.assigned_at|date:"M j" }}{% endif %}</p>
+                    <span class="ci-status">{{ asset.status }}</span>
+                </div>
+            </a>
+        {% empty %}<p class="ci-empty">No assets currently held.</p>{% endfor %}
+    </section>
+    <section class="ci-panel ci-assets" id="mobile-past-assets">
+        <h2>PAST ASSETS</h2>
+        {% for asset in mobile_past_assets %}
+            <a class="ci-asset" href="{% url 'assets:asset_detail' asset.unit_number %}?from_custodian={{ holder.pk }}&amp;return_tab=past">
+                <div class="ci-icon ci-asset-icon" aria-hidden="true">
+                    {% include "core/partials/asset_icon.html" with asset=asset size=24 %}
+                </div>
+                <div class="ci-asset-info"><h3>{{ asset.model }}</h3>
+                    <p>{% if asset.assigned_at and asset.returned_at %}{{ asset.assigned_at|date:"M j" }} – {{ asset.returned_at|date:"M j" }}{% else %}{{ asset.unit_number }}{% endif %}</p>
+                    <span class="ci-status">{{ asset.status }}</span>
+                </div>
+            </a>
+        {% empty %}<p class="ci-empty">No returned assets.</p>{% endfor %}
+        {% if returned_count %}<div class="ci-pagination">Showing {{ past_shown }} of {{ returned_count }}
+            {% if past_next_page %}<a href="?tab={{ active_tab }}&amp;past_page={{ past_next_page }}#mobile-past-assets">Load more</a>{% endif %}
+        </div>{% endif %}
+    </section>
+</section>

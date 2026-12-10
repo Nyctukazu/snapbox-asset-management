@@ -1,0 +1,22 @@
+<section class="ad-panel aa-panel" id="asset-activity">
+    <h3>Activity log</h3>
+    {% for entry in activity_rows %}
+    <div class="aa-row">
+        <span class="aa-icon" aria-hidden="true">{{ entry.icon }}</span>
+        <div class="aa-content">
+            <strong>{{ entry.title }}</strong>
+            <p>{{ entry.when|date:'M j, Y' }} · {{ entry.actor }}</p>
+        </div>
+    </div>
+    {% empty %}
+    <p class="aa-empty">No activity recorded for this asset.</p>
+    {% endfor %}
+</section>
+{% if activity_total %}
+<div class="aa-pagination">
+    <p>Showing {{ activity_shown }} of {{ activity_total }}</p>
+    {% if activity_next_page %}
+    <a href="?tab=activity&amp;activity_page={{ activity_next_page }}{{ navigation_query }}#asset-activity">Load more</a>
+    {% endif %}
+</div>
+{% endif %}

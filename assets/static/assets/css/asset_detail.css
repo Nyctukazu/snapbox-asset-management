@@ -1,0 +1,124 @@
+.ad{max-width:430px;margin:auto;padding:24px 24px 90px;color:var(--text);font-size:14px}
+.ad *{box-sizing:border-box}.ad a{color:inherit;text-decoration:none}
+.ad h1,.ad h2,.ad h3,.ad p{margin:0}
+.ad-head{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.ad-head h1{font-size:20px;letter-spacing:.18em;text-transform:uppercase;flex:1}
+.ad-head>a{font-size:30px}
+.ad button{font:inherit;font-weight:600;border:1px solid var(--text);border-radius:28px;padding:12px;background:var(--surface);color:var(--text);min-height:48px}
+.ad button:disabled{cursor:not-allowed;opacity:.65}
+.ad-head button{border:0}
+.ad-panel{background:var(--surface);border-radius:20px;padding:16px;margin-bottom:14px}
+.ad-profile{display:flex;gap:14px;align-items:center;border-bottom:1px solid #d1cad0;padding-bottom:12px}
+.ad-photo{width:88px;height:88px;flex:none;background:var(--text-muted);color:var(--surface);border-radius:16px;display:grid;place-items:center}
+.ad h2{font-size:20px;overflow-wrap:anywhere}
+.ad-profile p{color:var(--text-muted);margin:5px 0}
+.ad dl{margin:0}.ad dl>div{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:18px}
+.ad dt{color:var(--text-muted)}
+.ad dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.ad-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ad-actions button:first-child{background:var(--accent);border-color:var(--accent)}
+.ad-actions button:nth-child(2){background:var(--text);color:var(--surface)}
+.ad-note{color:var(--text-muted);padding:10px 0 14px}
+.ad-tabs{display:flex;background:var(--surface);border-radius:28px;padding:4px;margin-bottom:14px}
+.ad-tabs a{flex:1;text-align:center;padding:12px 3px;border:2px solid transparent;border-radius:24px;font-weight:600}
+.ad-tabs a.active{background:var(--text);color:var(--accent);border-color:var(--accent)}
+.ad h3{font-size:14px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:14px}
+.ad-person{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #d1cad0}
+.ad-person>span:nth-child(2){flex:1;min-width:0}
+.ad-person small{display:block;color:var(--text-muted);margin-top:4px}
+.ad-avatar{width:44px;height:44px;border-radius:50%;background:var(--text-muted);color:var(--surface);display:grid;place-items:center;flex:none;font-weight:700}
+.ad-desktop{display:none}
+@media(max-width:1023px){.asset-info-page .desktop-nav,.asset-info-page .bottom-nav{display:none!important}}
+@media(min-width:1024px){.ad{max-width:1440px;padding:36px 48px 80px}.ad-layout{display:grid;grid-template-columns:minmax(320px, 2fr) minmax(0,3fr);gap:28px}.ad-desktop{display:inline}.ad-tabs{background:none;border-radius:0;border-bottom:1px solid #d1cad0}.ad-tabs a.active{background:none;color:var(--text);border:0;border-bottom:3px solid var(--accent);border-radius:0}.ad-head{margin-bottom:24px}}
+/* =========================================
+   ASSET INFORMATION — BACK NAVIGATION
+   ========================================= */
+
+.ad-head .ad-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 40px;
+    height: 44px;
+    flex-shrink: 0;
+
+    color: var(--text, #333548);
+    text-decoration: none;
+    border-radius: 50%;
+    cursor: pointer;
+
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease;
+}
+
+.ad-head .ad-back svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.ad-head .ad-back:hover {
+    background-color: var(--surface, #FCF5EF);
+    color: var(--accent, #FF8800);
+}
+
+.ad-head .ad-back:active {
+    transform: scale(0.95);
+}
+
+.ad-head .ad-back:focus-visible {
+    outline: 2px solid var(--accent, #FF8800);
+    outline-offset: 2px;
+}
+
+/* Mobile */
+@media (max-width: 1023px) {
+
+    .ad-head {
+        gap: 8px;
+    }
+
+    .ad-head .ad-back {
+        width: 28px;
+        height: 44px;
+    }
+}
+
+/* Desktop */
+@media (min-width: 1024px) {
+
+    .ad-head .ad-back {
+        width: 40px;
+        height: 44px;
+    }
+}
+/* Asset placeholder icon */
+
+.ad-photo svg {
+    display: block;
+    width: 40px;
+    height: 40px;
+    color: #FFFFFF;
+    flex-shrink: 0;
+}
+/* =========================================
+   ASSET INFORMATION — DYNAMIC ASSET ICON
+   ========================================= */
+
+.ad-photo {
+    display: grid;
+    place-items: center;
+    color: #FFFFFF;
+}
+
+.ad-photo .icon {
+    display: block;
+    width: 40px;
+    height: 40px;
+    color: #FFFFFF;
+    stroke: currentColor;
+    flex-shrink: 0;
+}

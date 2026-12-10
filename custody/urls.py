@@ -1,9 +1,25 @@
+
 from django.urls import path
 
 from . import views
 
+
 app_name = "custody"
 
+
 urlpatterns = [
-    path("custodian/", views.custodian, name="custodian"),
+
+    path(
+        "custodian/",
+        views.custodian,
+        name="custodian",
+    ),
+
+    path(
+        "custodian/<int:pk>/",
+        views.custodian_detail,
+        name="custodian_detail",
+    ),
+
+    path("custodian/<int:pk>/edit/", views.custodian_edit, name="custodian_edit"),
 ]

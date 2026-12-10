@@ -6,15 +6,22 @@ Rendered inside the desktop sidebar and on the mobile /menu/ page.
 {% url 'core:home' as u_home %}
 {% url 'accounts:logout' as u_logout %}
 {% url 'accounts:admin_enter' as u_admin %}
+
+{% url 'assets:list' as u_inventory %}
+{% url 'custody:list' as u_custodians %}
+{% url 'integrity:activity' as u_activity %}
 <nav class="menu" aria-label="Menu">
   <ul class="menu__list">
     <li><a class="menu__link{% if active_nav == 'home' %} is-active{% endif %}" href="{{ u_home|default:'#' }}">
       {% include "core/partials/icon.html" with name="home" size=22 %}<span>Home</span></a></li>
-    <li><a class="menu__link{% if active_nav == 'inventory' %} is-active{% endif %}" href="#">  {# TODO assets:list #}
+    <li><a class="menu__link{% if active_nav == 'inventory' %} is-active{% endif %}"
+   href="{% url 'assets:inventory' %}">  {# TODO assets:list #}
       {% include "core/partials/icon.html" with name="inventory" size=22 %}<span>Inventory</span></a></li>
-    <li><a class="menu__link{% if active_nav == 'custodians' %} is-active{% endif %}" href="#">  {# TODO custody:list #}
+    <li><a class="menu__link{% if active_nav == 'custodians' %} is-active{% endif %}"
+   href="{% url 'custody:custodian' %}">  {# TODO custody:list #}
       {% include "core/partials/icon.html" with name="users" size=22 %}<span>Custodians</span></a></li>
-    <li><a class="menu__link{% if active_nav == 'activity' %} is-active{% endif %}" href="#">  {# TODO integrity:activity #}
+    <li><a class="menu__link{% if active_nav == 'activity' %} is-active{% endif %}"
+   href="{% url 'integrity:activity' %}">  {# TODO integrity:activity #}
       {% include "core/partials/icon.html" with name="activity" size=22 %}<span>Activity log</span></a></li>
     <li><a class="menu__link" href="#">  {# TODO labels #}
       {% include "core/partials/icon.html" with name="edit" size=22 %}<span>Manage labels</span></a></li>
