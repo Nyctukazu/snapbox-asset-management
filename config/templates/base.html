@@ -1,0 +1,38 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" {% block html_attrs %}{% endblock %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}SnapBox{% endblock %} | SnapBox</title>
+
+  {# PWA hooks: add manifest.json and the service worker later #}
+  {# <link rel="manifest" href="{% static 'manifest.json' %}"> #}
+
+  {# Global styles first, then one CSS file per page #}
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  {% block page_css %}{% endblock %}
+</head>
+
+{# Every HTMX request sends the CSRF token automatically #}
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  {% block header %}
+  <header class="app-header">
+    <a class="app-header__brand" href="/">SnapBox</a>
+    {% block nav %}{% endblock %}
+  </header>
+  {% endblock %}
+
+  <main id="main">
+    {% block content %}{% endblock %}
+  </main>
+
+  {% block footer %}{% endblock %}
+
+  {# Self-hosted so it still loads from the offline cache #}
+  <script src="{% static 'js/htmx.min.js' %}"></script>
+  {% block page_js %}{% endblock %}
+</body>
+</html>

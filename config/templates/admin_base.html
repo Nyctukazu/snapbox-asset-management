@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{# Assumes tokens.css switches colors with [data-theme="admin"]. Change this one line if yours uses a class instead. #}
+{% block html_attrs %}data-theme="admin"{% endblock %}
+
+{% block title %}Admin{% endblock %}
+
+{% block header %}
+<header class="app-header app-header--admin">
+  <a class="app-header__brand" href="/">SnapBox Admin</a>
+
+  {% block nav %}{% endblock %}
+
+  {# admin_expires_at comes from the Admin Mode session (ISO timestamp). A small script can count it down later. #}
+  <div class="admin-session" data-expires-at="{{ admin_expires_at|default:'' }}">
+    <span class="admin-session__label">Admin mode</span>
+    <span class="admin-session__timer" aria-live="polite"></span>
+    <a class="admin-session__exit" href="{% url 'admin_exit' %}">Exit admin mode</a>
+  </div>
+</header>
+{% endblock %}
