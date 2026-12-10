@@ -3,22 +3,182 @@
 
 {% block title %}Activity{% endblock %}
 
-{% block header %}{% endblock %}
+{% block body_class %}has-shell activity-page{% endblock %}
+
+{% block sidebar %}{% endblock %}
+
+{% block header %}
+<header class="desktop-nav" aria-label="Primary navigation">
+  <div class="desktop-nav__inner">
+    <a href="{% url 'core:home' %}" class="desktop-nav__brand">
+      <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="desktop-nav__logo" width="61" height="61">
+      <span class="desktop-nav__brand-text">SnapBOX</span>
+    </a>
+
+    <nav class="desktop-nav__tabs" aria-label="Main pages">
+      <a href="{% url 'core:home' %}" class="desktop-nav__tab{% if active_nav == 'home' %} is-active{% endif %}">
+        <img src="{% static 'integrity/assets/nav-home.svg' %}" alt="" width="24" height="24">
+        <span>Home</span>
+      </a>
+      <a href="{% url 'assets:inventory' %}" class="desktop-nav__tab{% if active_nav == 'inventory' %} is-active{% endif %}">
+        <img src="{% static 'integrity/assets/nav-inventory.svg' %}" alt="" width="22" height="22">
+        <span>Inventory</span>
+      </a>
+      <a href="{% url 'integrity:activity' %}" class="desktop-nav__tab{% if active_nav == 'activity' %} is-active{% endif %}" aria-current="page">
+        <img src="{% static 'integrity/assets/nav-activity.svg' %}" alt="" width="24" height="24">
+        <span>Activity</span>
+        <span class="desktop-nav__indicator" aria-hidden="true"></span>
+      </a>
+    </nav>
+
+    <div class="desktop-nav__right">
+      <form
+        class="nav-search"
+        method="get"
+        action="{% url 'integrity:activity' %}"
+        role="search"
+      >
+        <img src="{% static 'integrity/assets/icon-search.svg' %}" alt="" class="nav-search__icon" width="16" height="16">
+        <input
+          id="activity-search-input"
+          type="search"
+          name="q"
+          value="{{ query }}"
+          placeholder="Search ID, Asset, Person"
+          autocomplete="off"
+          aria-label="Search ID, Asset, Person"
+          hx-get="{% url 'integrity:activity' %}"
+          hx-trigger="input changed delay:250ms, search"
+          hx-target="#activity-feed"
+          hx-swap="outerHTML"
+          hx-push-url="true"
+          hx-include="[name='filter'],[name='date']"
+        >
+        <input type="hidden" name="filter" value="{{ filter_mode }}">
+        <input type="hidden" name="date" id="activity-date-input" value="{{ selected_date_iso }}">
+        <kbd class="nav-search__kbd" aria-hidden="true">⌘ K</kbd>
+      </form>
+
+      <div class="nav-notif-wrap">
+        <button
+          type="button"
+          class="nav-notif-btn"
+          id="notif-toggle-btn"
+          aria-expanded="false"
+          aria-controls="notif-popover"
+          aria-label="Notifications ({{ unread_notifications }} unread)"
+        >
+          <img src="{% static 'integrity/assets/icon-bell.svg' %}" alt="" width="24" height="24">
+          {% if unread_notifications %}
+          <span class="nav-notif-badge" id="notif-badge">{{ unread_notifications }}</span>
+          {% endif %}
+        </button>
+
+        <div class="notif-popover" id="notif-popover" hidden>
+          <div class="notif-popover__head">
+            <strong>Notifications</strong>
+            <button type="button" class="notif-popover__clear" id="notif-clear-btn">Mark read</button>
+          </div>
+          {% if critical_events %}
+          <ul class="notif-popover__list">
+            {% for ev in critical_events %}
+            <li>
+              <button
+                type="button"
+                class="notif-popover__item"
+                hx-get="{% url 'integrity:activity_review' ev.id %}?date={{ selected_date_iso }}"
+                hx-target="#activity-modal-root"
+                hx-swap="innerHTML"
+              >
+                <span class="notif-popover__title">{{ ev.alert_title }}</span>
+                <span class="notif-popover__time">{{ ev.time_str }} {{ ev.ampm }}</span>
+              </button>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="notif-popover__empty">No unread critical alerts.</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="nav-user">
+        <span class="avatar-circle">{{ nav_user_initials }}</span>
+        <span class="nav-user__meta">
+          <span class="nav-user__name">{{ nav_user_name }}</span>
+          <span class="nav-user__role">{{ nav_user_role }}</span>
+        </span>
+      </div>
+
+      <button
+        type="button"
+        class="nav-menu-btn"
+        id="menu-drawer-open"
+        aria-label="Open menu"
+        aria-expanded="false"
+        aria-controls="activity-menu-drawer"
+      >
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+  </div>
+</header>
+{% endblock %}
 
 {% block page_css %}
 <link rel="stylesheet" href="{% static 'integrity/css/activity.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="activity">
-
-  <header class="activity__header">
-    <h1 class="home__title">Activity</h1>
-  </header>
-
-
-
+<div class="activity-shell">
+  <div id="activity-date-and-feed">
+    {% include "integrity/partials/date_and_feed.html" %}
+  </div>
 </div>
+
+<button
+  type="button"
+  class="scanner-fab"
+  id="scanner-fab-btn"
+  aria-label="Scan or look up asset ID"
+  title="Scan or look up asset ID"
+>
+  <img src="{% static 'integrity/assets/scanner-button.svg' %}" alt="" width="63" height="63">
+</button>
+
+<div id="activity-modal-root"></div>
+
+<!-- Quick QR / Asset ID Lookup Modal -->
+<div class="modal-backdrop" id="scanner-modal" hidden role="dialog" aria-modal="true" aria-labelledby="scanner-modal-title">
+  <div class="modal-card">
+    <div class="modal-card__head">
+      <h2 id="scanner-modal-title" class="modal-card__title">Quick Asset Lookup</h2>
+      <button type="button" class="modal-close" data-close-scanner aria-label="Close">✕</button>
+    </div>
+    <p class="modal-card__desc">Enter or scan an asset unit number (e.g. SAM-00012) to filter its activity trail.</p>
+    <form id="scanner-lookup-form" class="scanner-form">
+      <input type="text" id="scanner-code-input" class="scanner-input" placeholder="SAM-00012" autocomplete="off">
+      <div class="modal-card__actions">
+        <button type="submit" class="btn-primary">Filter timeline</button>
+        <button type="button" class="btn-outline" data-close-scanner>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Slide-over Menu Drawer -->
+<aside class="menu-drawer" id="activity-menu-drawer" hidden aria-label="Navigation menu">
+  <div class="menu-drawer__backdrop" data-close-drawer></div>
+  <div class="menu-drawer__panel">
+    <div class="menu-drawer__head">
+      <strong>Menu</strong>
+      <button type="button" class="modal-close" data-close-drawer aria-label="Close menu">✕</button>
+    </div>
+    {% include "components/menu_items.html" %}
+  </div>
+</aside>
 {% endblock %}
 
 {% block page_js %}

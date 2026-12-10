@@ -1,0 +1,194 @@
+{% load static %}
+<div id="activity-feed" class="activity-feed">
+
+  <!-- Suspicious activity -->
+  <section class="suspicious" aria-labelledby="suspicious-title">
+    <div class="suspicious__header">
+      <div class="suspicious__alert-icon" aria-hidden="true">!</div>
+      <div class="suspicious__heading">
+        <div class="suspicious__title-row">
+          <h1 id="suspicious-title" class="suspicious__title">Suspicious activity</h1>
+          <span class="tag tag--critical">{{ critical_count }} critical</span>
+        </div>
+        <p class="suspicious__subtitle">
+          Events that may need immediate review. They also remain in the full timeline below.
+        </p>
+      </div>
+      <a
+        href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}{% if filter_mode != 'critical' %}&amp;filter=critical{% endif %}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        class="btn-outline{% if filter_mode == 'critical' %} is-active{% endif %}"
+        hx-get="{% url 'integrity:activity' %}?date={{ selected_date_iso }}{% if filter_mode != 'critical' %}&amp;filter=critical{% endif %}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        hx-target="#activity-feed"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+      >
+        {% if filter_mode == 'critical' %}Show all activity{% else %}Review all critical{% endif %}
+      </a>
+    </div>
+
+    {% if critical_events %}
+    <div class="critical-grid">
+      {% for ev in critical_events %}
+      <article class="critical-card">
+        <p class="critical-card__time">{{ ev.time_str }} {{ ev.ampm }}</p>
+        <h2 class="critical-card__title">{{ ev.alert_title }}</h2>
+        <p class="critical-card__desc">{{ ev.alert_description }}</p>
+        <div class="critical-card__footer">
+          {% for t in ev.alert_tags %}
+          <span class="tag tag--outline">{{ t }}</span>
+          {% endfor %}
+          <span class="spacer"></span>
+          <button
+            type="button"
+            class="critical-card__review"
+            hx-get="{% url 'integrity:activity_review' ev.id %}?date={{ selected_date_iso }}"
+            hx-target="#activity-modal-root"
+            hx-swap="innerHTML"
+          >
+            Review →
+          </button>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% elif filter_mode == 'critical' or query %}
+    <div class="empty-banner">
+      No unreviewed critical alerts match your current filter.
+    </div>
+    {% else %}
+    <div class="empty-banner">
+      All critical alerts have been reviewed.
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Activity timeline -->
+  <section class="timeline" aria-label="Activity timeline">
+    {% if events %}
+    <div class="timeline__line" aria-hidden="true"></div>
+    {% for ev in events %}
+    <div class="timeline-row" data-event-id="{{ ev.id }}">
+      <div class="timeline-row__time">
+        <span class="timeline-row__clock">{{ ev.time_str }}</span>
+        <span class="timeline-row__ampm">{{ ev.ampm }}</span>
+      </div>
+
+      <div class="timeline-row__dot-col">
+        {% if ev.is_critical %}
+        <div class="dot-critical" aria-label="Critical event">!</div>
+        {% else %}
+        <img src="{% static 'integrity/assets/dot.svg' %}" alt="" class="dot-normal" width="24" height="32">
+        {% endif %}
+      </div>
+
+      <article class="event-card{% if ev.is_critical %} event-card--critical{% endif %}">
+        {% if ev.is_critical %}
+        <div class="event-card__bar" aria-hidden="true"></div>
+        {% endif %}
+        <div class="event-card__head">
+          <h3 class="event-card__title">
+            <button
+              type="button"
+              class="event-card__title-btn"
+              hx-get="{% url 'integrity:activity_review' ev.id %}?date={{ selected_date_iso }}"
+              hx-target="#activity-modal-root"
+              hx-swap="innerHTML"
+            >
+              {{ ev.title }}
+            </button>
+          </h3>
+          {% if ev.is_critical %}
+          <span class="tag tag--critical">Critical</span>
+          {% else %}
+          <span class="tag tag--outline">{{ ev.tag }}</span>
+          {% endif %}
+        </div>
+
+        {% if ev.description %}
+        <p class="event-card__desc">{{ ev.description }}</p>
+        {% endif %}
+
+        {% if ev.linked_people or ev.linked_assets %}
+        <div class="linked-items">
+          {% for person in ev.linked_people %}
+          <button
+            type="button"
+            class="linked-person"
+            data-quick-search="{{ person.name }}"
+            title="Filter activity for {{ person.name }}"
+          >
+            <span class="avatar-circle avatar-circle--lg">{{ person.initials }}</span>
+            <span class="linked-person__info">
+              <span class="linked-person__name">{{ person.name }}</span>
+              <span class="linked-person__sub">{{ person.subtitle }}</span>
+            </span>
+          </button>
+          {% endfor %}
+
+          {% for asset in ev.linked_assets %}
+          <button
+            type="button"
+            class="linked-asset"
+            data-quick-search="{{ asset.unit_number }}"
+            title="Filter activity for {{ asset.unit_number }}"
+          >
+            <span class="linked-asset__thumb{% if asset.thumb != 'photo' %} linked-asset__thumb--icon{% endif %}">
+              {% if asset.thumb == 'photo' %}
+              <img src="{% static 'integrity/assets/thumb-samsung-a53.png' %}" alt="{{ asset.name }}" class="linked-asset__img">
+              {% elif asset.thumb == 'camera' %}
+              <img src="{% static 'integrity/assets/icon-camera.svg' %}" alt="" width="24" height="24">
+              {% else %}
+              <img src="{% static 'integrity/assets/icon-monitor.svg' %}" alt="" width="24" height="24">
+              {% endif %}
+            </span>
+            <span class="linked-asset__info">
+              <span class="linked-asset__name">{{ asset.name }}</span>
+              <span class="linked-asset__chips">
+                <span class="status-chip status-chip--{{ asset.status_chip.variant }}">
+                  {% if asset.status_chip.icon == 'swap' %}
+                  <img src="{% static 'integrity/assets/icon-swap.svg' %}" alt="" width="12" height="12">
+                  {% else %}
+                  <img src="{% static 'integrity/assets/icon-check-light.svg' %}" alt="" width="12" height="12">
+                  {% endif %}
+                  <span>{{ asset.status_chip.label }}</span>
+                </span>
+                <span class="status-chip status-chip--{{ asset.condition_chip.variant }}">
+                  {% if asset.condition_chip.icon == 'wrench' %}
+                  <img src="{% static 'integrity/assets/icon-wrench.svg' %}" alt="" width="12" height="12">
+                  {% else %}
+                  <img src="{% static 'integrity/assets/icon-check.svg' %}" alt="" width="12" height="12">
+                  {% endif %}
+                  <span>{{ asset.condition_chip.label }}</span>
+                </span>
+              </span>
+              <span class="linked-asset__sub">{{ asset.subtitle }}</span>
+            </span>
+            <span class="spacer"></span>
+            <span class="linked-asset__chev" aria-hidden="true">›</span>
+          </button>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </article>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="empty-banner">
+      {% if query or filter_mode == 'critical' %}
+      No activity events found{% if query %} for "{{ query }}"{% endif %}.
+      <a
+        href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}"
+        class="empty-banner__reset"
+        hx-get="{% url 'integrity:activity' %}?date={{ selected_date_iso }}"
+        hx-target="#activity-feed"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+      >Clear filters</a>
+      {% else %}
+      No activity recorded for {{ selected_date_label }}.
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+</div>

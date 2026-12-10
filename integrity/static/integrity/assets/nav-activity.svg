@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="History">
+<path id="Subtract" d="M20 2C21.6569 2 23 3.34315 23 5V21C23 22.6569 21.6569 24 20 24H4C2.34315 24 1 22.6569 1 21V5C1 3.34315 2.34315 2 4 2H20ZM4 4C3.44772 4 3 4.44772 3 5V21C3 21.5523 3.44772 22 4 22H20C20.5523 22 21 21.5523 21 21V5C21 4.44772 20.5523 4 20 4H4Z" fill="#FF8800"/>
+<rect id="Rectangle 47" x="8" y="6" width="11" height="2" rx="1" fill="#FF8800"/>
+<rect id="Rectangle 50" x="5" y="6" width="2" height="2" rx="1" fill="#FF8800"/>
+<rect id="Rectangle 51" x="5" y="11" width="2" height="2" rx="1" fill="#FF8800"/>
+<rect id="Rectangle 53" x="5" y="16" width="2" height="2" rx="1" fill="#FF8800"/>
+<rect id="Rectangle 48" x="8" y="11" width="7" height="2" rx="1" fill="#FF8800"/>
+<rect id="Rectangle 49" x="8" y="16" width="11" height="2" rx="1" fill="#FF8800"/>
+<rect id="Rectangle 46" x="7" y="1" width="10" height="2" rx="1" fill="#FF8800"/>
+</g>
+</svg>

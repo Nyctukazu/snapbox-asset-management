@@ -1,10 +1,682 @@
-from datetime import datetime
+from datetime import date, timedelta
 
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
 
+from assets.models import Asset
+from custody.models import Holder
+from integrity.models import ActivityLog
+
+
+ACTION_LABELS = {
+    "auth.login": ("Log in", "Account"),
+    "auth.logout": ("Log out", "Account"),
+    "asset.create": ("Encoded a new asset", "Asset"),
+    "asset.update": ("Updated asset", "Asset"),
+    "asset.audit": ("Audited asset", "Audit"),
+    "holder.create": ("Added a new custodian", "Custodian"),
+    "custody.checkout": ("Checked out an asset", "Checkout"),
+    "custody.checkin": ("Returned an asset", "Check-in"),
+}
+
+
+def _initials(name):
+    parts = [p for p in (name or "").split() if p]
+    if not parts:
+        return "SB"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return f"{parts[0][0]}{parts[-1][0]}".upper()
+
+
+def _thumb_kind(category_name):
+    cat = (category_name or "").lower()
+    if "camera" in cat or "photo" in cat or "video" in cat:
+        return "camera"
+    if "monitor" in cat or "display" in cat or "screen" in cat:
+        return "monitor"
+    return "photo"
+
+
+def _status_chip(status):
+    s = (status or "Available").strip()
+    lower = s.lower()
+    if "check" in lower or "out" in lower:
+        return {"label": "Checked Out", "variant": "checked-out", "icon": "swap"}
+    return {"label": s, "variant": "available", "icon": "check-light"}
+
+
+def _condition_chip(condition):
+    c = (condition or "Good").strip()
+    lower = c.lower()
+    if "repair" in lower or "damage" in lower or "attention" in lower:
+        return {"label": c, "variant": "needs-repair", "icon": "wrench"}
+    return {"label": c, "variant": "good", "icon": "check"}
+
+
+def _asset_card_data(asset):
+    subtitle = asset.unit_number
+    if asset.location:
+        subtitle = f"{asset.unit_number} · {asset.location}"
+    return {
+        "id": asset.pk,
+        "name": asset.model,
+        "unit_number": asset.unit_number,
+        "subtitle": subtitle,
+        "thumb": _thumb_kind(asset.category.name if asset.category_id else ""),
+        "status_chip": _status_chip(asset.status),
+        "condition_chip": _condition_chip(asset.condition),
+    }
+
+
+def _holder_card_data(holder, *, show_email=False):
+    full_name = f"{holder.first_name} {holder.last_name}".strip()
+    contact = holder.email if show_email else holder.contact_number
+    parts = [p for p in (holder.ministry, contact) if p]
+    if show_email:
+        parts = [p for p in (holder.email, holder.ministry) if p]
+    return {
+        "id": holder.pk,
+        "name": full_name,
+        "initials": _initials(full_name),
+        "subtitle": " · ".join(parts),
+        "ministry": holder.ministry,
+        "email": holder.email,
+        "contact_number": holder.contact_number,
+    }
+
+
+def _parse_selected_date(raw_value):
+    if raw_value:
+        try:
+            return date.fromisoformat(raw_value.strip())
+        except ValueError:
+            pass
+    return timezone.localdate()
+
+
+def _format_date_label(d, today):
+    formatted = f"{d.strftime('%a, %b')} {d.day}, {d.year}"
+    if d == today:
+        return f"Today · {d.strftime('%b')} {d.day}, {d.year}"
+    return formatted
+
+
+def _build_week_days(selected_date):
+    today = timezone.localdate()
+    monday = selected_date - timedelta(days=selected_date.weekday())
+    days = []
+    for offset in range(7):
+        d = monday + timedelta(days=offset)
+        days.append({
+            "iso": d.isoformat(),
+            "weekday": d.strftime("%a"),
+            "day": d.day,
+            "is_selected": d == selected_date,
+            "is_today": d == today,
+            "distance": min(abs((d - selected_date).days), 2),
+            "full_label": _format_date_label(d, today),
+        })
+    return days
+
+
+def _build_real_events(selected_date=None):
+    qs = ActivityLog.objects.select_related("user", "role")
+    if selected_date is not None:
+        qs = qs.filter(logged_at__date=selected_date)
+    logs = list(qs.order_by("-logged_at", "-id")[:100])
+    if not logs:
+        return []
+
+    asset_ids = set()
+    holder_ids = set()
+    for log in logs:
+        details = log.details or {}
+        if log.entity == "asset":
+            asset_ids.add(log.entity_id)
+        elif log.entity == "holder":
+            holder_ids.add(log.entity_id)
+        for aid in details.get("asset_ids", []):
+            asset_ids.add(aid)
+        if details.get("asset_id"):
+            asset_ids.add(details["asset_id"])
+        if log.holder_id:
+            holder_ids.add(log.holder_id)
+        if details.get("holder_id"):
+            holder_ids.add(details["holder_id"])
+
+    assets_by_id = {
+        a.pk: a for a in Asset.objects.select_related("category").filter(pk__in=asset_ids)
+    }
+    holders_by_id = {
+        h.pk: h for h in Holder.objects.filter(pk__in=holder_ids)
+    }
+
+    # Pre-check rapid audit bursts (3+ condition/audit logs within 2 minutes by same user)
+    audit_logs = [
+        l for l in logs if l.action in ("asset.audit", "asset.condition", "asset.update")
+    ]
+    burst_ids = set()
+    for log in audit_logs:
+        window = [
+            other for other in audit_logs
+            if other.user_id == log.user_id
+            and abs((other.logged_at - log.logged_at).total_seconds()) <= 120
+        ]
+        if len(window) >= 3:
+            for item in window:
+                burst_ids.add(item.pk)
+
+    events = []
+    for log in reversed(logs):
+        details = log.details or {}
+        local_dt = timezone.localtime(log.logged_at)
+        time_str = local_dt.strftime("%I:%M").lstrip("0") or "12:00"
+        ampm = local_dt.strftime("%p")
+
+        actor_name = (
+            log.user.full_name or log.user.email
+            if log.user_id
+            else f"Holder #{log.holder_id}"
+        )
+        default_title, default_tag = ACTION_LABELS.get(
+            log.action, (log.action.replace(".", " ").title(), log.entity.title())
+        )
+        title = details.get("title") or default_title
+        tag = details.get("tag") or default_tag
+        description = details.get("description") or f"{actor_name} performed {default_title.lower()}."
+
+        linked_people = []
+        linked_assets = []
+
+        h_id = details.get("holder_id") or (log.entity_id if log.entity == "holder" else log.holder_id)
+        if h_id and h_id in holders_by_id:
+            linked_people.append(
+                _holder_card_data(holders_by_id[h_id], show_email=(log.action == "holder.create"))
+            )
+
+        a_ids = list(details.get("asset_ids", []))
+        if details.get("asset_id") and details["asset_id"] not in a_ids:
+            a_ids.append(details["asset_id"])
+        if log.entity == "asset" and log.entity_id not in a_ids:
+            a_ids.append(log.entity_id)
+
+        for aid in a_ids:
+            if aid in assets_by_id:
+                linked_assets.append(_asset_card_data(assets_by_id[aid]))
+
+        off_hours = log.action == "custody.checkout" and (local_dt.hour < 8 or local_dt.hour >= 18)
+        is_burst = log.pk in burst_ids
+        is_critical = bool(details.get("critical")) or off_hours or is_burst
+
+        alert_title = details.get("alert_title")
+        alert_description = details.get("alert_description")
+        alert_tags = details.get("alert_tags") or []
+
+        if is_critical and not alert_title:
+            if off_hours:
+                alert_title = "Asset checked out before office hours"
+                asset_label = linked_assets[0]["name"] if linked_assets else f"Asset #{log.entity_id}"
+                person_label = linked_people[0]["name"] if linked_people else "custodian"
+                alert_description = f"{asset_label} was assigned to {person_label} by {actor_name}."
+                unit_tag = linked_assets[0]["unit_number"] if linked_assets else f"#{log.entity_id}"
+                alert_tags = ["Checkout", unit_tag]
+            elif is_burst:
+                alert_title = "Multiple asset conditions changed"
+                alert_description = "Multiple assets were audited in less than two minutes by the same account."
+                alert_tags = ["Bulk audit", f"{len(linked_assets) or 3} assets"]
+            else:
+                alert_title = title
+                alert_description = description
+                alert_tags = [tag]
+
+        events.append({
+            "id": str(log.pk),
+            "is_real": True,
+            "time_str": time_str,
+            "ampm": ampm,
+            "full_timestamp": local_dt.strftime("%b %d, %Y · %I:%M %p"),
+            "title": title,
+            "tag": tag,
+            "description": description,
+            "is_critical": is_critical,
+            "actor_name": actor_name,
+            "role_name": log.role.name if log.role_id else "System",
+            "hash_short": log.entry_hash[:12],
+            "prev_hash_short": log.prev_hash[:12],
+            "alert_title": alert_title,
+            "alert_description": alert_description,
+            "alert_tags": alert_tags,
+            "linked_people": linked_people,
+            "linked_assets": linked_assets,
+        })
+
+    return events
+
+
+def _demo_assets_and_people():
+    samsung_a53 = {
+        "id": "sam-00012",
+        "name": "Samsung A53",
+        "unit_number": "SAM-00012",
+        "subtitle": "SAM-00012",
+        "thumb": "photo",
+        "status_chip": {"label": "Available", "variant": "available", "icon": "check-light"},
+        "condition_chip": {"label": "Good", "variant": "good", "icon": "check"},
+    }
+    samsung_a53_out = {
+        **samsung_a53,
+        "status_chip": {"label": "Checked Out", "variant": "checked-out", "icon": "swap"},
+    }
+    flora_email = {
+        "id": "flora-sakura",
+        "name": "Flora Mayumi Sakura",
+        "initials": "FS",
+        "subtitle": "floramsakura@gmail.com · Media Ministry",
+        "ministry": "Media Ministry",
+        "email": "floramsakura@gmail.com",
+        "contact_number": "0917 123 4567",
+    }
+    flora_phone = {
+        **flora_email,
+        "subtitle": "Media Ministry · 0917 123 4567",
+    }
+    hp_camera = {
+        "id": "sam-00531",
+        "name": "HP Camera",
+        "unit_number": "SAM-00531",
+        "subtitle": "SAM-00531 · Media Room",
+        "thumb": "camera",
+        "status_chip": {"label": "Checked Out", "variant": "checked-out", "icon": "swap"},
+        "condition_chip": {"label": "Good", "variant": "good", "icon": "check"},
+    }
+    dell_monitor = {
+        "id": "sam-00532",
+        "name": "Dell Monitor",
+        "unit_number": "SAM-00532",
+        "subtitle": "SAM-00532",
+        "thumb": "monitor",
+        "status_chip": {"label": "Available", "variant": "available", "icon": "check-light"},
+        "condition_chip": {"label": "Needs repair", "variant": "needs-repair", "icon": "wrench"},
+    }
+    sony_monitor = {
+        "id": "sam-00533",
+        "name": "Sony Monitor",
+        "unit_number": "SAM-00533",
+        "subtitle": "SAM-00533",
+        "thumb": "monitor",
+        "status_chip": {"label": "Available", "variant": "available", "icon": "check-light"},
+        "condition_chip": {"label": "Good", "variant": "good", "icon": "check"},
+    }
+    return {
+        "samsung_a53": samsung_a53,
+        "samsung_a53_out": samsung_a53_out,
+        "flora_email": flora_email,
+        "flora_phone": flora_phone,
+        "hp_camera": hp_camera,
+        "dell_monitor": dell_monitor,
+        "sony_monitor": sony_monitor,
+    }
+
+
+def _demo_today_events():
+    d = _demo_assets_and_people()
+    return [
+        {
+            "id": "demo-1",
+            "is_real": False,
+            "time_str": "5:31",
+            "ampm": "AM",
+            "full_timestamp": "Today · 5:31 AM",
+            "title": "Log in",
+            "tag": "Account",
+            "description": "Cruz logged in from a recognized device.",
+            "is_critical": False,
+            "actor_name": "Cruz",
+            "role_name": "Inventory officer",
+            "hash_short": "8a4f91c2e014",
+            "prev_hash_short": "000000000000",
+            "alert_title": "",
+            "alert_description": "",
+            "alert_tags": [],
+            "linked_people": [],
+            "linked_assets": [],
+        },
+        {
+            "id": "demo-2",
+            "is_real": False,
+            "time_str": "6:31",
+            "ampm": "AM",
+            "full_timestamp": "Today · 6:31 AM",
+            "title": "Encoded a new asset",
+            "tag": "Asset",
+            "description": "A new mobile device was added to inventory by Cruz.",
+            "is_critical": False,
+            "actor_name": "Cruz",
+            "role_name": "Inventory officer",
+            "hash_short": "3c71b0d48f22",
+            "prev_hash_short": "8a4f91c2e014",
+            "alert_title": "",
+            "alert_description": "",
+            "alert_tags": [],
+            "linked_people": [],
+            "linked_assets": [d["samsung_a53"]],
+        },
+        {
+            "id": "demo-3",
+            "is_real": False,
+            "time_str": "6:32",
+            "ampm": "AM",
+            "full_timestamp": "Today · 6:32 AM",
+            "title": "Added a new custodian",
+            "tag": "Custodian",
+            "description": "",
+            "is_critical": False,
+            "actor_name": "Cruz",
+            "role_name": "Inventory officer",
+            "hash_short": "9d12e5a77b31",
+            "prev_hash_short": "3c71b0d48f22",
+            "alert_title": "",
+            "alert_description": "",
+            "alert_tags": [],
+            "linked_people": [d["flora_email"]],
+            "linked_assets": [],
+        },
+        {
+            "id": "demo-4",
+            "is_real": False,
+            "time_str": "6:35",
+            "ampm": "AM",
+            "full_timestamp": "Today · 6:35 AM",
+            "title": "Checked out an asset to Flora Mayumi Sakura",
+            "tag": "Critical",
+            "description": "Flagged because the checkout happened outside normal office hours.",
+            "is_critical": True,
+            "actor_name": "Jewel D.",
+            "role_name": "Assignment Officer",
+            "hash_short": "f219c8e104ab",
+            "prev_hash_short": "9d12e5a77b31",
+            "alert_title": "Asset checked out before office hours",
+            "alert_description": "Samsung A53 was assigned to Flora Mayumi Sakura by Jewel D.",
+            "alert_tags": ["Checkout", "SAM-00012"],
+            "linked_people": [d["flora_phone"]],
+            "linked_assets": [d["samsung_a53_out"]],
+        },
+        {
+            "id": "demo-5",
+            "is_real": False,
+            "time_str": "7:01",
+            "ampm": "AM",
+            "full_timestamp": "Today · 7:01 AM",
+            "title": "Audited 3 assets",
+            "tag": "Critical",
+            "description": "Three condition records were updated in less than two minutes.",
+            "is_critical": True,
+            "actor_name": "Cruz",
+            "role_name": "Inventory officer",
+            "hash_short": "7e84a2b319c0",
+            "prev_hash_short": "f219c8e104ab",
+            "alert_title": "Multiple asset conditions changed",
+            "alert_description": "Three assets were audited in less than two minutes by the same account.",
+            "alert_tags": ["Bulk audit", "3 assets"],
+            "linked_people": [],
+            "linked_assets": [d["hp_camera"], d["dell_monitor"], d["sony_monitor"]],
+        },
+        {
+            "id": "demo-6",
+            "is_real": False,
+            "time_str": "7:05",
+            "ampm": "AM",
+            "full_timestamp": "Today · 7:05 AM",
+            "title": "Log out",
+            "tag": "Account",
+            "description": "Cruz ended the active session.",
+            "is_critical": False,
+            "actor_name": "Cruz",
+            "role_name": "Inventory officer",
+            "hash_short": "4b05d9e822f7",
+            "prev_hash_short": "7e84a2b319c0",
+            "alert_title": "",
+            "alert_description": "",
+            "alert_tags": [],
+            "linked_people": [],
+            "linked_assets": [],
+        },
+    ]
+
+
+def _demo_prev_day_events():
+    d = _demo_assets_and_people()
+    yesterday = timezone.localdate() - timedelta(days=1)
+    day_label = f"{yesterday.strftime('%b')} {yesterday.day}"
+    return [
+        {
+            "id": "demo-prev-1",
+            "is_real": False,
+            "time_str": "2:15",
+            "ampm": "PM",
+            "full_timestamp": f"{day_label} · 2:15 PM",
+            "title": "Returned an asset from Media Room",
+            "tag": "Check-in",
+            "description": "HP Camera was inspected and checked back into inventory by Cruz.",
+            "is_critical": False,
+            "actor_name": "Cruz",
+            "role_name": "Inventory officer",
+            "hash_short": "1a92c4d01e88",
+            "prev_hash_short": "000000000000",
+            "alert_title": "",
+            "alert_description": "",
+            "alert_tags": [],
+            "linked_people": [d["flora_phone"]],
+            "linked_assets": [d["hp_camera"]],
+        },
+        {
+            "id": "demo-prev-2",
+            "is_real": False,
+            "time_str": "8:45",
+            "ampm": "PM",
+            "full_timestamp": f"{day_label} · 8:45 PM",
+            "title": "Flagged Dell Monitor for repair",
+            "tag": "Critical",
+            "description": "Condition changed to Needs repair outside regular audit window.",
+            "is_critical": True,
+            "actor_name": "Jewel D.",
+            "role_name": "Assignment Officer",
+            "hash_short": "5d29a1f773c4",
+            "prev_hash_short": "1a92c4d01e88",
+            "alert_title": "Monitor flagged for repair after hours",
+            "alert_description": "Dell Monitor (SAM-00532) condition updated to Needs repair at 8:45 PM.",
+            "alert_tags": ["Repair", "SAM-00532"],
+            "linked_people": [],
+            "linked_assets": [d["dell_monitor"]],
+        },
+    ]
+
+
+def _demo_two_days_ago_events():
+    d = _demo_assets_and_people()
+    two_days_ago = timezone.localdate() - timedelta(days=2)
+    day_label = f"{two_days_ago.strftime('%b')} {two_days_ago.day}"
+    return [
+        {
+            "id": "demo-prev2-1",
+            "is_real": False,
+            "time_str": "10:20",
+            "ampm": "AM",
+            "full_timestamp": f"{day_label} · 10:20 AM",
+            "title": "Verified studio display inventory",
+            "tag": "Audit",
+            "description": "Sony Monitor passed routine condition verification.",
+            "is_critical": False,
+            "actor_name": "Cruz",
+            "role_name": "Inventory officer",
+            "hash_short": "9c04e3a621b5",
+            "prev_hash_short": "000000000000",
+            "alert_title": "",
+            "alert_description": "",
+            "alert_tags": [],
+            "linked_people": [],
+            "linked_assets": [d["sony_monitor"]],
+        },
+    ]
+
+
+def _build_demo_events(selected_date=None):
+    """Fallback timeline matching the Figma Activity wireframe when ActivityLog is empty."""
+    today = timezone.localdate()
+    target = selected_date or today
+    offset = (target - today).days
+    if offset == 0:
+        return _demo_today_events()
+    if offset == -1:
+        return _demo_prev_day_events()
+    if offset == -2:
+        return _demo_two_days_ago_events()
+    return []
+
+
+def _get_all_demo_events_by_id():
+    events = {}
+    for ev in _demo_today_events() + _demo_prev_day_events() + _demo_two_days_ago_events():
+        events[ev["id"]] = ev
+    return events
+
+
+def _matches_query(event, query):
+    if not query:
+        return True
+    q = query.lower()
+    haystack = [
+        event["title"],
+        event["description"],
+        event["tag"],
+        event["actor_name"],
+        event["alert_title"],
+        event["alert_description"],
+        *event["alert_tags"],
+    ]
+    for p in event["linked_people"]:
+        haystack.extend([p["name"], p["subtitle"], p["ministry"], p["email"]])
+    for a in event["linked_assets"]:
+        haystack.extend([a["name"], a["unit_number"], a["subtitle"]])
+    return any(q in (item or "").lower() for item in haystack)
+
+
+def _get_activity_context(request, selected_date=None):
+    today = timezone.localdate()
+    selected_date = selected_date or _parse_selected_date(request.GET.get("date"))
+    has_real_logs = ActivityLog.objects.exists()
+    using_demo = not has_real_logs
+    all_events = (
+        _build_demo_events(selected_date)
+        if using_demo
+        else _build_real_events(selected_date)
+    )
+
+    reviewed_ids = set(request.session.get("activity_reviewed_ids", []))
+    for ev in all_events:
+        ev["is_reviewed"] = ev["id"] in reviewed_ids
+
+    q = (request.GET.get("q") or "").strip()
+    filter_mode = (request.GET.get("filter") or "all").strip().lower()
+    if filter_mode not in ("all", "critical"):
+        filter_mode = "all"
+
+    critical_events = [
+        ev for ev in all_events
+        if ev["is_critical"] and not ev["is_reviewed"]
+    ]
+
+    filtered_events = [
+        ev for ev in all_events
+        if (filter_mode != "critical" or ev["is_critical"])
+        and _matches_query(ev, q)
+    ]
+
+    filtered_critical = [
+        ev for ev in critical_events
+        if _matches_query(ev, q)
+    ]
+
+    user = request.user
+    display_name = user.first_name or user.full_name or user.email
+    role_obj = user.roles.filter(is_admin=False).first() if hasattr(user, "roles") else None
+    role_label = role_obj.name if role_obj else ("Admin" if getattr(user, "can_enter_admin_mode", False) else "Inventory officer")
+
+    return {
+        "active_nav": "activity",
+        "using_demo": using_demo,
+        "query": q,
+        "filter_mode": filter_mode,
+        "selected_date": selected_date,
+        "selected_date_iso": selected_date.isoformat(),
+        "selected_date_label": _format_date_label(selected_date, today),
+        "month_name": selected_date.strftime("%B"),
+        "year_num": selected_date.strftime("%Y"),
+        "week_days": _build_week_days(selected_date),
+        "prev_week_iso": (selected_date - timedelta(days=7)).isoformat(),
+        "next_week_iso": (selected_date + timedelta(days=7)).isoformat(),
+        "today_iso": today.isoformat(),
+        "is_today": selected_date == today,
+        "events": filtered_events,
+        "critical_events": filtered_critical,
+        "critical_count": len(critical_events),
+        "unread_notifications": len(critical_events) if critical_events else 0,
+        "nav_user_name": display_name,
+        "nav_user_initials": _initials(user.full_name or display_name),
+        "nav_user_role": role_label,
+    }
 
 
 @login_required
 def activity(request):
-    return render(request, "integrity/activity.html", {"active_nav": "activity"})
+    context = _get_activity_context(request)
+    if request.headers.get("HX-Request") == "true":
+        if request.GET.get("swap_week") == "1":
+            return render(request, "integrity/partials/date_and_feed.html", context)
+        return render(request, "integrity/partials/activity_feed.html", context)
+    return render(request, "integrity/activity.html", context)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def activity_review(request, event_id):
+    raw_date = request.POST.get("date") or request.GET.get("date")
+    selected_date = _parse_selected_date(raw_date)
+
+    has_real_logs = ActivityLog.objects.exists()
+    if has_real_logs:
+        real_events = _build_real_events(selected_date)
+        event = next((ev for ev in real_events if ev["id"] == event_id), None)
+        if event is None:
+            all_real = _build_real_events()
+            event = next((ev for ev in all_real if ev["id"] == event_id), None)
+    else:
+        event = _get_all_demo_events_by_id().get(event_id)
+
+    if event is None:
+        raise Http404("Activity event not found.")
+
+    reviewed_ids = list(request.session.get("activity_reviewed_ids", []))
+    if request.method == "POST":
+        action_type = request.POST.get("action", "review")
+        if action_type == "unreview":
+            reviewed_ids = [rid for rid in reviewed_ids if rid != event_id]
+        elif event_id not in reviewed_ids:
+            reviewed_ids.append(event_id)
+        request.session["activity_reviewed_ids"] = reviewed_ids
+        request.session.modified = True
+
+        context = _get_activity_context(request, selected_date=selected_date)
+        if request.headers.get("HX-Request") == "true":
+            return render(request, "integrity/partials/activity_feed.html", context)
+
+    event["is_reviewed"] = event["id"] in reviewed_ids
+    return render(
+        request,
+        "integrity/partials/review_modal.html",
+        {"event": event, "selected_date_iso": selected_date.isoformat()},
+    )

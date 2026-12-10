@@ -1,0 +1,69 @@
+<div class="modal-backdrop" id="activity-review-modal" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+  <div class="modal-card">
+    <div class="modal-card__head">
+      <div>
+        <p class="modal-card__eyebrow">{{ event.full_timestamp }} · {{ event.actor_name }} ({{ event.role_name }})</p>
+        <h2 id="review-modal-title" class="modal-card__title">{{ event.title }}</h2>
+      </div>
+      <button type="button" class="modal-close" data-close-modal aria-label="Close">✕</button>
+    </div>
+
+    {% if event.description %}
+    <p class="modal-card__desc">{{ event.description }}</p>
+    {% endif %}
+
+    <div class="modal-card__meta">
+      <span class="tag {% if event.is_critical %}tag--critical{% else %}tag--outline{% endif %}">
+        {% if event.is_critical %}Critical{% else %}{{ event.tag }}{% endif %}
+      </span>
+      <span class="tag tag--outline">Hash {{ event.hash_short }}</span>
+      <span class="tag tag--outline">Prev {{ event.prev_hash_short }}</span>
+    </div>
+
+    {% if event.linked_people or event.linked_assets %}
+    <div class="modal-card__linked">
+      {% for person in event.linked_people %}
+      <div class="modal-linked-row">
+        <span class="avatar-circle">{{ person.initials }}</span>
+        <div>
+          <strong>{{ person.name }}</strong>
+          <div class="modal-linked-row__sub">{{ person.subtitle }}</div>
+        </div>
+      </div>
+      {% endfor %}
+      {% for asset in event.linked_assets %}
+      <div class="modal-linked-row">
+        <div>
+          <strong>{{ asset.name }}</strong>
+          <div class="modal-linked-row__sub">{{ asset.subtitle }} · {{ asset.status_chip.label }} · {{ asset.condition_chip.label }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="modal-card__actions">
+      {% if event.is_critical %}
+      <form
+        method="post"
+        action="{% url 'integrity:activity_review' event.id %}"
+        hx-post="{% url 'integrity:activity_review' event.id %}"
+        hx-target="#activity-feed"
+        hx-swap="outerHTML"
+        data-close-on-submit
+      >
+        {% csrf_token %}
+        <input type="hidden" name="date" value="{{ selected_date_iso }}">
+        {% if event.is_reviewed %}
+        <input type="hidden" name="action" value="unreview">
+        <button type="submit" class="btn-outline">Restore to critical alerts</button>
+        {% else %}
+        <input type="hidden" name="action" value="review">
+        <button type="submit" class="btn-primary">Mark as reviewed</button>
+        {% endif %}
+      </form>
+      {% endif %}
+      <button type="button" class="btn-outline" data-close-modal>Close</button>
+    </div>
+  </div>
+</div>
