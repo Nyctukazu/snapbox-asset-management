@@ -1,3 +1,4 @@
+from django.contrib.auth.views import LogoutView
 from django.urls import path
 from django.views.generic import TemplateView
 
@@ -7,6 +8,7 @@ app_name = "accounts"
 
 urlpatterns = [
     path("login/", SnapBoxLoginView.as_view(), name="login"),
+    path("logout/", LogoutView.as_view(), name="logout"),
     path("register/", SnapBoxRegisterView.as_view(), name="register"),
     path("terms/", TemplateView.as_view(template_name="accounts/terms.html"), name="terms"),
     path("verify/", TemplateView.as_view(template_name="accounts/verify_code.html"), name="verify"),

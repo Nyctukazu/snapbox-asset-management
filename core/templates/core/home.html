@@ -3,8 +3,6 @@
 
 {% block title %}Home{% endblock %}
 
-{% block header %}{% endblock %}
-
 {% block page_css %}
 <link rel="stylesheet" href="{% static 'core/css/home.css' %}">
 {% endblock %}
@@ -19,10 +17,21 @@
       {% if unread_notifications %}<span class="badge">{{ unread_notifications }}</span>{% endif %}
     </a>
   </header>
-
-  <a href="#" class="search-fab" aria-label="Search assets">
-    {% include "core/partials/icon.html" with name="search" size=26 %}
-  </a>
+  <section class="hero">
+    <div>
+      <p class="hero__date">{{ today|date:"l · F j, Y" }}</p>
+      <h1 class="hero__title">Good {{ greeting_period }}, {{ first_name }}</h1>
+      <p class="hero__sub">Here is what needs your attention across SnapBox today.</p>
+      <div class="roles">
+        {% for r in roles %}<span class="role role--{{ r.kind }}">{{ r.label }}</span>{% endfor %}
+      </div>
+    </div>
+    <div class="hero__health">
+      <small>Asset health</small>
+      <strong>{{ asset_health }}%</strong>
+      <small>{{ asset_health_delta }}</small>
+    </div>
+  </section>
 
   <section class="greeting">
     <h2 class="h2">{{ greeting }}, {{ display_name }}</h2>
@@ -57,26 +66,17 @@
   </section>
 
   <!-- Audit coverage -->
-  <section class="card card--audit" aria-labelledby="audit-title">
-    <h2 class="h3" id="audit-title">Audit coverage</h2>
-    <p class="big">{{ audit.percent }}%</p>
-    <p class="muted small">of assets verified in the last {{ audit.days }} days</p>
-    <div class="heatmap-wrap">
-      <div class="heatmap__range"><span>10 weeks ago</span><span>This week</span></div>
-      <div class="heatmap" role="img" aria-label="Verification heatmap, last 10 weeks">
-        {% for week in audit.heatmap %}
-        <div class="heatmap__week">
-          {% for level in week %}<span class="cell cell--{{ level }}"></span>{% endfor %}
-        </div>
-        {% endfor %}
-      </div>
-      <div class="legend-scale">
-        <span class="muted small">Less</span>
-        <span class="cell cell--1 cell--sm"></span><span class="cell cell--2 cell--sm"></span>
-        <span class="cell cell--3 cell--sm"></span><span class="cell cell--4 cell--sm"></span>
-        <span class="muted small">More</span>
-      </div>
+  <section class="card card--audit home__audit" aria-labelledby="audit-title">
+    <div class="card__head">
+      <h2 class="h3" id="audit-title">Audit coverage</h2>
+      <a href="#" class="audit__link">Audit log →</a>
     </div>
+    <div class="audit__stat">
+      <p class="big">{{ audit.percent }}%</p>
+      <p class="muted small">of assets verified in the last {{ audit.days }} days</p>
+      <p class="small"><span class="accent">{{ audit.covered }}</span> of {{ status.total }} assets covered</p>
+    </div>
+    <div class="heatmap-wrap"> ...unchanged... </div>
   </section>
 
   <!-- Asset status donut -->

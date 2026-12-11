@@ -8,3 +8,6 @@ body { font-family: var(--font-family); font-size: var(--p-size); font-weight: v
   font-size: var(--secondary-size); font-weight: var(--secondary-weight);
   font-style: italic; letter-spacing: var(--secondary-spacing);
 }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }

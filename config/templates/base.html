@@ -12,21 +12,18 @@
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/shell.css' %}">
+  <link rel="stylesheet" href="{% static 'css/nav.css' %}">   {# NEW: classmate's header CSS, loaded after shell.css #}
   {% block page_css %}{% endblock %}
 </head>
 
-{# Every HTMX request sends the CSRF token automatically #}
-<body class="{% block body_class %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <a class="skip-link" href="#main">Skip to content</a>
+{# CHANGED: has-topnav is now the default #}
+<body class="{% block body_class %}has-topnav{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 
+  {# CHANGED: desktop header replaces the placeholder .app-header #}
   {% block header %}
-  <header class="app-header">
-    <a class="app-header__brand" href="/">SnapBox</a>
-    {% block nav %}{% endblock %}
-  </header>
+    {% include "components/desktop_nav.html" %}
   {% endblock %}
 
-  {# Sidebar (desktop menu) + page content. Pages that need no sidebar leave the block empty. #}
   <div class="app-layout">
     {% block sidebar %}{% endblock %}
     <main id="main">
@@ -34,10 +31,21 @@
     </main>
   </div>
 
+  {# NEW: mobile bottom nav (hidden on desktop by CSS) #}
+  {% block bottom_nav %}
+    {% include "components/bottom_nav.html" %}
+  {% endblock %}
+
+  {# NEW: shared slide-over menu, opened by the hamburger #}
+  {% block menu_drawer %}
+    {% include "components/menu_drawer.html" %}
+  {% endblock %}
+
   {% block footer %}{% endblock %}
 
   {# Self-hosted so it still loads from the offline cache #}
   <script src="{% static 'js/htmx.min.js' %}"></script>
+  <script src="{% static 'js/nav.js' %}"></script>   {# NEW: drawer + notification popover logic #}
   {% block page_js %}{% endblock %}
 </body>
 </html>

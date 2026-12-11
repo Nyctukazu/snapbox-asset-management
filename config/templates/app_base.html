@@ -1,8 +1,5 @@
 {% extends "base.html" %}
-{# Signed-in user pages: desktop gets the sidebar menu, mobile gets the bottom nav. #}
+{# Signed-in pages. Header, bottom nav and menu drawer come from base.html. #}
 
-{% block body_class %}has-shell{% endblock %}
-
-{% block sidebar %}{% include "components/sidebar.html" %}{% endblock %}
-
-{% block footer %}{% include "components/bottom_nav.html" %}{% endblock %}
+{% block body_class %}has-shell has-topnav{% endblock %}
+{% block sidebar %}{% endblock %}

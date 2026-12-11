@@ -1,4 +1,4 @@
-/* SnapBox · Home (mobile-first, 390px design)
+/* SnapBox · Home (mobile-first, 390px design; desktop at 1024px)
    All colors/typography come from config/static/css/tokens.css (and the
    type helpers in base.css). Nothing here redefines a token, so
    [data-theme="admin"] works automatically. The only variables below are
@@ -7,7 +7,6 @@
 .home {
   --accent-soft:  color-mix(in srgb, var(--accent) 60%, var(--surface));
   --accent-track: color-mix(in srgb, var(--accent) 22%, var(--surface));
-  --shadow-nav:   0 4px 4px rgb(88 42 99 / 0.4);
 }
 
 /* ---------- Layout ---------- */
@@ -209,15 +208,113 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 }
 .segmented__btn.is-active { background: var(--text); border-color: var(--accent); color: var(--accent); border-radius: 24px; }
 
-/* ---------- Focus + desktop ---------- */
+/* ---------- Focus + motion ---------- */
 .home a:focus-visible, .segmented__btn:focus-visible, .bottom-nav a:focus-visible {
   outline: 3px solid var(--text); outline-offset: 2px;
 }
 @media (min-width: 768px) {
-  /* Mobile layout is centered until the desktop design is built. */
   .home { padding-top: 24px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .kpi, .qa, .asset-row { transition: transform 0.12s ease; }
   .kpi:active, .qa:active, .asset-row:active { transform: scale(0.98); }
+}
+
+/* ==========================================================
+   DESKTOP (>= 1024px) — Figma node 1432:8609 (1440 x 1024)
+   Keep this block LAST: it overrides the mobile rules above.
+   ========================================================== */
+
+/* Desktop-only pieces are hidden on mobile */
+.hero { display: none; }
+.audit__link { display: none; }
+
+@media (min-width: 1024px) {
+
+  /* ---- Page grid: 12 columns under the 80px top nav ---- */
+  .home {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 24px clamp(24px, 5vw, 72px) 48px;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .home > * { grid-column: 1 / -1; }          /* default: full width */
+
+  /* Mobile-only chrome (the desktop nav has bell, search and user) */
+  .home__header,
+  .greeting,
+  .search-fab { display: none; }
+
+  /* ---- Hero ---- */
+  .hero {
+    display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 24px;
+    padding: 32px 40px; border-radius: 28px;
+    background: var(--text); color: var(--surface);
+  }
+  .hero__date  { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; }
+  /* .home prefix needed: ".home h1 { margin: 0 }" would otherwise win */
+  .home .hero__title {
+    margin: 8px 0 12px; font-size: clamp(32px, 3.4vw, 48px); font-weight: 600;
+    letter-spacing: 0.16em; line-height: 1.15; text-transform: uppercase;
+  }
+  .hero__sub   { font-size: 13px; opacity: 0.85; }
+  .hero .roles { margin-top: 16px; }
+  .hero .role--viewer { border-color: rgb(255 248 243 / 0.5); color: var(--surface); }
+
+  .hero__health {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    min-width: 200px; padding: 20px 32px; border-radius: 20px;
+    background: rgb(255 248 243 / 0.08); border: 1px solid rgb(255 248 243 / 0.2);
+  }
+  .hero__health small  { font-size: 11px; opacity: 0.7; }
+  .hero__health strong { font-size: 40px; font-weight: 700; line-height: 1; color: var(--accent); }
+
+  /* ---- Visual order (template order differs: Needs attention comes late) ---- */
+  .hero, .kpis { order: 0; }
+  .home__audit, .home__attention { order: 1; }
+  .home__status, .home__util, .home__due { order: 2; }
+  .home__feed { order: 3; }
+
+  /* ---- KPI row: four across ---- */
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 0; }
+  .kpi  { min-height: 100px; }
+
+  /* ---- Quick actions are a mobile shortcut; hidden until the desktop design shows them ---- */
+  .quick { display: none; }
+
+  /* ---- Main rows (classes are added in home.html) ---- */
+  .home__audit     { grid-column: span 7; }
+  .home__attention { grid-column: span 5; }
+  .home__status,
+  .home__util,
+  .home__due       { grid-column: span 4; }
+
+  /* Card header: title, link on the right, rule underneath */
+  .card__head { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+
+  /* Audit coverage: big number on the left, wide heatmap on the right */
+  .home__audit { padding: 24px; flex-direction: row; align-items: center; gap: 32px; flex-wrap: wrap; }
+  .home__audit .card__head { flex: 1 1 100%; }
+  .home__audit .audit__stat { flex: 0 0 170px; }
+  .home__audit .heatmap-wrap { flex: 1; min-width: 0; margin: 0; }
+  .audit__link { display: inline; font-size: 12px; font-weight: 600; text-decoration: none; }
+  .accent { color: var(--accent); font-weight: 600; }
+
+  .heatmap       { gap: 10px; }
+  .heatmap__week { flex: 1; gap: 10px; }
+  .cell          { width: 100%; height: 32px; border-radius: 8px; }
+  .cell--sm      { width: 16px; height: 16px; border-radius: 4px; }
+
+  /* Needs attention: light header with a rule instead of the dark mobile bar */
+  .home__attention .panel__head {
+    height: auto; padding: 20px 20px 12px; background: transparent; color: var(--text);
+    border-bottom: 1px solid var(--border);
+  }
+  .home__attention .panel__head a { padding: 0; }
+  .home__attention .asset-row { margin: 6px 12px; }
+
+  .donut { width: 150px; height: 150px; }
 }
