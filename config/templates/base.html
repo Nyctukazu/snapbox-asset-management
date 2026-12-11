@@ -1,14 +1,25 @@
-{% load static %}<!DOCTYPE html>
+{% load static pwa %}<!DOCTYPE html>
 <html lang="en" {% block html_attrs %}{% endblock %}>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  {# Detect installed PWA BEFORE anything renders #}
+  <script>
+    (function () {
+      var isPWA = window.matchMedia('(display-mode: standalone)').matches
+                  || window.navigator.standalone === true;
+      document.documentElement.classList.add(isPWA ? 'is-pwa' : 'is-web');
+      var vp = isPWA
+        ? 'width=device-width, initial-scale=1, viewport-fit=cover'
+        : 'width=1280';   // browser on a phone: keep the desktop layout
+      document.write('<meta name="viewport" content="' + vp + '">');
+    })();
+  </script>
+
   <title>{% block title %}SnapBox{% endblock %} | SnapBox</title>
 
-  {# PWA hooks: add manifest.json and the service worker later #}
-  {# <link rel="manifest" href="{% static 'manifest.json' %}"> #}
+  {% progressive_web_app_meta %}
 
-  {# Global styles first, then one CSS file per page #}
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/shell.css' %}">

@@ -17,12 +17,15 @@ Including another URLconf
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
+from . import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path("", include("core.urls")),
+    path("", include("pwa.urls")),
     path("assets/", include("assets.urls")),
     path("custody/", include("custody.urls")),
     path("integrity/", include("integrity.urls")),
     path("accounts/", include("accounts.urls")),
+    path("offline/", views.offline, name="offline"),
 ]

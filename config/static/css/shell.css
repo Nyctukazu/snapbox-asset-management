@@ -46,9 +46,11 @@
 }
 
 /* ---------- Mobile / tablet fallback padding for pages without their own ---------- */
-@media (max-width: 1023px) {
+@media (display-mode: standalone) and (max-width: 1023px) {
   .has-topnav main { padding-bottom: 110px; }   /* keeps content clear of the floating nav */
 }
+.is-pwa .desktop-nav { display: none; }
+.is-pwa .bottom-nav  { display: flex; }
 
 /* ---------- Desktop (>= 1024px): LAST in the file so it overrides the base ---------- */
 @media (min-width: 1024px) {

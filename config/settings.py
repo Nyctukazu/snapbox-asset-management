@@ -33,7 +33,36 @@ INSTALLED_APPS = [
     'integrity',
     'operations',
     'core',
+    'pwa',
 ]
+
+PWA_APP_NAME = "SnapBox"
+PWA_APP_DISPLAY = "standalone"
+PWA_APP_START_URL = "/"
+PWA_APP_ICONS = [
+    {"src": "/static/img/icon-160.png", "sizes": "160x160"},
+    {"src": "/static/img/icon-192.png", "sizes": "192x192"},
+    {"src": "/static/img/icon-512.png", "sizes": "512x512"},
+]
+PWA_APP_ICONS_APPLE = [{"src": "/static/img/icon-160.png", "sizes": "160x160"}]
+PWA_SERVICE_WORKER_PATH = BASE_DIR / "config/static/js/serviceworker.js"
+PWA_APP_DESCRIPTION = "SnapBox Asset Registry And Inventory Management"
+PWA_APP_SCREENSHOTS = [
+    {
+        "src": "/static/img/screenshot-wide.png",
+        "sizes": "1280x720",
+        "type": "image/png",
+        "form_factor": "wide",       # desktop
+    },
+    {
+        "src": "/static/img/screenshot-mobile.png",
+        "sizes": "390x844",
+        "type": "image/png",
+        # no form_factor = mobile
+    },
+]
+
+EXEMPT_URLS = ["/login/", "/offline/", "/manifest.json", "/serviceworker.js"]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

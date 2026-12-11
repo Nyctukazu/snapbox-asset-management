@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Offline{% endblock %}
+
+{% block content %}
+  <div style="text-align:center; padding:4rem 1rem;">
+    <h1>You're offline</h1>
+    <p>Reconnect to the internet to see your latest inventory.</p>
+    <button onclick="location.reload()">Try again</button>
+  </div>
+{% endblock %}
