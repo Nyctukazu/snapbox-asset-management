@@ -3,7 +3,7 @@
 
 {% block title %}Activity{% endblock %}
 
-{% block body_class %}has-shell activity-page{% endblock %}
+{% block body_class %}{{ block.super }} activity-page{% endblock %}
 
 {% block page_css %}
 <link rel="stylesheet" href="{% static 'integrity/css/activity.css' %}">
