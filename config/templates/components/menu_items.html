@@ -1,45 +1,119 @@
-{% comment %}
-Single source of truth for the user menu.
-Rendered inside the desktop sidebar and on the mobile /menu/ page.
-`{% url ... as var %}` never raises, so links to pages that don't exist yet fall back to "#".
-{% endcomment %}
-{% url 'core:home' as u_home %}
-{% url 'accounts:logout' as u_logout %}
+{% url 'accounts:password_security' as u_security %}
+{% url 'accounts:notifications' as u_notifications %}
+{% url 'assets:labels' as u_labels %}
+{% url 'assets:export_reports' as u_reports %}
+{% url 'assets:locations' as u_locations %}
+{% url 'core:about' as u_about %}
+{% url 'core:privacy' as u_privacy %}
+{% url 'core:help' as u_help %}
 {% url 'accounts:admin_enter' as u_admin %}
+{% url 'accounts:logout' as u_logout %}
 
-{% url 'assets:list' as u_inventory %}
-{% url 'custody:list' as u_custodians %}
-{% url 'integrity:activity' as u_activity %}
-<nav class="menu" aria-label="Menu">
-  <ul class="menu__list">
-    <li><a class="menu__link{% if active_nav == 'home' %} is-active{% endif %}" href="{{ u_home|default:'#' }}">
-      {% include "core/partials/icon.html" with name="home" size=22 %}<span>Home</span></a></li>
-    <li><a class="menu__link{% if active_nav == 'inventory' %} is-active{% endif %}"
-   href="{% url 'assets:inventory' %}">  {# TODO assets:list #}
-      {% include "core/partials/icon.html" with name="inventory" size=22 %}<span>Inventory</span></a></li>
-    <li><a class="menu__link{% if active_nav == 'custodians' %} is-active{% endif %}"
-   href="{% url 'custody:custodian' %}">  {# TODO custody:list #}
-      {% include "core/partials/icon.html" with name="users" size=22 %}<span>Custodians</span></a></li>
-    <li><a class="menu__link{% if active_nav == 'activity' %} is-active{% endif %}"
-   href="{% url 'integrity:activity' %}">  {# TODO integrity:activity #}
-      {% include "core/partials/icon.html" with name="activity" size=22 %}<span>Activity log</span></a></li>
-    <li><a class="menu__link" href="#">  {# TODO labels #}
-      {% include "core/partials/icon.html" with name="edit" size=22 %}<span>Manage labels</span></a></li>
-    <li><a class="menu__link" href="#">  {# TODO reports #}
-      {% include "core/partials/icon.html" with name="export" size=22 %}<span>Export reports</span></a></li>
-    <li><a class="menu__link" href="#">  {# TODO accounts:profile #}
-      {% include "core/partials/icon.html" with name="user" size=22 %}<span>Profile</span></a></li>
-  </ul>
+<nav class="user-menu" aria-label="Account and tools menu">
+  <div class="user-menu__scroll">
+    <section class="user-menu__group">
+      <h2 class="user-menu__heading">ACCOUNT</h2>
+      <ul class="user-menu__list">
+        <li>
+          <a class="user-menu__link{% if active_nav == 'security' %} is-active{% endif %}" href="{{ u_security|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="shield-user" size=20 %}</span>
+            <span class="user-menu__label">Password &amp; Security</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+        <li>
+          <a class="user-menu__link{% if active_nav == 'notifications' %} is-active{% endif %}" href="{{ u_notifications|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="bell-edit" size=20 %}</span>
+            <span class="user-menu__label">Manage Notifications</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+      </ul>
+    </section>
 
-  {% if user.can_enter_admin_mode %}
-  <a class="menu__link menu__link--admin" href="{{ u_admin|default:'#' }}">
-    {% include "core/partials/icon.html" with name="admin" size=22 %}<span>Admin Mode</span></a>
-  {% endif %}
+    <section class="user-menu__group">
+      <h2 class="user-menu__heading">WORK TOOLS</h2>
+      <ul class="user-menu__list">
+        <li>
+          <a class="user-menu__link{% if active_nav == 'labels' %} is-active{% endif %}" href="{{ u_labels|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="tag" size=20 %}</span>
+            <span class="user-menu__label">Manage Labels</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+        <li>
+          <a class="user-menu__link{% if active_nav == 'reports' %} is-active{% endif %}" href="{{ u_reports|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="export" size=20 %}</span>
+            <span class="user-menu__label">Export Reports</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+        <li>
+          <a class="user-menu__link{% if active_nav == 'locations' %} is-active{% endif %}" href="{{ u_locations|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="pin" size=20 %}</span>
+            <span class="user-menu__label">Manage Locations</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+      </ul>
+    </section>
 
-  {# Logout must be a POST in Django 5+ #}
-  <form method="post" action="{{ u_logout|default:'#' }}" class="menu__logout">
-    {% csrf_token %}
-    <button type="submit" class="menu__link">
-      {% include "core/partials/icon.html" with name="logout" size=22 %}<span>Log out</span></button>
-  </form>
+    <section class="user-menu__group">
+      <h2 class="user-menu__heading">SUPPORT</h2>
+      <ul class="user-menu__list">
+        <li>
+          <a class="user-menu__link{% if active_nav == 'about' %} is-active{% endif %}" href="{{ u_about|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="info" size=20 %}</span>
+            <span class="user-menu__label">About Us</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+        <li>
+          <a class="user-menu__link{% if active_nav == 'privacy' %} is-active{% endif %}" href="{{ u_privacy|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="privacy" size=20 %}</span>
+            <span class="user-menu__label">Privacy Policy</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+        <li>
+          <a class="user-menu__link{% if active_nav == 'help' %} is-active{% endif %}" href="{{ u_help|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="help" size=20 %}</span>
+            <span class="user-menu__label">Help Center</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+      </ul>
+    </section>
+
+    {% if user.can_enter_admin_mode %}
+    <section class="user-menu__group">
+      <h2 class="user-menu__heading">ADMIN-ONLY SECTION</h2>
+      <ul class="user-menu__list">
+        <li>
+          <a class="user-menu__link{% if active_nav == 'admin' %} is-active{% endif %}" href="{{ u_admin|default:'#' }}">
+            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="admin" size=20 %}</span>
+            <span class="user-menu__label">Enter Admin Mode</span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+      </ul>
+    </section>
+    {% endif %}
+
+    <div class="user-menu__actions">
+      <form method="post" action="{{ u_logout|default:'#' }}" class="user-menu__logout">
+        {% csrf_token %}
+        <button type="submit" class="user-menu__signout">SIGN OUT</button>
+      </form>
+      <p class="user-menu__version">Version {{ app_version|default:"1.0.0" }}</p>
+    </div>
+  </div>
+
+  <footer class="user-menu__profile">
+    <div class="user-menu__avatar" aria-hidden="true">{{ user.initials }}</div>
+    <div class="user-menu__identity">
+      <p class="user-menu__name">{{ user.get_full_name|default:user.email }}</p>
+      <p class="user-menu__email">{{ user.email }}</p>
+    </div>
+  </footer>
 </nav>

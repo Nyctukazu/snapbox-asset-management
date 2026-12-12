@@ -20,7 +20,7 @@
 
   function setDrawer(open) {
     const drawer = $("#activity-menu-drawer");
-    const btn = $("#menu-drawer-open");
+    const btn = $("#nav-menu-btn") || $("#menu-drawer-open");
     if (!drawer) return;
     drawer.hidden = !open;
     if (btn) btn.setAttribute("aria-expanded", String(open));
@@ -59,8 +59,14 @@
     if (!t.closest("#notif-popover")) setNotif(false);
 
     // Drawer open / close
-    if (t.closest("#menu-drawer-open")) { setDrawer(true); return; }
-    if (t.closest("[data-close-drawer]")) { setDrawer(false); return; }
+    if (t.closest("#nav-menu-btn, #menu-drawer-open")) {
+      setDrawer(true);
+      return;
+    }
+    if (t.closest("[data-close-drawer]")) {
+      setDrawer(false);
+      return;
+    }
   });
 
   /* ---------- Keyboard ---------- */
