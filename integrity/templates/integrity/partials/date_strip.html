@@ -1,17 +1,17 @@
-<section class="date-picker" id="activity-date-picker" aria-label="Filter activity by date">
-  <div class="date-picker__header">
-    <h2 class="date-picker__month">
-      <span>{{ month_name }} </span><span class="date-picker__year">{{ year_num }}</span>
-    </h2>
-
-    <div class="date-picker__controls">
-      <span class="date-picker__picked" id="selected-date-pill" aria-live="polite">
-        {{ selected_date_label }}
-      </span>
-      <div class="date-picker__nav">
+<section
+  class="date-picker"
+  id="activity-date-picker"
+  aria-label="Filter activity by date"
+  data-selected-date="{{ selected_date_iso }}"
+  data-today="{{ today_iso }}"
+  data-activity-url="{% url 'integrity:activity' %}"
+>
+  <div class="date-picker__bar">
+    <div class="date-picker__header">
+      <div class="date-picker__month-nav">
         <a
-          href="{% url 'integrity:activity' %}?date={{ prev_week_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode == 'critical' %}&amp;filter=critical{% endif %}"
-          class="date-picker__nav-btn"
+          href="{% url 'integrity:activity' %}?date={{ prev_week_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode != 'all' %}&amp;filter={{ filter_mode }}{% endif %}"
+          class="date-picker__desktop-chevron"
           aria-label="Previous week"
           hx-get="{% url 'integrity:activity' %}?date={{ prev_week_iso }}&amp;swap_week=1"
           hx-target="#activity-date-and-feed"
@@ -19,20 +19,13 @@
           hx-include="[name='q'],[name='filter']"
           hx-push-url="{% url 'integrity:activity' %}?date={{ prev_week_iso }}"
         >‹</a>
-        {% if not is_today %}
+        <h2 class="date-picker__month">
+          <span id="date-picker-month">{{ month_name }}</span>
+          <span class="date-picker__year" id="date-picker-year">{{ year_num }}</span>
+        </h2>
         <a
-          href="{% url 'integrity:activity' %}?date={{ today_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode == 'critical' %}&amp;filter=critical{% endif %}"
-          class="date-picker__today-btn"
-          hx-get="{% url 'integrity:activity' %}?date={{ today_iso }}&amp;swap_week=1"
-          hx-target="#activity-date-and-feed"
-          hx-swap="innerHTML"
-          hx-include="[name='q'],[name='filter']"
-          hx-push-url="{% url 'integrity:activity' %}?date={{ today_iso }}"
-        >Today</a>
-        {% endif %}
-        <a
-          href="{% url 'integrity:activity' %}?date={{ next_week_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode == 'critical' %}&amp;filter=critical{% endif %}"
-          class="date-picker__nav-btn"
+          href="{% url 'integrity:activity' %}?date={{ next_week_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode != 'all' %}&amp;filter={{ filter_mode }}{% endif %}"
+          class="date-picker__desktop-chevron"
           aria-label="Next week"
           hx-get="{% url 'integrity:activity' %}?date={{ next_week_iso }}&amp;swap_week=1"
           hx-target="#activity-date-and-feed"
@@ -41,28 +34,89 @@
           hx-push-url="{% url 'integrity:activity' %}?date={{ next_week_iso }}"
         >›</a>
       </div>
-    </div>
-  </div>
 
-  <div class="date-strip" role="radiogroup" aria-label="Days of week">
-    {% for d in week_days %}
-    <button
-      type="button"
-      class="date-pill{% if d.is_selected %} is-selected{% endif %}"
-      data-date="{{ d.iso }}"
-      data-date-label="{{ d.full_label }}"
-      data-distance="{{ d.distance }}"
-      data-index="{{ forloop.counter0 }}"
-      aria-pressed="{{ d.is_selected|yesno:'true,false' }}"
-      hx-get="{% url 'integrity:activity' %}?date={{ d.iso }}"
-      hx-target="#activity-feed"
-      hx-swap="outerHTML"
-      hx-include="[name='q'],[name='filter']"
-      hx-push-url="true"
-    >
-      <span class="date-pill__dow">{{ d.weekday }}</span>
-      <span class="date-pill__num">{{ d.day }}</span>
-    </button>
-    {% endfor %}
+      <div class="date-picker__controls">
+        <span class="date-picker__picked" id="selected-date-pill" aria-live="polite">
+          {{ selected_date_label }}
+        </span>
+        <div class="date-picker__nav">
+          <a
+            href="{% url 'integrity:activity' %}?date={{ prev_week_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode != 'all' %}&amp;filter={{ filter_mode }}{% endif %}"
+            class="date-picker__nav-btn"
+            aria-label="Previous week"
+            hx-get="{% url 'integrity:activity' %}?date={{ prev_week_iso }}&amp;swap_week=1"
+            hx-target="#activity-date-and-feed"
+            hx-swap="innerHTML"
+            hx-include="[name='q'],[name='filter']"
+            hx-push-url="{% url 'integrity:activity' %}?date={{ prev_week_iso }}"
+          >‹</a>
+          <a
+            href="{% url 'integrity:activity' %}?date={{ today_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode != 'all' %}&amp;filter={{ filter_mode }}{% endif %}"
+            class="date-picker__today-btn"
+            data-jump-today
+            {% if is_today %}hidden{% endif %}
+            hx-get="{% url 'integrity:activity' %}?date={{ today_iso }}&amp;swap_week=1"
+            hx-target="#activity-date-and-feed"
+            hx-swap="innerHTML"
+            hx-include="[name='q'],[name='filter']"
+            hx-push-url="{% url 'integrity:activity' %}?date={{ today_iso }}"
+          >Today</a>
+          <a
+            href="{% url 'integrity:activity' %}?date={{ next_week_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode != 'all' %}&amp;filter={{ filter_mode }}{% endif %}"
+            class="date-picker__nav-btn"
+            aria-label="Next week"
+            hx-get="{% url 'integrity:activity' %}?date={{ next_week_iso }}&amp;swap_week=1"
+            hx-target="#activity-date-and-feed"
+            hx-swap="innerHTML"
+            hx-include="[name='q'],[name='filter']"
+            hx-push-url="{% url 'integrity:activity' %}?date={{ next_week_iso }}"
+          >›</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="date-wheel">
+      <div class="date-wheel__center-frame" aria-hidden="true"></div>
+      <div
+        class="date-strip"
+        id="activity-date-strip"
+        role="radiogroup"
+        aria-label="Scrollable date picker"
+        tabindex="0"
+      >
+        {% for d in week_days %}
+        <button
+          type="button"
+          class="date-pill{% if d.is_selected %} is-selected{% endif %}{% if d.is_today %} is-today{% endif %}"
+          role="radio"
+          aria-checked="{{ d.is_selected|yesno:'true,false' }}"
+          aria-label="{{ d.full_label }}"
+          data-date="{{ d.iso }}"
+          data-date-label="{{ d.full_label }}"
+          data-month="{{ d.month_name }}"
+          data-year="{{ d.year_num }}"
+          data-distance="{{ d.distance }}"
+          data-index="{{ forloop.counter0 }}"
+        >
+          <span class="date-pill__dow">{{ d.weekday }}</span>
+          <span class="date-pill__num">{{ d.day }}</span>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="date-picker__calendar-wrap">
+      <button type="button" class="btn-outline btn-pill date-picker__calendar-btn" id="date-picker-calendar-btn">
+        Calendar
+      </button>
+      <input
+        type="date"
+        class="date-picker__calendar-input"
+        id="date-picker-calendar-input"
+        value="{{ selected_date_iso }}"
+        aria-label="Choose a date"
+        tabindex="-1"
+      >
+    </div>
   </div>
 </section>

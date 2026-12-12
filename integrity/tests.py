@@ -122,3 +122,56 @@ class ActivityViewTests(TestCase):
         self.assertContains(resp, 'id="activity-date-picker"')
         self.assertContains(resp, 'id="activity-feed"')
         self.assertContains(resp, f'data-date="{last_week}"')
+
+    def test_scrollable_centered_date_picker_window(self):
+        self.client.force_login(self.user)
+        target_date = timezone.localdate() - timedelta(days=2)
+        resp = self.client.get(self.url, {"date": target_date.isoformat()})
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+
+        self.assertContains(resp, 'id="activity-date-strip"')
+        self.assertContains(resp, 'class="date-wheel__center-frame"')
+        self.assertContains(resp, f'data-month="{target_date.strftime("%B")}"')
+        self.assertContains(resp, f'data-year="{target_date.strftime("%Y")}"')
+        self.assertEqual(len(resp.context["week_days"]), 61)
+        self.assertEqual(resp.context["week_days"][30]["iso"], target_date.isoformat())
+        self.assertEqual(html.count('data-distance="0"'), 1)
+        self.assertIn(
+            f'data-date="{target_date.isoformat()}"',
+            html,
+        )
+        selected_day = next(d for d in resp.context["week_days"] if d["distance"] == 0)
+        self.assertEqual(selected_day["iso"], target_date.isoformat())
+
+    def test_desktop_compact_layout_filters_and_csv_export(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'class="date-picker__bar"')
+        self.assertContains(resp, 'id="date-picker-calendar-btn"')
+        self.assertContains(resp, 'class="timeline-filters"')
+        self.assertContains(resp, 'id="activity-export-btn"')
+
+        assets_resp = self.client.get(
+            self.url,
+            {"filter": "assets"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(assets_resp.status_code, 200)
+        self.assertContains(assets_resp, "Encoded a new asset")
+        self.assertNotContains(assets_resp, "Log in")
+
+        accounts_resp = self.client.get(
+            self.url,
+            {"filter": "accounts"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(accounts_resp.status_code, 200)
+        self.assertContains(accounts_resp, "Log in")
+        self.assertNotContains(accounts_resp, "Encoded a new asset")
+
+        csv_resp = self.client.get(self.url, {"export": "csv"})
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertEqual(csv_resp["Content-Type"], "text/csv")
+        self.assertIn("Timestamp,Title,Tag,Actor,Role,Critical,Description", csv_resp.content.decode("utf-8"))

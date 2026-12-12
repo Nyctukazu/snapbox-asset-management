@@ -79,6 +79,7 @@
 
 .desktop-nav__tab:hover { background: rgba(103, 108, 143, 0.45); }
 .desktop-nav__tab.is-active { background: #676c8f; font-weight: 600; }
+.desktop-nav__tab.is-active .icon { color: var(--accent); }
 .desktop-nav__tab:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 
 /* Orange bar under the active tab (pure CSS, so no <span> needed in the template) */
