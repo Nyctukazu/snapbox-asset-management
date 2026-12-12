@@ -24,6 +24,22 @@
 .menu-page { max-width: 430px; margin: 0 auto; padding: 24px 16px 130px; }
 .menu-page__title { margin: 0 0 16px; font-size: var(--h1-size); font-weight: var(--h1-weight); letter-spacing: var(--h1-spacing); text-transform: uppercase; }
 
+/* ---- Admin Mode shell ---- */
+.has-shell .app-layout { display: block; min-height: calc(100dvh - 72px); }
+.app-header--admin {
+  position: sticky; top: 0; z-index: 40; min-height: 72px; padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  background: var(--text); color: var(--surface);
+}
+.app-header__brand { color: inherit; font-weight: 700; text-decoration: none; }
+.admin-session { display: flex; align-items: center; gap: 12px; }
+.admin-session__exit {
+  padding: 8px 12px; border: 1px solid currentColor; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.admin-dashboard { max-width: 1200px; margin: 0 auto; padding: clamp(24px, 4vw, 48px); }
+.admin-dashboard h1 { margin-top: 0; }
+
 /* ---- Bottom nav ---- */
 .bottom-nav {
   position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%);
@@ -55,6 +71,12 @@
 /* ---------- Desktop (>= 1024px): LAST in the file so it overrides the base ---------- */
 @media (min-width: 1024px) {
   
+  .has-shell .app-layout {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+  .has-shell main { min-width: 0; }
+
   /* Pages with the top nav: single full-width column */
   .has-topnav .app-layout {
     grid-template-columns: minmax(0, 1fr);

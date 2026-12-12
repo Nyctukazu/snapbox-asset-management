@@ -1,9 +1,8 @@
-{# Admin Mode sidebar. TODO: replace "#" with real URLs as the admin pages are built. #}
 <aside class="sidebar sidebar--admin" aria-label="Admin sidebar">
-  <a class="sidebar__brand" href="#">Admin</a>
+  <a class="sidebar__brand" href="{% url 'core:admin_dashboard' %}">Admin</a>
   <nav class="menu" aria-label="Admin menu">
     <ul class="menu__list">
-      <li><a class="menu__link{% if active_nav == 'admin_dashboard' %} is-active{% endif %}" href="#">
+      <li><a class="menu__link{% if active_nav == 'admin_dashboard' %} is-active{% endif %}" href="{% url 'core:admin_dashboard' %}">
         {% include "core/partials/icon.html" with name="dashboard" size=22 %}<span>Dashboard</span></a></li>
       <li><a class="menu__link{% if active_nav == 'admin_users' %} is-active{% endif %}" href="#">
         {% include "core/partials/icon.html" with name="users" size=22 %}<span>User control</span></a></li>

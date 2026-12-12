@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Admin Mode{% endblock %}
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+{% endblock %}
+{% block content %}
+<div class="admin-mode-overlay">
+  <section class="admin-mode-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-mode-title">
+    <a class="admin-mode-close" href="{% url 'core:home' %}" aria-label="Close">×</a>
+    <div class="auth-card__header">
+      {% if stage == "send" %}
+        <h1 class="auth-card__title" id="admin-mode-title">Enter Admin Mode</h1>
+        <p class="auth-card__subtitle">Verify your email before continuing.</p>
+      {% elif stage == "verify" %}
+        <h1 class="auth-card__title" id="admin-mode-title">Verify your email</h1>
+        <p class="auth-card__subtitle">Enter the 6-digit code sent to {{ request.user.email }}.</p>
+      {% else %}
+        <h1 class="auth-card__title" id="admin-mode-title">Confirm your password</h1>
+        <p class="auth-card__subtitle">Enter your account password to open Admin Mode.</p>
+      {% endif %}
+    </div>
+
+    {% if error %}<p class="admin-mode-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      {% if stage == "send" %}
+        <button type="submit" class="btn btn--primary btn--full">Send verification code</button>
+      {% elif stage == "verify" %}
+        <label class="admin-mode-label" for="admin-code">Verification code</label>
+        <input class="admin-mode-input" id="admin-code" name="code" type="text"
+               inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"
+               maxlength="6" required autofocus>
+        <button type="submit" class="btn btn--primary btn--full">Verify code</button>
+      {% else %}
+        <label class="admin-mode-label" for="admin-password">Password</label>
+        <input class="admin-mode-input" id="admin-password" name="password" type="password"
+               autocomplete="current-password" required autofocus>
+        <button type="submit" class="btn btn--primary btn--full">Enter Admin Mode</button>
+      {% endif %}
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -60,7 +60,7 @@
       <a href="#" class="qa">{% include "core/partials/icon.html" with name="edit" size=24 %}<span>Manage Labels</span></a>
       <a href="#" class="qa">{% include "core/partials/icon.html" with name="export" size=24 %}<span>Export Reports</span></a>
       {% if can_use_admin_mode %}
-      <a href="#" class="qa qa--admin">{% include "core/partials/icon.html" with name="admin" size=24 %}<span>Admin Mode</span></a>
+      <a href="{% url 'accounts:admin_enter' %}" class="qa qa--admin">{% include "core/partials/icon.html" with name="admin" size=24 %}<span>Admin Mode</span></a>
       {% endif %}
     </div>
   </section>

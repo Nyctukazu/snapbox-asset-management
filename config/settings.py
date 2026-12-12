@@ -113,6 +113,10 @@ LOGIN_URL = "accounts:login"          # where @login_required sends logged-out u
 LOGIN_REDIRECT_URL = "core:home"      # where to go after a successful login
 LOGOUT_REDIRECT_URL = "accounts:login"
 
+DEFAULT_FROM_EMAIL = os.getenv(
+    "DEFAULT_FROM_EMAIL", os.getenv("EMAIL_HOST_USER", "") or "webmaster@localhost"
+)
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
@@ -157,6 +161,20 @@ STATICFILES_DIRS = [BASE_DIR / "config" / "static"]
 
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        'BACKEND': os.getenv(
+            "MAILER_BACKEND",
+            "django.core.mail.backends.console.EmailBackend" if DEBUG
+            else "django.core.mail.backends.smtp.EmailBackend",
+        ),
+        'OPTIONS': {},
     },
 }
+
+if MAILERS['default']['BACKEND'] == 'django.core.mail.backends.smtp.EmailBackend':
+    MAILERS['default']['OPTIONS'] = {
+        'host': os.getenv("EMAIL_HOST", "localhost"),
+        'port': int(os.getenv("EMAIL_PORT", "587")),
+        'username': os.getenv("EMAIL_HOST_USER", ""),
+        'password': os.getenv("EMAIL_HOST_PASSWORD", ""),
+        'use_tls': os.getenv("EMAIL_USE_TLS", "True") == "True",
+    }

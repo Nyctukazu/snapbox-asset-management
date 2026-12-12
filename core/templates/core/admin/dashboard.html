@@ -1,0 +1,11 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block content %}
+<section class="admin-dashboard">
+  <h1>Admin Dashboard</h1>
+  <p>Welcome, {{ request.user.get_full_name|default:request.user.email }}.</p>
+  <p>Admin Mode is active for this session.</p>
+</section>
+{% endblock %}

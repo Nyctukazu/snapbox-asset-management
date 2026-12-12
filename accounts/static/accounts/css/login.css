@@ -418,3 +418,67 @@
 .success-badge__icon {
   line-height: 1;
 }
+
+.admin-mode-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(22 18 24 / 0.58);
+}
+
+.admin-mode-dialog {
+  position: relative;
+  width: min(100%, 28rem);
+  padding: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 1.5rem;
+  background: var(--surface);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.2);
+}
+
+.admin-mode-dialog .auth-card__header {
+  margin: 0 1.5rem 1.5rem;
+}
+
+.admin-mode-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 1rem;
+  color: var(--text-muted);
+  font-size: 1.75rem;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.admin-mode-label {
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.admin-mode-input {
+  width: 100%;
+  min-height: 3.125rem;
+  padding: 0.75rem 1rem;
+  border: 1.5px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.admin-mode-error {
+  margin: 0 0 1rem;
+  color: var(--error-color);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+@media (max-width: 24rem) {
+  .admin-mode-dialog {
+    padding: 1.5rem 1rem;
+  }
+}
