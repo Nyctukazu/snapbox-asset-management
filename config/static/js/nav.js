@@ -82,8 +82,8 @@
     }
   });
 
-  /* ---------- Resizing past the breakpoint: don't leave overlays open ---------- */
-  window.matchMedia("(min-width: 1024px)").addEventListener("change", function () {
+  /* ---------- Changing primary input: don't leave overlays open ---------- */
+  window.matchMedia("(hover: none) and (pointer: coarse)").addEventListener("change", function () {
     setNotif(false);
   });
 })();

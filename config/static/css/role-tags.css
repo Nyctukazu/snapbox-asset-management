@@ -1,0 +1,47 @@
+.role-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 99px;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 22.5px;
+  font-size: 8px;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.role-tag--inventory-manager {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.role-tag--assignment-officer {
+  background: var(--warn-color);
+  color: var(--text);
+}
+
+.role-tag--super-admin {
+  border: 1px solid var(--accent);
+  background: linear-gradient(90deg, var(--text), #6a3c2a);
+  color: var(--warn-color);
+}
+
+.role-tag--user-admin {
+  border: 1px solid var(--warn-color);
+  background: var(--text);
+  color: var(--warn-color);
+}
+
+.role-tag--role-admin {
+  border: 1px solid #6fbe33;
+  background: var(--text);
+  color: #6fbe33;
+}
+
+.role-tag--viewer {
+  border: 1px solid var(--text-muted);
+  color: var(--text);
+}

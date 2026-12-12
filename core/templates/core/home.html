@@ -23,7 +23,7 @@
       <h1 class="hero__title">Good {{ greeting_period }}, {{ first_name }}</h1>
       <p class="hero__sub">Here is what needs your attention across SnapBox today.</p>
       <div class="roles">
-        {% for r in roles %}<span class="role role--{{ r.kind }}">{{ r.label }}</span>{% endfor %}
+        {% for r in roles %}{% include "components/role_tag.html" with role=r %}{% endfor %}
       </div>
     </div>
     <div class="hero__health">
@@ -36,7 +36,7 @@
   <section class="greeting">
     <h2 class="h2">{{ greeting }}, {{ display_name }}</h2>
     <div class="roles">
-      {% for r in roles %}<span class="role role--{{ r.kind }}">{{ r.label }}</span>{% endfor %}
+      {% for r in roles %}{% include "components/role_tag.html" with role=r %}{% endfor %}
     </div>
   </section>
 

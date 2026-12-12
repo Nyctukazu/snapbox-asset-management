@@ -1,4 +1,4 @@
-/* SnapBox · Home (mobile-first, 390px design; desktop at 1024px)
+/* SnapBox · Home (mobile-first, 390px design; desktop for mouse/trackpad)
    All colors/typography come from config/static/css/tokens.css (and the
    type helpers in base.css). Nothing here redefines a token, so
    [data-theme="admin"] works automatically. The only variables below are
@@ -57,12 +57,6 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 /* ---------- Greeting + roles ---------- */
 .greeting { display: flex; flex-direction: column; gap: 8px; }
 .roles { display: flex; flex-wrap: wrap; gap: 8px; }
-.role {
-  padding: 5px 12px; border-radius: 12px; font-size: var(--secondary-size); font-weight: 600; font-style: italic; white-space: nowrap;
-}
-.role--inventory { background: var(--accent); color: var(--surface); }
-.role--assignment { background: var(--warn-color); color: var(--text); }
-.role--viewer { border: 1px solid var(--text-muted); color: var(--text); }
 
 /* ---------- KPI cards ---------- */
 .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 12px; }
@@ -221,7 +215,7 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 }
 
 /* ==========================================================
-   DESKTOP (>= 1024px) — Figma node 1432:8609 (1440 x 1024)
+   DESKTOP — Figma node 1432:8609 (1440 x 1024)
    Keep this block LAST: it overrides the mobile rules above.
    ========================================================== */
 
@@ -229,7 +223,7 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 .hero { display: none; }
 .audit__link { display: none; }
 
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
 
   /* ---- Page grid: 12 columns under the 80px top nav ---- */
   .home {
@@ -262,7 +256,7 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
   }
   .hero__sub   { font-size: 13px; opacity: 0.85; }
   .hero .roles { margin-top: 16px; }
-  .hero .role--viewer { border-color: rgb(255 248 243 / 0.5); color: var(--surface); }
+  .hero .role-tag--viewer { border-color: rgb(255 248 243 / 0.5); color: var(--surface); }
 
   .hero__health {
     display: flex; flex-direction: column; align-items: center; gap: 6px;

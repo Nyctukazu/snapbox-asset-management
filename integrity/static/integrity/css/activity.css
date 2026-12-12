@@ -14,7 +14,7 @@ body { background: var(--bg); }
   /* ...rest unchanged... */
 }
 
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
   .activity-shell {
     max-width: none;   /* full width under the top nav */
     margin: 0;
@@ -233,7 +233,7 @@ body { background: var(--bg); }
 }
 
 /* ---------- Desktop (matches the nav breakpoint) ---------- */
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
   .activity-shell { padding: 24px 28px 48px; }
   .date-picker { margin-bottom: 24px; }
   .date-strip { gap: 12px; }

@@ -4,7 +4,7 @@
    ========================================= */
 
 
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
   .activity-shell {
     max-width: none;   /* full width under the top nav */
     margin: 0;
@@ -90,7 +90,13 @@ body.custodian-page {
 
 /* Desktop viewport */
 
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
+
+    body.custodian-page {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+    }
 
     .custodian-page .app-layout {
         display: block;
@@ -124,7 +130,7 @@ body.custodian-page {
 
 /* Mobile and tablet viewport */
 
-@media (max-width: 1023px) {
+@media (hover: none) and (pointer: coarse) {
 
     .custodian-page .desktop-nav {
         display: none;
@@ -190,7 +196,7 @@ body.custodian-page {
 
 /* Desktop Inventory/Custodian switch */
 
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
 
     .custodian-page .custodian-list-page .inv-seg {
         width: 100%;
@@ -498,7 +504,7 @@ body.custodian-page {
    DESKTOP VIEWPORT
    ========================================= */
 
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
 
     .custodian-page .custodian-list-page {
         max-width: 1500px;
@@ -1108,7 +1114,7 @@ body.custodian-page {
    DESKTOP VIEWPORT
    ========================================= */
 
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
 
     .custodian-detail-page {
         max-width: 1500px;
@@ -1257,7 +1263,7 @@ body.custodian-page {
    MOBILE PAGINATION SPACING FIX
    ========================================= */
 
-@media (max-width: 1023px) {
+@media (hover: none) and (pointer: coarse) {
 
     .custodian-page .custodian-list-page {
         padding-bottom: 200px;
@@ -1269,7 +1275,7 @@ body.custodian-page {
 
 /* Figma mobile custodian information — desktop untouched */
 .ci-mobile { display: none; }
-@media (max-width: 767px) {
+@media (hover: none) and (pointer: coarse) {
     .custodian-info-page .custodian-detail-page,
     .custodian-info-page .bottom-nav { display: none !important; }
     .custodian-info-page .ci-mobile {

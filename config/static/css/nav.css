@@ -1,6 +1,6 @@
 /* SnapBox · Shared navigation
    Top nav (desktop), notification popover, user chip, menu drawer, shared modal.
-   Visibility (display none/block at 1024px) is handled in shell.css.
+   Desktop/mobile visibility is selected by input capability in shell.css.
    Bottom nav styles live in shell.css. Load AFTER shell.css.
    Desktop nav is fluid; at 1440px it matches the Figma "Desktop navigation" frame. */
 

@@ -62,14 +62,12 @@
 }
 
 /* ---------- Mobile / tablet fallback padding for pages without their own ---------- */
-@media (display-mode: standalone) and (max-width: 1023px) {
+@media (hover: none) and (pointer: coarse) {
   .has-topnav main { padding-bottom: 110px; }   /* keeps content clear of the floating nav */
 }
-.is-pwa .desktop-nav { display: none; }
-.is-pwa .bottom-nav  { display: flex; }
 
-/* ---------- Desktop (>= 1024px): LAST in the file so it overrides the base ---------- */
-@media (min-width: 1024px) {
+/* Use input capability, not window width, to keep desktop devices on the desktop shell. */
+@media (hover: hover) and (pointer: fine) {
   
   .has-shell .app-layout {
     display: grid;

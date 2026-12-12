@@ -1,0 +1,3 @@
+{% firstof role.slug role.kind role.name|slugify as role_class %}
+{% firstof role.name role.label as role_label %}
+<span class="role-tag role-tag--{{ role_class }}">{{ role_label }}</span>

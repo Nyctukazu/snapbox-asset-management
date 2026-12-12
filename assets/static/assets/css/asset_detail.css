@@ -28,8 +28,8 @@
 .ad-person small{display:block;color:var(--text-muted);margin-top:4px}
 .ad-avatar{width:44px;height:44px;border-radius:50%;background:var(--text-muted);color:var(--surface);display:grid;place-items:center;flex:none;font-weight:700}
 .ad-desktop{display:none}
-@media(max-width:1023px){.asset-info-page .desktop-nav,.asset-info-page .bottom-nav{display:none!important}}
-@media(min-width:1024px){.ad{max-width:1440px;padding:36px 48px 80px}.ad-layout{display:grid;grid-template-columns:minmax(320px, 2fr) minmax(0,3fr);gap:28px}.ad-desktop{display:inline}.ad-tabs{background:none;border-radius:0;border-bottom:1px solid #d1cad0}.ad-tabs a.active{background:none;color:var(--text);border:0;border-bottom:3px solid var(--accent);border-radius:0}.ad-head{margin-bottom:24px}}
+@media(hover:none) and (pointer:coarse){.asset-info-page .desktop-nav,.asset-info-page .bottom-nav{display:none!important}}
+@media(hover:hover) and (pointer:fine){.ad{max-width:1440px;padding:36px 48px 80px}.ad-layout{display:grid;grid-template-columns:minmax(320px, 2fr) minmax(0,3fr);gap:28px}.ad-desktop{display:inline}.ad-tabs{background:none;border-radius:0;border-bottom:1px solid #d1cad0}.ad-tabs a.active{background:none;color:var(--text);border:0;border-bottom:3px solid var(--accent);border-radius:0}.ad-head{margin-bottom:24px}}
 /* =========================================
    ASSET INFORMATION — BACK NAVIGATION
    ========================================= */
@@ -75,7 +75,7 @@
 }
 
 /* Mobile */
-@media (max-width: 1023px) {
+@media (hover: none) and (pointer: coarse) {
 
     .ad-head {
         gap: 8px;
@@ -88,7 +88,7 @@
 }
 
 /* Desktop */
-@media (min-width: 1024px) {
+@media (hover: hover) and (pointer: fine) {
 
     .ad-head .ad-back {
         width: 40px;

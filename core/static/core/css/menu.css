@@ -3,7 +3,6 @@ body { background: var(--bg); }
 
 .menu-page * { box-sizing: border-box; }
 .menu-page .icon { flex-shrink: 0; }
-.role-tag--viewer { border: 1px solid var(--text-muted); color: var(--text); }
 
 .menu-page {
   max-width: 430px; margin: 0 auto; padding: 24px 16px 130px;
@@ -31,18 +30,6 @@ body { background: var(--bg); }
 
 /* Role tags */
 .menu-page__tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.role-tag {
-  display: grid; place-items: center; min-width: 99px; height: 24px; padding: 0 12px;
-  border-radius: 22.5px; white-space: nowrap;
-  font-size: var(--secondary-size); font-weight: 600; font-style: italic;
-}
-.role-tag--inventory-manager  { background: var(--accent);       color: var(--surface); }
-.role-tag--assignment-officer { background: var(--warn-color);   color: var(--text); }
-.role-tag--super-admin {
-  border: 1px solid var(--accent);
-  background: linear-gradient(90deg, var(--text), #6A3C2A);
-  color: var(--warn-color);
-}
 
 /* Section label */
 .menu-page__section {

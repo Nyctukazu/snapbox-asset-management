@@ -11,8 +11,8 @@ from django.shortcuts import render
 
 
 ROLE_KINDS = {
-    "Inventory Manager": "inventory",
-    "Assignment Officer": "assignment",
+    "Inventory Manager": "inventory-manager",
+    "Assignment Officer": "assignment-officer",
 }
 
 
@@ -152,4 +152,11 @@ def home(request):
 @login_required
 def menu(request):
     """Mobile menu page. On desktop the same menu is the sidebar (see base layout)."""
-    return render(request, "core/menu.html", {"active_nav": "menu"})
+    user_roles = list(request.user.roles.all())
+    if request.user.is_viewer_only or not user_roles:
+        user_roles = [{"name": "Viewer", "slug": "viewer"}]
+    return render(
+        request,
+        "core/menu.html",
+        {"active_nav": "menu", "user_roles": user_roles},
+    )
