@@ -11,6 +11,7 @@ class Holder(models.Model):
     ministry = models.CharField(max_length=50)
     contact_number = models.CharField(max_length=15)
     email = models.EmailField(max_length=50)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
 
     class Meta:
         db_table = 'holders'

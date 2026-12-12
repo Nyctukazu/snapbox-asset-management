@@ -109,11 +109,13 @@
     </div>
   </div>
 
+{% if user.is_authenticated %}
   <footer class="user-menu__profile">
     <div class="user-menu__avatar" aria-hidden="true">{{ user.initials }}</div>
     <div class="user-menu__identity">
-      <p class="user-menu__name">{{ user.get_full_name|default:user.email }}</p>
-      <p class="user-menu__email">{{ user.email }}</p>
+      <p class="user-menu__name">{{ user.get_full_name|default:user.email|default:"" }}</p>
+      <p class="user-menu__email">{{ user.email|default:"" }}</p>
     </div>
   </footer>
+{% endif %}
 </nav>

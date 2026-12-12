@@ -44,7 +44,7 @@
   <p class="inv-foot__count">Showing {{ shown }} of {{ total }}</p>
   {% if next_page %}
     <button type="button" class="inv-foot__more"
-            hx-get="?status={{ status }}&page={{ next_page }}"
+            hx-get="?{{ filter_query }}&amp;page={{ next_page }}"
             hx-target="#inv-list" hx-swap="innerHTML" hx-push-url="true" hx-disabled-elt="this">
       Load more
     </button>

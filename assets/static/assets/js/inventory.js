@@ -30,10 +30,12 @@
   });
 
   // Back/forward restores a different filter: resync the chips with the URL.
-    window.addEventListener("popstate", () => {
-    const chip = bar.querySelector(`.inv-filter[href="${location.search}"]`)
-                || bar.querySelector(".inv-filter");       // no query string = "All"
+  window.addEventListener("popstate", () => {
+    const activeStatus = new URLSearchParams(location.search).get("status") || "all";
+    const chip = [...bar.querySelectorAll(".inv-filter")].find((item) => {
+      return new URL(item.href, location.origin).searchParams.get("status") === activeStatus;
+    }) || bar.querySelector(".inv-filter");
     setActive(chip);
     reveal(false);
-    });
+  });
 })();

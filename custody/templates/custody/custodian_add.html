@@ -1,0 +1,27 @@
+{% extends "custody/custodian_base.html" %}
+{% block title %}Add Custodian{% endblock %}
+{% block body_class %}has-shell custodian-page custodian-edit-page{% endblock %}
+{% block content %}
+<section class="ce-page">
+  <header class="ce-header">
+    <a href="{% url 'custody:custodian' %}" aria-label="Back to custodians">‹</a>
+    <h1>ADD CUSTODIAN</h1>
+  </header>
+  <form method="post" class="ce-form">
+    {% csrf_token %}
+    <div class="ce-photo">
+      <span class="ce-avatar">+</span>
+      <div><strong>NEW PROFILE</strong><small>Enter the custodian's contact details.</small></div>
+    </div>
+    {{ form.non_field_errors }}
+    {% for field in form %}
+      <div class="ce-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+    {% endfor %}
+    <p class="ce-note">Custodians are people who receive and hold assigned assets.</p>
+    <div class="ce-actions">
+      <a href="{% url 'custody:custodian' %}">Cancel</a>
+      <button type="submit">Add custodian</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

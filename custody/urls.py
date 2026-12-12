@@ -10,6 +10,12 @@ app_name = "custody"
 urlpatterns = [
 
     path(
+        "custodian/add/",
+        views.custodian_add,
+        name="custodian_add",
+    ),
+
+    path(
         "custodian/",
         views.custodian,
         name="custodian",

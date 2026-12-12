@@ -8,57 +8,97 @@
 
 <section class="inv custodian-list-page">
 
-    <div class="custodian-heading">
-
+    <header class="inv-heading custodian-heading">
+      <div>
         <h1 class="inv__title">Custodian</h1>
-
         <p class="custodian-subtitle">
             View custodians and their assigned assets.
         </p>
-
-    </div>
-
-    <nav class="inv-seg" aria-label="Inventory view">
-
-        <a class="inv-seg__tab"
-           href="{% url 'assets:inventory' %}">
-
-            Inventory
-
+      </div>
+      {% if can_add %}
+        <a class="inv-add" href="{% url 'custody:custodian_add' %}">
+          <span aria-hidden="true">+</span> Add custodian
         </a>
+      {% endif %}
+    </header>
 
-        <a class="inv-seg__tab is-active"
-           href="{% url 'custody:custodian' %}"
-           aria-current="page">
+    {% include "components/inventory_custodian_tabs.html" with active_view="custodian" %}
 
-            Custodian
-
-        </a>
-
-    </nav>
-
-
-    <div class="inv-filters"
-         role="group"
-         aria-label="Filter custodians">
-
-        {% for slug, label in filters %}
-
-        <a class="inv-filter{% if slug == current %} is-active{% endif %}"
-           href="?filter={{ slug }}"
-           {% if slug == current %}
-           aria-current="true"
-           {% endif %}>
-
-            {{ label }}
-
-        </a>
-
+    <div class="inv-list-toolbar">
+      <div class="inv-filters" role="group" aria-label="Filter custodians by assigned assets">
+        {% for filter in filter_links %}
+          <a class="inv-filter{% if filter.slug == current %} is-active{% endif %}"
+             href="{{ filter.url }}"
+             {% if filter.slug == current %}aria-current="true"{% endif %}>
+            {{ filter.label }}
+          </a>
         {% endfor %}
+      </div>
 
-    </div>
+      <div class="inv-tools" role="group" aria-label="Search and filter custodians">
+      <details class="inv-control inv-control--search">
+        <summary class="inv-tool{% if query %} is-filtered{% endif %}"
+                 aria-label="Search custodians" aria-controls="custodian-search-panel"
+                 title="Search custodians">
+          {% include "core/partials/icon.html" with name="search" size=22 %}
+          <span class="sr-only">Search custodians</span>
+        </summary>
+        <div class="inv-control-panel" id="custodian-search-panel">
+          <form method="get" action="{% url 'custody:custodian' %}">
+            <input type="hidden" name="filter" value="{{ current }}">
+            <input type="hidden" name="sort" value="{{ sort }}">
+            <input type="hidden" name="ministry" value="{{ ministry }}">
+            <label class="sr-only" for="custodian-search">Search custodians</label>
+            <div class="inv-search-row">
+              <input id="custodian-search" type="search" name="q" value="{{ query }}"
+                     placeholder="Name, email, ministry or phone">
+              <button type="submit">Search</button>
+              </div>
+          </form>
+        </div>
+      </details>
 
-    <h2 class="inv__label">Custodians</h2>
+      <details class="inv-control inv-control--filter">
+        <summary class="inv-tool{% if current != 'all' or sort != 'name_asc' or ministry %} is-filtered{% endif %}"
+                 aria-label="Filter custodians" aria-controls="custodian-filter-panel"
+                 title="Filter custodians">
+          {% include "core/partials/icon.html" with name="filter" size=22 %}
+          <span class="sr-only">Filter custodians</span>
+        </summary>
+        <div class="inv-control-panel" id="custodian-filter-panel">
+          <h2 class="inv-panel-title">Filter custodians</h2>
+          <form class="inv-controls" method="get" action="{% url 'custody:custodian' %}">
+            <input type="hidden" name="filter" value="{{ current }}">
+            <input type="hidden" name="q" value="{{ query }}">
+            <div class="inv-controls__grid">
+              <label>
+                Sort by
+                <select name="sort">
+                  {% for value, label in sorts %}
+                    <option value="{{ value }}"{% if value == sort %} selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                Ministry
+                <select name="ministry">
+                  <option value="">All ministries</option>
+                  {% for name in ministry_choices %}
+                    <option value="{{ name }}"{% if name == ministry %} selected{% endif %}>{{ name }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <div class="inv-controls__actions">
+                <button type="submit">Apply filters</button>
+                <a href="{% url 'custody:custodian' %}">Reset</a>
+              </div>
+            </div>
+          </form>
+        </div>
+      </details>
+      </div>
+
+    <h2 class="inv__label">Custodians <span class="inv-results-count">({{ total }})</span></h2>
 
     <div id="inv-list"
          class="inv-list custodian-grid">

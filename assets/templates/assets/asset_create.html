@@ -1,0 +1,41 @@
+{% extends "custody/custodian_base.html" %}
+{% load static %}
+{% block title %}Add Asset{% endblock %}
+{% block body_class %}has-shell custodian-page asset-info-page{% endblock %}
+{% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}">{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<section class="ae">
+  <header class="ad-head">
+    <a class="ad-back" href="{% url 'assets:inventory' %}" aria-label="Back to inventory">‹</a>
+    <h1>Add asset</h1>
+  </header>
+  {% if not categories_available %}
+    <p class="ae-note">Add a category before creating an asset.</p>
+    <div class="ae-actions"><a href="{% url 'assets:inventory' %}">Back to inventory</a></div>
+  {% else %}
+    <form method="post" class="ae-form">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="ae-photo">
+        <span class="ad-photo">{% include 'core/partials/icon.html' with name="box" size=40 %}</span>
+        <strong>New asset</strong>
+      </div>
+      {% for field in form %}
+        <div class="ae-field {% if field.name == 'condition' %}ae-condition{% endif %}">
+          {% if field.name == 'condition' %}
+            <span class="ae-label">Condition</span>
+          {% else %}
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {% endif %}
+          {{ field }}{{ field.errors }}
+        </div>
+      {% endfor %}
+      <div class="ae-actions">
+        <a href="{% url 'assets:inventory' %}">Cancel</a>
+        <button type="submit">Add asset</button>
+      </div>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

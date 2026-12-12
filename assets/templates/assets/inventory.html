@@ -10,24 +10,100 @@
 {% block content %}
 
 <main class="inv">
-  <h1 class="inv__title">Inventory</h1>
+  <header class="inv-heading">
+    <h1 class="inv__title">Inventory</h1>
+    {% if can_add %}
+      <a class="inv-add" href="{% url 'assets:asset_create' %}">
+        <span aria-hidden="true">+</span> Add asset
+      </a>
+    {% endif %}
+  </header>
 
-  <nav class="inv-seg" aria-label="Inventory view">
-    <a class="inv-seg__tab is-active" href="{{ request.path }}" aria-current="page">Inventory</a>
-    <a class="inv-seg__tab" href="{% url 'custody:custodian' %}">Custodian</a>
-  </nav>
+  {% include "components/inventory_custodian_tabs.html" with active_view="inventory" %}
 
-  <div class="inv-filters" role="group" aria-label="Filter by status">
-    {% for slug, label in filters %}
-      <a class="inv-filter{% if slug == status %} is-active{% endif %}"
-         href="?status={{ slug }}"
-         hx-get="?status={{ slug }}" hx-target="#inv-list" hx-swap="innerHTML"
-         hx-push-url="true" hx-indicator="#inv-list"
-         {% if slug == status %}aria-current="true"{% endif %}>{{ label }}</a>
-    {% endfor %}
+  <div class="inv-list-toolbar">
+    <div class="inv-filters" role="group" aria-label="Filter by status">
+      {% for filter in filter_links %}
+        <a class="inv-filter{% if filter.slug == status %} is-active{% endif %}"
+           href="{{ filter.url }}"
+           {% if filter.slug == status %}aria-current="true"{% endif %}>{{ filter.label }}</a>
+      {% endfor %}
+    </div>
+
+    <div class="inv-tools" role="group" aria-label="Search and filter inventory">
+      <details class="inv-control inv-control--search">
+        <summary class="inv-tool{% if query %} is-filtered{% endif %}"
+                 aria-label="Search inventory" aria-controls="inventory-search-panel"
+                 title="Search inventory">
+          {% include "core/partials/icon.html" with name="search" size=22 %}
+          <span class="sr-only">Search inventory</span>
+        </summary>
+        <div class="inv-control-panel" id="inventory-search-panel">
+          <form method="get" action="{% url 'assets:inventory' %}">
+            <input type="hidden" name="status" value="{{ status }}">
+            <input type="hidden" name="sort" value="{{ sort }}">
+            <input type="hidden" name="category" value="{{ category }}">
+            <input type="hidden" name="condition" value="{{ condition }}">
+            <label class="sr-only" for="inventory-search">Search assets</label>
+            <div class="inv-search-row">
+              <input id="inventory-search" type="search" name="q" value="{{ query }}"
+                     placeholder="Name, ID, category, location or custodian">
+              <button type="submit">Search</button>
+            </div>
+          </form>
+        </div>
+      </details>
+
+      <details class="inv-control inv-control--filter">
+        <summary class="inv-tool{% if status != 'all' or sort != 'name_asc' or category or condition %} is-filtered{% endif %}"
+                 aria-label="Filter inventory" aria-controls="inventory-filter-panel"
+                 title="Filter inventory">
+          {% include "core/partials/icon.html" with name="filter" size=22 %}
+          <span class="sr-only">Filter inventory</span>
+        </summary>
+        <div class="inv-control-panel" id="inventory-filter-panel">
+          <h2 class="inv-panel-title">Filter inventory</h2>
+          <form class="inv-controls" method="get" action="{% url 'assets:inventory' %}">
+            <input type="hidden" name="status" value="{{ status }}">
+            <input type="hidden" name="q" value="{{ query }}">
+            <div class="inv-controls__grid">
+              <label>
+                Sort by
+                <select name="sort">
+                  {% for value, label in sorts %}
+                    <option value="{{ value }}"{% if value == sort %} selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                Category
+                <select name="category">
+                  <option value="">All categories</option>
+                  {% for value, label in category_choices %}
+                    <option value="{{ value }}"{% if value == category %} selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                Condition
+                <select name="condition">
+                  {% for value, label in condition_choices %}
+                    <option value="{{ value }}"{% if value == condition %} selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <div class="inv-controls__actions">
+                <button type="submit">Apply filters</button>
+                <a href="{% url 'assets:inventory' %}">Reset</a>
+              </div>
+            </div>
+          </form>
+        </div>
+      </details>
+    </div>
   </div>
 
-  <h2 class="inv__label">Assets</h2>
+  <h2 class="inv__label">Assets <span class="inv-results-count">({{ total }})</span></h2>
 
   <div id="inv-list" class="inv-list">
     {% include "assets/partials/list.html" %}
@@ -37,4 +113,5 @@
 
 {% block page_js %}
 <script src="{% static 'assets/js/inventory.js' %}" defer></script>
+<script src="{% static 'assets/js/record-controls.js' %}" defer></script>
 {% endblock %}

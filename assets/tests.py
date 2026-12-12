@@ -1,3 +1,88 @@
-from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.urls import reverse
 
-# Create your tests here.
+from accounts.models import Role, UserRole
+from .models import Asset, Category
+
+
+class AssetInventoryTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            email="inventory@example.com",
+            password="test-password",
+            first_name="Inventory",
+            last_name="Manager",
+        )
+        role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        UserRole.objects.create(user=self.user, role=role)
+        self.client.force_login(self.user)
+        self.category = Category.objects.create(name="Media Equipment")
+
+    def test_inventory_search_and_name_sort(self):
+        Asset.objects.create(
+            unit_number="ASSET-002",
+            category=self.category,
+            model="Zeta Camera",
+            status="available",
+        )
+        Asset.objects.create(
+            unit_number="ASSET-001",
+            category=self.category,
+            model="Alpha Camera",
+            status="available",
+        )
+
+        response = self.client.get(
+            reverse("assets:inventory"),
+            {"q": "camera", "sort": "name_asc"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [asset["name"] for asset in response.context["assets"]],
+            ["Alpha Camera", "Zeta Camera"],
+        )
+        self.assertEqual(response.context["total"], 2)
+
+    def test_asset_create_persists_asset(self):
+        response = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "unit_number": "ASSET-NEW",
+                "model": "New Camera",
+                "category": str(self.category.pk),
+                "status": "available",
+                "condition": "good",
+            },
+        )
+
+        asset = Asset.objects.get(unit_number="ASSET-NEW")
+        self.assertRedirects(
+            response,
+            reverse("assets:asset_detail", args=[asset.unit_number]),
+        )
+        self.assertEqual(asset.model, "New Camera")
+        self.assertEqual(asset.category, self.category)
+
+    @override_settings(DEBUG=True, CUSTODIAN_USE_SAMPLE_DATA=True)
+    def test_asset_create_keeps_preview_record_in_session(self):
+        response = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "unit_number": "MY-DEMO-ASSET",
+                "model": "Sample Camera",
+                "category": "Media Equipment",
+                "status": "available",
+                "condition": "good",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("assets:asset_detail", args=["MY-DEMO-ASSET"]),
+        )
+        self.assertEqual(
+            self.client.session["asset_sample_additions"][0]["name"],
+            "Sample Camera",
+        )

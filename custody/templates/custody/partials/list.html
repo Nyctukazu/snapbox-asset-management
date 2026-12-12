@@ -86,7 +86,7 @@
         No custodians match the selected filter.
     </p>
 
-    {% if current != "all" %}
+    {% if current != "all" or query or ministry %}
 
     <a href="?filter=all">
         View all custodians
@@ -110,7 +110,7 @@
     {% if next_page %}
 
     <a class="custodian-pagination__more"
-       href="?filter={{ current }}&amp;page={{ next_page }}">
+       href="?{{ filter_query }}&amp;page={{ next_page }}">
 
         Load more
 

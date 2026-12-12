@@ -1,10 +1,11 @@
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
-from django.db.models import F
+from django.db.models import F, Q
+from django.utils import timezone
 from accounts.models import Role
 from .models import Category
-from .forms import AssetEditForm
+from .forms import CONDITIONS, AssetCreateForm, AssetEditForm
 from .label_display import label_context
 from .repair_display import repair_context
 from .activity_display import activity_context
@@ -18,6 +19,14 @@ from .models import Asset
 from custody.views import sample_mode, sample_records, SAMPLE_ASSETS
 
 FILTERS = [('all','All'), ('available','Available'), ('checked_out','Checked Out'), ('stored','Stored'), ('unusable','Unusable')]
+SORTS = [
+    ("name_asc", "Name A–Z"),
+    ("name_desc", "Name Z–A"),
+    ("recent", "Recently added"),
+    ("oldest", "Oldest first"),
+    ("code_asc", "Asset ID A–Z"),
+    ("code_desc", "Asset ID Z–A"),
+]
 PAGE_SIZE = 7
 
 def label(value):
@@ -39,7 +48,17 @@ def base_samples(request):
 
 def samples(request):
     edits = request.session.get("asset_sample_edits", {})
-    for asset in base_samples(request):
+    rows = list(base_samples(request))
+    for row in request.session.get("asset_sample_additions", []):
+        rows.append(present(
+            row["code"], row["name"], row["category"], row["status"],
+            row.get("condition"), location=row.get("location", ""),
+            serial_number=row.get("serial_number", ""),
+            old_tag_number=row.get("old_tag_number", ""),
+            warranty_expiry=row.get("warranty_expiry"),
+            created_at=row.get("created_at", 0),
+        ))
+    for asset in rows:
         asset.update(edits.get(asset["code"], {}))
         asset["get_condition_display"] = label(asset.get("condition"))
         yield asset
@@ -56,27 +75,178 @@ def real_asset(asset):
             current = row
         else:
             past.append(row)
-    return present(asset.unit_number, asset.model, asset.category.name, asset.status, asset.condition, current, past, location=asset.location, last_verified_at=asset.last_verified_at, serial_number=asset.serial_number, old_tag_number=asset.old_tag_number, warranty_expiry=asset.warranty_expiry)
+    return present(asset.unit_number, asset.model, asset.category.name, asset.status, asset.condition, current, past, location=asset.location, last_verified_at=asset.last_verified_at, serial_number=asset.serial_number, old_tag_number=asset.old_tag_number, warranty_expiry=asset.warranty_expiry, created_at=asset.created_at)
 
 @login_required
 @require_safe
 def inventory(request):
     status = request.GET.get('status','all')
     if status not in dict(FILTERS): status = 'all'
+    query = request.GET.get("q", "").strip()[:100]
+    sort = request.GET.get("sort", "name_asc")
+    if sort not in dict(SORTS):
+        sort = "name_asc"
+    condition = request.GET.get("condition", "")
+    valid_conditions = {value for value, _ in CONDITIONS if value}
+    if condition not in valid_conditions | {"unset"}:
+        condition = ""
+    category_choices = (
+        [(name, name) for name in sorted({category for _, category in SAMPLE_ASSETS})]
+        if sample_mode()
+        else [(str(pk), name) for pk, name in Category.objects.values_list("pk", "name")]
+    )
+    category = request.GET.get("category", "")
+    if category not in {value for value, _ in category_choices}:
+        category = ""
     try: page = max(1, int(request.GET.get('page',1)))
     except (ValueError, TypeError): page = 1
     if sample_mode():
         rows = [a for a in samples(request) if status == 'all' or a['status'] == status]
+        if query:
+            terms = query.casefold().split()
+            rows = [
+                asset for asset in rows
+                if all(term in " ".join(str(asset.get(key, "")) for key in (
+                    "name", "code", "category", "location", "custodian_name",
+                )).casefold() for term in terms)
+            ]
+        if category:
+            rows = [asset for asset in rows if asset["category"] == category]
+        if condition == "unset":
+            rows = [asset for asset in rows if not asset.get("condition")]
+        elif condition:
+            rows = [asset for asset in rows if asset.get("condition") == condition]
+        sort_keys = {
+            "name_asc": lambda asset: (asset["name"].casefold(), asset["code"].casefold()),
+            "name_desc": lambda asset: (asset["name"].casefold(), asset["code"].casefold()),
+            "recent": lambda asset: (asset.get("created_at", 0), asset["code"].casefold()),
+            "oldest": lambda asset: (asset.get("created_at", 0), asset["code"].casefold()),
+            "code_asc": lambda asset: asset["code"].casefold(),
+            "code_desc": lambda asset: asset["code"].casefold(),
+        }
+        rows.sort(key=sort_keys[sort], reverse=sort in {"name_desc", "code_desc", "recent"})
         total = len(rows)
         rows = rows[:page*PAGE_SIZE]
     else:
-        qs = Asset.objects.filter(is_archived=False).select_related('category').order_by('pk')
+        qs = Asset.objects.filter(is_archived=False).select_related('category')
         if status != 'all': qs = qs.filter(status=status)
+        if category:
+            qs = qs.filter(category_id=category)
+        if condition == "unset":
+            qs = qs.filter(Q(condition__isnull=True) | Q(condition=""))
+        elif condition:
+            qs = qs.filter(condition=condition)
+        if query:
+            for term in query.split():
+                qs = qs.filter(
+                    Q(unit_number__icontains=term)
+                    | Q(model__icontains=term)
+                    | Q(category__name__icontains=term)
+                    | Q(location__icontains=term)
+                    | Q(assignments__returned_at__isnull=True, assignments__holder__first_name__icontains=term)
+                    | Q(assignments__returned_at__isnull=True, assignments__holder__last_name__icontains=term)
+                ).distinct()
+        ordering = {
+            "name_asc": ("model", "unit_number"),
+            "name_desc": ("-model", "unit_number"),
+            "recent": ("-created_at", "-pk"),
+            "oldest": ("created_at", "pk"),
+            "code_asc": ("unit_number",),
+            "code_desc": ("-unit_number",),
+        }
+        qs = qs.order_by(*ordering[sort])
         total = qs.count()
         rows = [real_asset(a) for a in qs[:page*PAGE_SIZE]]
-    ctx = dict(active_nav='inventory', filters=FILTERS, status=status, assets=rows, total=total, shown=len(rows), next_page=page+1 if len(rows)<total else None)
+    filter_values = {
+        "status": status, "q": query, "sort": sort,
+        "category": category, "condition": condition,
+    }
+    filter_links = [
+        {
+            "slug": slug,
+            "label": filter_label,
+            "url": "?" + urlencode({**filter_values, "status": slug}),
+        }
+        for slug, filter_label in FILTERS
+    ]
+    filter_query = urlencode(filter_values)
+    ctx = dict(
+        active_nav='inventory', filters=FILTERS, filter_links=filter_links,
+        status=status, query=query, sort=sort, sorts=SORTS,
+        category=category, category_choices=category_choices,
+        condition=condition,
+        condition_choices=[("", "All conditions"), ("unset", "Not set")]
+        + [(value, text) for value, text in CONDITIONS if value],
+        assets=rows, total=total, shown=len(rows),
+        filter_query=filter_query,
+        can_add=can_edit_asset(request),
+        next_page=page+1 if len(rows)<total else None,
+    )
     partial = request.headers.get('HX-Request') and not request.headers.get('HX-History-Restore-Request')
     return render(request, 'assets/partials/list.html' if partial else 'assets/inventory.html', ctx)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def asset_create(request):
+    if not can_edit_asset(request):
+        raise PermissionDenied
+
+    demo = sample_mode()
+    categories = (
+        [(name, name) for name in sorted({category for _, category in SAMPLE_ASSETS})]
+        if demo
+        else [(str(pk), name) for pk, name in Category.objects.values_list("pk", "name")]
+    )
+    form = AssetCreateForm(
+        request.POST if request.method == "POST" else None,
+        categories=categories,
+    )
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        code = data["unit_number"].strip()
+        duplicate = (
+            any(asset["code"].casefold() == code.casefold() for asset in samples(request))
+            if demo
+            else Asset.objects.filter(unit_number__iexact=code).exists()
+        )
+        if duplicate:
+            form.add_error("unit_number", "An asset with this ID already exists.")
+        elif demo:
+            additions = request.session.get("asset_sample_additions", [])
+            additions.append({
+                "code": code,
+                "name": data["model"].strip(),
+                "category": data["category"],
+                "status": data["status"],
+                "condition": data["condition"],
+                "location": data["location"].strip(),
+                "serial_number": data["serial_number"].strip(),
+                "old_tag_number": data["old_tag_number"].strip(),
+                "warranty_expiry": data["warranty_expiry"].isoformat() if data["warranty_expiry"] else None,
+                "created_at": timezone.now().timestamp(),
+            })
+            request.session["asset_sample_additions"] = additions
+            return redirect("assets:asset_detail", code=code)
+        else:
+            asset = Asset.objects.create(
+                unit_number=code,
+                model=data["model"].strip(),
+                category_id=int(data["category"]),
+                status=data["status"],
+                condition=data["condition"] or None,
+                serial_number=data["serial_number"].strip() or None,
+                old_tag_number=data["old_tag_number"].strip() or None,
+                location=data["location"].strip() or None,
+                warranty_expiry=data["warranty_expiry"],
+            )
+            return redirect("assets:asset_detail", code=asset.unit_number)
+
+    return render(request, "assets/asset_create.html", {
+        "form": form,
+        "active_nav": "inventory",
+        "categories_available": bool(categories),
+    })
 
 @login_required
 @require_safe

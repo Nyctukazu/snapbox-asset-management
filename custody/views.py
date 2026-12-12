@@ -4,9 +4,11 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import Http404
 from django.core.exceptions import PermissionDenied
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
+from urllib.parse import urlencode
 from accounts.models import Role
-from .forms import HolderForm
+from .forms import HolderCreateForm, HolderForm
 from django.shortcuts import render, get_object_or_404, redirect
 
 
@@ -17,6 +19,14 @@ FILTERS = [
     ("all", "All"),
     ("holding", "Holding assets"),
     ("none", "Not holding any"),
+]
+SORTS = [
+    ("name_asc", "Name A–Z"),
+    ("name_desc", "Name Z–A"),
+    ("recent", "Recently added"),
+    ("oldest", "Oldest first"),
+    ("assets_most", "Most assets"),
+    ("assets_least", "Fewest assets"),
 ]
 
 PAGE_SIZE = 5
@@ -108,17 +118,28 @@ def custodian(request):
 
     if current not in dict(FILTERS):
         current = "all"
+    query = request.GET.get("q", "").strip()[:100]
+    sort = request.GET.get("sort", "name_asc")
+    if sort not in dict(SORTS):
+        sort = "name_asc"
 
     try:
         page = max(int(request.GET.get("page", 1)), 1)
     except (ValueError, TypeError):
         page = 1
 
-    # Temporary local development data.
-    preview_mode = (
-        settings.DEBUG
-        and getattr(settings, "CUSTODIAN_USE_SAMPLE_DATA", False)
+    preview_mode = sample_mode()
+    ministry_choices = (
+        sorted({record["ministry"] for record in sample_records(request) if record["ministry"]})
+        if preview_mode
+        else list(
+            Holder.objects.order_by("ministry")
+            .values_list("ministry", flat=True).distinct()
+        )
     )
+    ministry = request.GET.get("ministry", "")
+    if ministry not in ministry_choices:
+        ministry = ""
 
     if preview_mode:
 
@@ -136,6 +157,30 @@ def custodian(request):
                 if c["asset_count"] == 0
             ]
 
+        if ministry:
+            records = [c for c in records if c["ministry"] == ministry]
+        if query:
+            terms = query.casefold().split()
+            records = [
+                c for c in records
+                if all(
+                    term in " ".join(str(c.get(key, "")) for key in (
+                        "name", "email", "ministry", "phone",
+                    )).casefold()
+                    for term in terms
+                )
+            ]
+        records.sort(
+            key=lambda c: {
+                "name_asc": (c["name"].casefold(), c["pk"]),
+                "name_desc": (c["name"].casefold(), c["pk"]),
+                "recent": (c.get("created_at", 0), c["pk"]),
+                "oldest": (c.get("created_at", 0), c["pk"]),
+                "assets_most": (c["asset_count"], c["name"].casefold()),
+                "assets_least": (c["asset_count"], c["name"].casefold()),
+            }[sort],
+            reverse=sort in {"name_desc", "recent", "assets_most"},
+        )
         total = len(records)
 
         custodians = records[:page * PAGE_SIZE]
@@ -151,7 +196,7 @@ def custodian(request):
                     assignments__returned_at__isnull=True
                 ),
             )
-        ).order_by("last_name", "first_name", "pk")
+        )
 
         if current == "holding":
             queryset = queryset.filter(
@@ -163,6 +208,26 @@ def custodian(request):
                 asset_count=0
             )
 
+        if ministry:
+            queryset = queryset.filter(ministry=ministry)
+        if query:
+            for term in query.split():
+                queryset = queryset.filter(
+                    Q(first_name__icontains=term)
+                    | Q(last_name__icontains=term)
+                    | Q(email__icontains=term)
+                    | Q(ministry__icontains=term)
+                    | Q(contact_number__icontains=term)
+                )
+        ordering = {
+            "name_asc": ("first_name", "last_name", "pk"),
+            "name_desc": ("-first_name", "-last_name", "-pk"),
+            "recent": ("-created_at", "-pk"),
+            "oldest": ("created_at", "pk"),
+            "assets_most": ("-asset_count", "first_name", "last_name"),
+            "assets_least": ("asset_count", "first_name", "last_name"),
+        }
+        queryset = queryset.order_by(*ordering[sort])
         total = queryset.count()
 
         custodians = list(
@@ -182,14 +247,33 @@ def custodian(request):
 
             holder.phone = holder.contact_number
 
+    filter_values = {
+        "filter": current, "q": query, "sort": sort, "ministry": ministry,
+    }
+    filter_links = [
+        {
+            "slug": slug,
+            "label": filter_label,
+            "url": "?" + urlencode({**filter_values, "filter": slug}),
+        }
+        for slug, filter_label in FILTERS
+    ]
     context = {
         "active_nav": "custodian",
         "filters": FILTERS,
+        "filter_links": filter_links,
         "current": current,
+        "query": query,
+        "sort": sort,
+        "sorts": SORTS,
+        "ministry": ministry,
+        "ministry_choices": ministry_choices,
+        "filter_query": urlencode(filter_values),
         "custodians": custodians,
         "total": total,
         "shown": len(custodians),
         "preview_mode": preview_mode,
+        "can_add": can_edit_holder(request),
         "next_page": (
             page + 1
             if len(custodians) < total
@@ -226,14 +310,7 @@ def custodian_detail(request, pk):
     if active_tab not in ("current", "past"):
         active_tab = "current"
 
-    preview_mode = (
-        settings.DEBUG
-        and getattr(
-            settings,
-            "CUSTODIAN_USE_SAMPLE_DATA",
-            False,
-        )
-    )
+    preview_mode = sample_mode()
 
     if preview_mode:
 
@@ -378,7 +455,45 @@ def can_edit_holder(request):
 
 def sample_records(request):
     edits = request.session.get("custodian_sample_edits", {})
-    return [dict(row, **edits.get(str(row["pk"]), {})) for row in PREVIEW_CUSTODIANS]
+    rows = PREVIEW_CUSTODIANS + request.session.get("custodian_sample_additions", [])
+    return [dict(row, **edits.get(str(row["pk"]), {})) for row in rows]
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def custodian_add(request):
+    if not can_edit_holder(request):
+        raise PermissionDenied
+
+    form = HolderCreateForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        if sample_mode():
+            records = sample_records(request)
+            pk = max((record["pk"] for record in records), default=0) + 1
+            additions = request.session.get("custodian_sample_additions", [])
+            additions.append({
+                "pk": pk,
+                "name": f'{data["first_name"]} {data["last_name"]}',
+                "initials": (data["first_name"][:1] + data["last_name"][:1]).upper(),
+                "first_name": data["first_name"],
+                "last_name": data["last_name"],
+                "email": data["email"],
+                "ministry": data["ministry"],
+                "phone": data["contact_number"],
+                "asset_count": 0,
+                "created_at": timezone.now().timestamp(),
+            })
+            request.session["custodian_sample_additions"] = additions
+        else:
+            holder = form.save()
+            pk = holder.pk
+        return redirect("custody:custodian_detail", pk=pk)
+
+    return render(request, "custody/custodian_add.html", {
+        "form": form,
+        "active_nav": "custodian",
+    })
 
 
 @login_required

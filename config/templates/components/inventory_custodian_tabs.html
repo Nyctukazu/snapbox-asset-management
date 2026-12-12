@@ -1,0 +1,12 @@
+<nav class="inv-seg" aria-label="Inventory view">
+  <a class="inv-seg__tab{% if active_view == 'inventory' %} is-active{% endif %}"
+     href="{% url 'assets:inventory' %}"
+     {% if active_view == 'inventory' %}aria-current="page"{% endif %}>
+    Inventory
+  </a>
+  <a class="inv-seg__tab{% if active_view == 'custodian' %} is-active{% endif %}"
+     href="{% url 'custody:custodian' %}"
+     {% if active_view == 'custodian' %}aria-current="page"{% endif %}>
+    Custodian
+  </a>
+</nav>

@@ -2,6 +2,11 @@ from django import forms
 from .models import Category
 
 CONDITIONS = [("", "Not set"), ("good", "Good"), ("fair", "Fair"), ("needs_repair", "Needs repair"), ("damaged", "Damaged")]
+ASSET_STATUSES = [
+    ("available", "Available"),
+    ("stored", "Stored"),
+    ("unusable", "Unusable"),
+]
 
 class AssetEditForm(forms.Form):
     model = forms.CharField(label="Name or model", max_length=50)
@@ -18,3 +23,15 @@ class AssetEditForm(forms.Form):
         current = self.initial.get("condition")
         if current and current not in dict(CONDITIONS):
             self.fields["condition"].choices = CONDITIONS + [(current, current.replace("_", " ").title())]
+
+
+class AssetCreateForm(AssetEditForm):
+    unit_number = forms.CharField(label="Asset ID", max_length=50)
+    status = forms.ChoiceField(choices=ASSET_STATUSES, initial="available")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.order_fields([
+            "unit_number", "model", "category", "status", "serial_number",
+            "old_tag_number", "location", "condition", "warranty_expiry",
+        ])
