@@ -17,22 +17,56 @@
 
   /* ---------- Menu drawer ---------- */
   let drawerOpener = null;
+  let previousOverflow = "";
+  const desktopSidebar = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const sidebarStorageKey = "snapbox.sidebar.expanded";
+
+  function setMenuButtonState(expanded) {
+    const btn = $("#nav-menu-btn") || $("#menu-drawer-open");
+    if (!btn) return;
+    btn.setAttribute("aria-expanded", String(expanded));
+    if (btn.id === "nav-menu-btn") {
+      btn.setAttribute("aria-label", expanded ? "Collapse navigation menu" : "Expand navigation menu");
+    }
+  }
 
   function setDrawer(open) {
     const drawer = $("#activity-menu-drawer");
-    const btn = $("#nav-menu-btn") || $("#menu-drawer-open");
     if (!drawer) return;
-    drawer.hidden = !open;
-    if (btn) btn.setAttribute("aria-expanded", String(open));
-    document.body.style.overflow = open ? "hidden" : "";
+
+    if (desktopSidebar.matches) {
+      drawer.classList.toggle("is-expanded", open);
+      document.documentElement.classList.toggle("menu-sidebar-expanded", open);
+      setMenuButtonState(open);
+      try {
+        window.localStorage.setItem(sidebarStorageKey, String(open));
+      } catch (error) {
+        console.error("Unable to save the navigation sidebar state.", error);
+      }
+      return;
+    }
+
     if (open) {
       drawerOpener = document.activeElement;
+      previousOverflow = document.body.style.overflow;
+    }
+    drawer.classList.toggle("is-open", open);
+    setMenuButtonState(open);
+    document.body.style.overflow = open ? "hidden" : previousOverflow;
+    if (open) {
       const first = $(".menu-drawer__panel a, .menu-drawer__panel button", drawer);
       if (first) first.focus();
     } else if (drawerOpener) {
       drawerOpener.focus();
       drawerOpener = null;
     }
+  }
+
+  const desktopDrawer = $("#activity-menu-drawer");
+  if (desktopDrawer && desktopSidebar.matches) {
+    const expanded = document.documentElement.classList.contains("menu-sidebar-expanded");
+    desktopDrawer.classList.toggle("is-expanded", expanded);
+    setMenuButtonState(expanded);
   }
 
   /* ---------- Clicks ---------- */
@@ -59,8 +93,15 @@
     if (!t.closest("#notif-popover")) setNotif(false);
 
     // Drawer open / close
-    if (t.closest("#nav-menu-btn, #menu-drawer-open")) {
-      setDrawer(true);
+    const menuButton = t.closest("#nav-menu-btn, #menu-drawer-open");
+    if (menuButton) {
+      if (desktopSidebar.matches) {
+        const drawer = $("#activity-menu-drawer");
+        if (drawer) setDrawer(!drawer.classList.contains("is-expanded"));
+      } else {
+        const drawer = $("#activity-menu-drawer");
+        if (drawer) setDrawer(!drawer.classList.contains("is-open"));
+      }
       return;
     }
     if (t.closest("[data-close-drawer]")) {
@@ -74,7 +115,13 @@
     if (e.key === "Escape") {
       setNotif(false);
       const drawer = $("#activity-menu-drawer");
-      if (drawer && !drawer.hidden) setDrawer(false);
+      if (drawer && desktopSidebar.matches && drawer.classList.contains("is-expanded")) {
+        setDrawer(false);
+        const btn = $("#nav-menu-btn");
+        if (btn) btn.focus();
+      } else if (drawer && drawer.classList.contains("is-open")) {
+        setDrawer(false);
+      }
     }
 
     // Ctrl/Cmd + K focuses the nav search

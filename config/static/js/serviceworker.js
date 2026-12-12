@@ -10,6 +10,17 @@ const PRECACHE = [
   "/static/js/htmx.min.js",
   "/static/js/nav.js",
   "/static/img/icon-192.png",
+  "/static/img/menu/profile.svg",
+  "/static/img/menu/security-shackle.svg",
+  "/static/img/menu/security-body.svg",
+  "/static/img/menu/notifications.svg",
+  "/static/img/menu/labels.svg",
+  "/static/img/menu/reports.svg",
+  "/static/img/menu/locations.svg",
+  "/static/img/menu/about.svg",
+  "/static/img/menu/privacy.svg",
+  "/static/img/menu/help.svg",
+  "/static/img/menu/admin.svg",
 ];
 
 self.addEventListener("install", (event) => {

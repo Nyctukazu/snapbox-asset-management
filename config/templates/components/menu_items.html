@@ -1,3 +1,4 @@
+{% load static %}
 {% url 'accounts:password_security' as u_security %}
 {% url 'accounts:notifications' as u_notifications %}
 {% url 'assets:labels' as u_labels %}
@@ -8,6 +9,7 @@
 {% url 'core:help' as u_help %}
 {% url 'accounts:admin_enter' as u_admin %}
 {% url 'accounts:logout' as u_logout %}
+{% url 'accounts:profile' as u_profile %}
 
 <nav class="user-menu" aria-label="Account and tools menu">
   <div class="user-menu__scroll">
@@ -15,16 +17,42 @@
       <h2 class="user-menu__heading">ACCOUNT</h2>
       <ul class="user-menu__list">
         <li>
-          <a class="user-menu__link{% if active_nav == 'security' %} is-active{% endif %}" href="{{ u_security|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="shield-user" size=20 %}</span>
-            <span class="user-menu__label">Password &amp; Security</span>
+          <a class="user-menu__link{% if active_nav == 'profile' %} is-active{% endif %}"
+             href="{{ u_profile|default:'#' }}" title="Manage Profile">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/profile.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Manage Profile</span>
+              <span class="user-menu__description">View and edit your name, photo and contact details</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
         <li>
-          <a class="user-menu__link{% if active_nav == 'notifications' %} is-active{% endif %}" href="{{ u_notifications|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="bell-edit" size=20 %}</span>
-            <span class="user-menu__label">Manage Notifications</span>
+          <a class="user-menu__link{% if active_nav == 'security' %} is-active{% endif %}"
+             href="{{ u_security|default:'#' }}" title="Password &amp; Security">
+            <span class="user-menu__icon user-menu__icon--security">
+              <img class="user-menu__security-shackle" src="{% static 'img/menu/security-shackle.svg' %}" alt="">
+              <img class="user-menu__security-body" src="{% static 'img/menu/security-body.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Password &amp; Security</span>
+              <span class="user-menu__description">Change your password, sessions and login alerts</span>
+            </span>
+            <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
+          </a>
+        </li>
+        <li>
+          <a class="user-menu__link{% if active_nav == 'notifications' %} is-active{% endif %}"
+             href="{{ u_notifications|default:'#' }}" title="Manage Notifications">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/notifications.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Manage Notifications</span>
+              <span class="user-menu__description">Choose which alerts and reminders you receive</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
@@ -35,23 +63,41 @@
       <h2 class="user-menu__heading">WORK TOOLS</h2>
       <ul class="user-menu__list">
         <li>
-          <a class="user-menu__link{% if active_nav == 'labels' %} is-active{% endif %}" href="{{ u_labels|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="tag" size=20 %}</span>
-            <span class="user-menu__label">Manage Labels</span>
+          <a class="user-menu__link{% if active_nav == 'labels' %} is-active{% endif %}"
+             href="{{ u_labels|default:'#' }}" title="Manage Labels">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/labels.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Manage Labels</span>
+              <span class="user-menu__description">Browse, filter and export QR labels as a PDF</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
         <li>
-          <a class="user-menu__link{% if active_nav == 'reports' %} is-active{% endif %}" href="{{ u_reports|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="export" size=20 %}</span>
-            <span class="user-menu__label">Export Reports</span>
+          <a class="user-menu__link{% if active_nav == 'reports' %} is-active{% endif %}"
+             href="{{ u_reports|default:'#' }}" title="Export Reports">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/reports.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Export Reports</span>
+              <span class="user-menu__description">Download dashboard data or asset info as Excel</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
         <li>
-          <a class="user-menu__link{% if active_nav == 'locations' %} is-active{% endif %}" href="{{ u_locations|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="pin" size=20 %}</span>
-            <span class="user-menu__label">Manage Locations</span>
+          <a class="user-menu__link{% if active_nav == 'locations' %} is-active{% endif %}"
+             href="{{ u_locations|default:'#' }}" title="Manage Locations">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/locations.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Manage Locations</span>
+              <span class="user-menu__description">Add, rename or delete rooms and storage areas</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
@@ -62,23 +108,41 @@
       <h2 class="user-menu__heading">SUPPORT</h2>
       <ul class="user-menu__list">
         <li>
-          <a class="user-menu__link{% if active_nav == 'about' %} is-active{% endif %}" href="{{ u_about|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="info" size=20 %}</span>
-            <span class="user-menu__label">About Us</span>
+          <a class="user-menu__link{% if active_nav == 'about' %} is-active{% endif %}"
+             href="{{ u_about|default:'#' }}" title="About Us">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/about.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">About Us</span>
+              <span class="user-menu__description">How SnapBox works and how to reach us</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
         <li>
-          <a class="user-menu__link{% if active_nav == 'privacy' %} is-active{% endif %}" href="{{ u_privacy|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="privacy" size=20 %}</span>
-            <span class="user-menu__label">Privacy Policy</span>
+          <a class="user-menu__link{% if active_nav == 'privacy' %} is-active{% endif %}"
+             href="{{ u_privacy|default:'#' }}" title="Privacy Policy">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/privacy.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Privacy Policy</span>
+              <span class="user-menu__description">What we collect and how your data is used</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
         <li>
-          <a class="user-menu__link{% if active_nav == 'help' %} is-active{% endif %}" href="{{ u_help|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="help" size=20 %}</span>
-            <span class="user-menu__label">Help Center</span>
+          <a class="user-menu__link{% if active_nav == 'help' %} is-active{% endif %}"
+             href="{{ u_help|default:'#' }}" title="Help Center">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/help.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Help Center</span>
+              <span class="user-menu__description">Find answers or contact support</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
@@ -90,9 +154,15 @@
       <h2 class="user-menu__heading">ADMIN-ONLY SECTION</h2>
       <ul class="user-menu__list">
         <li>
-          <a class="user-menu__link{% if active_nav == 'admin' %} is-active{% endif %}" href="{{ u_admin|default:'#' }}">
-            <span class="user-menu__icon">{% include "core/partials/icon.html" with name="admin" size=20 %}</span>
-            <span class="user-menu__label">Enter Admin Mode</span>
+          <a class="user-menu__link{% if active_nav == 'admin' %} is-active{% endif %}"
+             href="{{ u_admin|default:'#' }}" title="Enter Admin Mode">
+            <span class="user-menu__icon">
+              <img src="{% static 'img/menu/admin.svg' %}" alt="">
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Enter Admin Mode</span>
+              <span class="user-menu__description">Needs your password and an email code</span>
+            </span>
             <span class="user-menu__chevron" aria-hidden="true">&rsaquo;</span>
           </a>
         </li>
@@ -103,19 +173,12 @@
     <div class="user-menu__actions">
       <form method="post" action="{{ u_logout|default:'#' }}" class="user-menu__logout">
         {% csrf_token %}
-        <button type="submit" class="user-menu__signout">SIGN OUT</button>
+        <button type="submit" class="user-menu__signout">
+          {% include "core/partials/icon.html" with name="logout" size=20 %}
+          <span>SIGN OUT</span>
+        </button>
       </form>
       <p class="user-menu__version">Version {{ app_version|default:"1.0.0" }}</p>
     </div>
   </div>
-
-{% if user.is_authenticated %}
-  <footer class="user-menu__profile">
-    <div class="user-menu__avatar" aria-hidden="true">{{ user.initials }}</div>
-    <div class="user-menu__identity">
-      <p class="user-menu__name">{{ user.get_full_name|default:user.email|default:"" }}</p>
-      <p class="user-menu__email">{{ user.email|default:"" }}</p>
-    </div>
-  </footer>
-{% endif %}
 </nav>

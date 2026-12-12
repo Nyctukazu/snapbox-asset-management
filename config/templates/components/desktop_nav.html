@@ -1,8 +1,14 @@
 {% load static %}
 <header class="desktop-nav" aria-label="Primary navigation">
   <div class="desktop-nav__inner">
+    <button type="button" class="nav-menu-btn" id="nav-menu-btn"
+            aria-label="Expand navigation menu"
+            aria-controls="activity-menu-drawer" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+
     <a href="{% url 'core:home' %}" class="desktop-nav__brand">
-      <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="desktop-nav__logo" width="61" height="61">
+      <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="desktop-nav__logo" width="32" height="32">
       <span class="desktop-nav__brand-text">SnapBOX</span>
     </a>
 
@@ -19,80 +25,78 @@
         {% include "core/partials/icon.html" with name="inventory" size=22 %}
         <span>Inventory</span>
       </a>
+      <a href="{% url 'custody:custodian' %}"
+         class="desktop-nav__tab{% if active_nav == 'custodian' or active_nav == 'custodians' %} is-active{% endif %}"
+         {% if active_nav == 'custodian' or active_nav == 'custodians' %}aria-current="page"{% endif %}>
+        {% include "core/partials/icon.html" with name="users" size=24 %}
+        <span>Custodians</span>
+      </a>
       <a href="{% url 'integrity:activity' %}"
          class="desktop-nav__tab{% if active_nav == 'activity' %} is-active{% endif %}"
          {% if active_nav == 'activity' %}aria-current="page"{% endif %}>
         {% include "core/partials/icon.html" with name="activity" size=24 %}
         <span>Activity</span>
-        {% if active_nav == 'activity' %}<span class="desktop-nav__indicator" aria-hidden="true"></span>{% endif %}
       </a>
     </nav>
 
     <div class="desktop-nav__right">
       {# search: plain GET everywhere, live HTMX filtering only on Activity #}
-        <form class="nav-search" method="get" action="{% url 'integrity:activity' %}" role="search">
-            <input
-                id="activity-search-input" type="search" name="q" value="{{ query|default:'' }}"
-                placeholder="Search ID, Asset, Person" autocomplete="off" aria-label="Search ID, Asset, Person"
-                {% if active_nav == 'activity' %}
-                hx-get="{% url 'integrity:activity' %}"
-                hx-trigger="input changed delay:250ms, search"
-                hx-target="#activity-feed" hx-swap="outerHTML" hx-push-url="true"
-                hx-include="[name='filter'],[name='date']"
-                {% endif %}
-            >
-            {% if active_nav == 'activity' %}
-            <input type="hidden" name="filter" value="{{ filter_mode }}">
-            <input type="hidden" name="date" id="activity-date-input" value="{{ selected_date_iso }}">
-            {% endif %}
-
-            <button type="submit" class="nav-search__btn" aria-label="Search">
-                <img src="{% static 'integrity/assets/icon-search.svg' %}" alt="" width="20" height="20">
-            </button>
-        </form>
-    <div class="nav-notif-wrap">
-            <button type="button" class="nav-notif-btn" id="nav-notif-btn"
-                    aria-label="Notifications" aria-haspopup="true"
-                    aria-expanded="false" aria-controls="notif-popover">
-            <img src="{% static 'integrity/assets/icon-bell.svg' %}" alt="" width="24" height="24">
-            {% if notif_count %}<span class="nav-notif-badge">{{ notif_count }}</span>{% endif %}
-            </button>
-
-            <div class="notif-popover" id="notif-popover" hidden>
-            <div class="notif-popover__head">
-                <strong>Notifications</strong>
-                <button type="button" class="notif-popover__clear">Clear all</button>
-            </div>
-            <ul class="notif-popover__list">
-                {% for n in notifications %}
-                <li>
-                <button type="button" class="notif-popover__item">
-                    <span class="notif-popover__title">{{ n.title }}</span>
-                    <span class="notif-popover__time">{{ n.time }}</span>
-                </button>
-                </li>
-                {% empty %}
-                <li><p class="notif-popover__empty">You're all caught up.</p></li>
-                {% endfor %}
-            </ul>
-            </div>
-        </div>
-
-        
-        <div class="nav-user">
-            <span class="avatar-circle" aria-hidden="true"></span>
-            <span class="nav-user__meta">
-            <span class="nav-user__name"></span>
-            <span class="nav-user__role"></span>
-            </span>
-        </div>
-
-
-        <button type="button" class="nav-menu-btn" id="nav-menu-btn"
-                aria-label="Open menu" aria-haspopup="dialog"
-                aria-controls="menu-drawer" aria-expanded="false">
-            <span></span><span></span><span></span>
+      <form class="nav-search" method="get" action="{% url 'integrity:activity' %}" role="search">
+        <button type="submit" class="nav-search__btn" aria-label="Search">
+          <img src="{% static 'integrity/assets/icon-search.svg' %}" alt="" width="20" height="20">
         </button>
+        <input
+          id="activity-search-input" type="search" name="q" value="{{ query|default:'' }}"
+          placeholder="Search ID, asset, person" autocomplete="off" aria-label="Search ID, asset, person"
+          {% if active_nav == 'activity' %}
+          hx-get="{% url 'integrity:activity' %}"
+          hx-trigger="input changed delay:250ms, search"
+          hx-target="#activity-feed" hx-swap="outerHTML" hx-push-url="true"
+          hx-include="[name='filter'],[name='date']"
+          {% endif %}
+        >
+        {% if active_nav == 'activity' %}
+        <input type="hidden" name="filter" value="{{ filter_mode }}">
+        <input type="hidden" name="date" id="activity-date-input" value="{{ selected_date_iso }}">
+        {% endif %}
+      </form>
+      <div class="nav-notif-wrap">
+        <button type="button" class="nav-notif-btn" id="notif-toggle-btn"
+                aria-label="Notifications{% if unread_notifications %} ({{ unread_notifications }} unread){% endif %}"
+                aria-haspopup="true" aria-expanded="false" aria-controls="notif-popover">
+            <img src="{% static 'integrity/assets/icon-bell.svg' %}" alt="" width="24" height="24">
+            {% if unread_notifications %}<span class="nav-notif-badge">{{ unread_notifications }}</span>{% endif %}
+        </button>
+
+        <div class="notif-popover" id="notif-popover" hidden>
+          <div class="notif-popover__head">
+            <strong>Notifications</strong>
+            <button type="button" class="notif-popover__clear">Clear all</button>
+          </div>
+          <ul class="notif-popover__list">
+            {% for n in notifications %}
+            <li>
+              <button type="button" class="notif-popover__item">
+                <span class="notif-popover__title">{{ n.title }}</span>
+                <span class="notif-popover__time">{{ n.time }}</span>
+              </button>
+            </li>
+            {% empty %}
+            <li><p class="notif-popover__empty">You're all caught up.</p></li>
+            {% endfor %}
+          </ul>
         </div>
+      </div>
+
+      {% if user.is_authenticated %}
+      <div class="nav-user">
+        <span class="avatar-circle" aria-hidden="true">{{ user.initials }}</span>
+        <span class="nav-user__meta">
+          <span class="nav-user__name">{{ user.get_full_name|default:user.email }}</span>
+          <span class="nav-user__email">{{ user.email }}</span>
+        </span>
+      </div>
+      {% endif %}
+    </div>
     </div>
 </header>

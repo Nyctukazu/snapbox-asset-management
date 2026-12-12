@@ -8,6 +8,16 @@
 
   {% progressive_web_app_meta %}
 
+  <script>
+    try {
+      if (localStorage.getItem("snapbox.sidebar.expanded") === "true") {
+        document.documentElement.classList.add("menu-sidebar-expanded");
+      }
+    } catch (error) {
+      console.error("Unable to restore the navigation sidebar state.", error);
+    }
+  </script>
+
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/role-tags.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
@@ -26,6 +36,9 @@
 
   <div class="app-layout">
     {% block sidebar %}{% endblock %}
+    {% block menu_drawer %}
+      {% include "components/menu_drawer.html" %}
+    {% endblock %}
     <main id="main">
       {% block content %}{% endblock %}
     </main>
@@ -34,11 +47,6 @@
   {# NEW: mobile bottom nav (hidden on desktop by CSS) #}
   {% block bottom_nav %}
     {% include "components/bottom_nav.html" %}
-  {% endblock %}
-
-  {# NEW: shared slide-over menu, opened by the hamburger #}
-  {% block menu_drawer %}
-    {% include "components/menu_drawer.html" %}
   {% endblock %}
 
   {% block footer %}{% endblock %}

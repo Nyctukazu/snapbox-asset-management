@@ -1,9 +1,7 @@
-<aside class="menu-drawer" id="activity-menu-drawer" hidden aria-label="Navigation menu">
+<aside class="menu-drawer" id="activity-menu-drawer" aria-label="Navigation menu">
   <div class="menu-drawer__backdrop" data-close-drawer></div>
   <div class="menu-drawer__panel">
-    <div class="menu-drawer__head">
-      <button type="button" class="menu-drawer__close" data-close-drawer aria-label="Close menu">✕</button>
-    </div>
-    {% include "components/menu_items.html" %}
+    <button type="button" class="menu-drawer__close" data-close-drawer aria-label="Close menu">✕</button>
+    {% include "components/menu_items.html" with active_nav=active_nav %}
   </div>
 </aside>
