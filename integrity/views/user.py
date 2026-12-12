@@ -1,7 +1,8 @@
+import csv
 from datetime import date, timedelta
 
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -105,22 +106,27 @@ def _format_date_label(d, today):
     return formatted
 
 
-def _build_week_days(selected_date):
+def _build_date_window(selected_date, radius=30):
     today = timezone.localdate()
-    monday = selected_date - timedelta(days=selected_date.weekday())
     days = []
-    for offset in range(7):
-        d = monday + timedelta(days=offset)
+    for offset in range(-radius, radius + 1):
+        d = selected_date + timedelta(days=offset)
         days.append({
             "iso": d.isoformat(),
             "weekday": d.strftime("%a"),
             "day": d.day,
+            "month_name": d.strftime("%B"),
+            "year_num": d.strftime("%Y"),
             "is_selected": d == selected_date,
             "is_today": d == today,
-            "distance": min(abs((d - selected_date).days), 2),
+            "distance": min(abs(offset), 3),
             "full_label": _format_date_label(d, today),
         })
     return days
+
+
+def _build_week_days(selected_date):
+    return _build_date_window(selected_date)
 
 
 def _build_real_events(selected_date=None):
@@ -565,6 +571,18 @@ def _matches_query(event, query):
     return any(q in (item or "").lower() for item in haystack)
 
 
+def _matches_filter(event, filter_mode):
+    if filter_mode == "critical":
+        return bool(event["is_critical"])
+    if filter_mode == "assets":
+        return bool(event["linked_assets"]) or (event["tag"] or "").lower() in (
+            "asset", "audit", "checkout", "check-in",
+        )
+    if filter_mode == "accounts":
+        return (event["tag"] or "").lower() in ("account", "custodian")
+    return True
+
+
 def _get_activity_context(request, selected_date=None):
     today = timezone.localdate()
     selected_date = selected_date or _parse_selected_date(request.GET.get("date"))
@@ -582,7 +600,7 @@ def _get_activity_context(request, selected_date=None):
 
     q = (request.GET.get("q") or "").strip()
     filter_mode = (request.GET.get("filter") or "all").strip().lower()
-    if filter_mode not in ("all", "critical"):
+    if filter_mode not in ("all", "critical", "assets", "accounts"):
         filter_mode = "all"
 
     critical_events = [
@@ -592,7 +610,7 @@ def _get_activity_context(request, selected_date=None):
 
     filtered_events = [
         ev for ev in all_events
-        if (filter_mode != "critical" or ev["is_critical"])
+        if _matches_filter(ev, filter_mode)
         and _matches_query(ev, q)
     ]
 
@@ -614,6 +632,7 @@ def _get_activity_context(request, selected_date=None):
         "selected_date": selected_date,
         "selected_date_iso": selected_date.isoformat(),
         "selected_date_label": _format_date_label(selected_date, today),
+        "selected_date_long": f"{selected_date.strftime('%A, %B')} {selected_date.day}",
         "month_name": selected_date.strftime("%B"),
         "year_num": selected_date.strftime("%Y"),
         "week_days": _build_week_days(selected_date),
@@ -622,6 +641,7 @@ def _get_activity_context(request, selected_date=None):
         "today_iso": today.isoformat(),
         "is_today": selected_date == today,
         "events": filtered_events,
+        "event_count": len(filtered_events),
         "critical_events": filtered_critical,
         "critical_count": len(critical_events),
         "unread_notifications": len(critical_events) if critical_events else 0,
@@ -631,9 +651,31 @@ def _get_activity_context(request, selected_date=None):
     }
 
 
+def _export_activity_csv(context):
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = (
+        f'attachment; filename="activity-{context["selected_date_iso"]}.csv"'
+    )
+    writer = csv.writer(response)
+    writer.writerow(["Timestamp", "Title", "Tag", "Actor", "Role", "Critical", "Description"])
+    for ev in context["events"]:
+        writer.writerow([
+            ev["full_timestamp"],
+            ev["title"],
+            ev["tag"],
+            ev["actor_name"],
+            ev["role_name"],
+            "Yes" if ev["is_critical"] else "No",
+            ev["description"],
+        ])
+    return response
+
+
 @login_required
 def activity(request):
     context = _get_activity_context(request)
+    if request.GET.get("export") == "csv":
+        return _export_activity_csv(context)
     if request.headers.get("HX-Request") == "true":
         if request.GET.get("swap_week") == "1":
             return render(request, "integrity/partials/date_and_feed.html", context)

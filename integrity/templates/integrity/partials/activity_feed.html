@@ -1,5 +1,5 @@
 {% load static %}
-<div id="activity-feed" class="activity-feed">
+<div id="activity-feed" class="activity-feed" data-filter-mode="{{ filter_mode }}" data-selected-date="{{ selected_date_iso }}">
 
   <!-- Suspicious activity -->
   <section class="suspicious" aria-labelledby="suspicious-title">
@@ -61,6 +61,48 @@
     </div>
     {% endif %}
   </section>
+
+  <!-- Timeline header & category filters (desktop compact view) -->
+  <div class="timeline-header">
+    <div class="timeline-header__meta">
+      <h2 class="timeline-header__date">{{ selected_date_long }}</h2>
+      <p class="timeline-header__count">{{ event_count }} event{{ event_count|pluralize }} recorded</p>
+    </div>
+    <nav class="timeline-filters" aria-label="Filter timeline">
+      <a
+        href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        class="timeline-filter-pill{% if filter_mode == 'all' %} is-active{% endif %}"
+        hx-get="{% url 'integrity:activity' %}?date={{ selected_date_iso }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        hx-target="#activity-feed"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+      >All activity</a>
+      <a
+        href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;filter=critical{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        class="timeline-filter-pill{% if filter_mode == 'critical' %} is-active{% endif %}"
+        hx-get="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;filter=critical{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        hx-target="#activity-feed"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+      >Critical</a>
+      <a
+        href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;filter=assets{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        class="timeline-filter-pill{% if filter_mode == 'assets' %} is-active{% endif %}"
+        hx-get="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;filter=assets{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        hx-target="#activity-feed"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+      >Assets</a>
+      <a
+        href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;filter=accounts{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        class="timeline-filter-pill{% if filter_mode == 'accounts' %} is-active{% endif %}"
+        hx-get="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;filter=accounts{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+        hx-target="#activity-feed"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+      >Accounts</a>
+    </nav>
+  </div>
 
   <!-- Activity timeline -->
   <section class="timeline" aria-label="Activity timeline">
@@ -174,7 +216,7 @@
     {% endfor %}
     {% else %}
     <div class="empty-banner">
-      {% if query or filter_mode == 'critical' %}
+      {% if query or filter_mode != 'all' %}
       No activity events found{% if query %} for "{{ query }}"{% endif %}.
       <a
         href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}"

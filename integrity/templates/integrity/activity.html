@@ -10,21 +10,27 @@
 {% endblock %}
 
 {% block content %}
-
-
-
 <div class="activity-shell">
-  <header>
-    <h1 class="activity__title">Activity</h1>
+  <header class="activity__header">
+    <div class="activity__header-text">
+      <p class="activity__eyebrow">Security &amp; Audit Log</p>
+      <h1 class="activity__title">Activity</h1>
+      <p class="activity__subtitle">Review asset, custodian, and account activity across your workspace.</p>
+    </div>
+    <a
+      href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;export=csv{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode != 'all' %}&amp;filter={{ filter_mode }}{% endif %}"
+      class="btn-outline btn-pill activity__export-btn"
+      id="activity-export-btn"
+      data-export-base="{% url 'integrity:activity' %}"
+    >Export activity</a>
   </header>
+
   <div id="activity-date-and-feed">
     {% include "integrity/partials/date_and_feed.html" %}
   </div>
 </div>
 
-
 <div id="activity-modal-root"></div>
-
 {% endblock %}
 
 {% block page_js %}
