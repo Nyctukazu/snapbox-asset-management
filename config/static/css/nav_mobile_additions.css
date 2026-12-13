@@ -1,0 +1,163 @@
+/* =====================================================================
+   MAIN MENU · mobile view additions  (appended – nothing above changed)
+   Matches Menu_layout.png.
+   - Mobile-only copy/icons are hidden everywhere by default.
+   - Everything else is scoped to touch devices <= 768px, so the desktop
+     left sidebar (rail / expanded) is never touched by this block.
+   ===================================================================== */
+.user-menu .user-menu__icon--mobile,
+.user-menu .user-menu__label--mobile,
+.user-menu .user-menu__description--mobile {
+  display: none;
+}
+
+@media (max-width: 768px) and (hover: none), (max-width: 768px) and (pointer: coarse) {
+
+  /* ---- Swap in the mobile-only icon / label / description ---- */
+  .user-menu .user-menu__icon--mobile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
+    color: #34374b;
+  }
+  .user-menu .user-menu__icon--mobile svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+  }
+  .user-menu .user-menu__icon--mobile + .user-menu__icon { display: none; }
+
+  .user-menu .user-menu__label--mobile { display: block; }
+  .user-menu .user-menu__label--mobile + .user-menu__label { display: none; }
+
+  .user-menu .user-menu__description--mobile { display: block; }
+  .user-menu .user-menu__description--mobile + .user-menu__description { display: none; }
+
+  .user-menu__group--admin .user-menu__icon--mobile { color: #fff8f3; }
+
+  /* ---- Scrolling: the menu is taller than a phone screen, and the panel
+          is overflow:hidden, so Sign Out was unreachable. The menu itself
+          now scrolls; the close button stays pinned. ---- */
+  .user-menu {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    background: #fad6b6;
+    padding: calc(30px + env(safe-area-inset-top, 0px)) 29px calc(40px + env(safe-area-inset-bottom, 0px));
+  }
+  .user-menu::-webkit-scrollbar { display: none; }
+
+  /* ---- "MAIN MENU" title now sits first, above the profile ---- */
+  .user-menu::before {
+    order: -2;
+    margin: 0 0 20px;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 0.5em;
+    line-height: 1.2;
+    color: #34374b;
+  }
+
+  /* ---- Profile + role badges ---- */
+  .user-menu__mobile-header { gap: 8px; margin-bottom: 0; }
+
+  .user-menu__avatar {
+    width: 58px;
+    height: 58px;
+    background: #fff8f3;
+    color: #34374b;
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .user-menu__name  { font-size: 18px; font-weight: 600; color: #34374b; }
+  .user-menu__email { margin-top: 4px; font-size: 13px; font-weight: 400; color: #676c8f; }
+
+  .user-menu__roles { flex-wrap: nowrap; gap: 9px; overflow: visible; padding-bottom: 0; margin-bottom: 0; }
+  .user-menu__role-pill {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 100px;
+    height: 24px;
+    padding: 0 6px;
+    font-size: 9px;
+    font-weight: 700;
+    font-style: italic;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .user-menu__role-pill--manager { background: #ff8800; color: #fff8f3; }
+  .user-menu__role-pill--officer { background: #ffc300; color: #34374b; }
+  .user-menu__role-pill--super {
+    background: linear-gradient(90deg, #34374b 0%, #6a4130 100%);
+    color: #ff8c0b;
+    border: 1px solid #ff8c0b;
+  }
+
+  /* ---- Section headings ---- */
+  .user-menu__heading {
+    margin: 18px 0 11px;
+    padding: 0 2px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.6px;
+    color: #676c8f;
+  }
+
+  /* ---- Cards ---- */
+  .user-menu__list {
+    background: #fff8f3;
+    border: 1px solid #676c8f;
+    border-radius: 28px;
+  }
+  .user-menu__list > li { position: relative; }
+  .user-menu__list > li + li .user-menu__link { border-top: 0; }
+  .user-menu__list > li + li::before {            /* inset divider like the mockup */
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 16px;
+    right: 16px;
+    border-top: 1px solid rgba(103, 108, 143, 0.45);
+  }
+
+  .user-menu__link { padding: 12px 18px 12px 16px; gap: 16px; }
+  .user-menu__copy { gap: 3px; }
+  .user-menu__label { font-size: 14px; font-weight: 500; line-height: 1.2; color: #34374b; }
+  .user-menu__description {
+    font-size: 10px;
+    font-style: italic;
+    line-height: 1.25;
+    color: #6f7396;
+  }
+
+  .user-menu__link::after { width: 10px; height: 10px; margin-right: 4px; }
+
+  /* ---- Admin-only: single dark pill ---- */
+  .user-menu__group--admin .user-menu__list { border-radius: 34px; }
+  .user-menu__group--admin .user-menu__link { padding: 14px 22px 14px 20px; }
+  .user-menu__group--admin .user-menu__label { color: #fff8f3; font-weight: 500; }
+  .user-menu__group--admin .user-menu__description { color: rgba(255, 248, 243, 0.72); }
+
+  /* ---- Sign out + version ---- */
+  .user-menu__actions { margin-top: 16px; gap: 16px; }
+  .user-menu__signout-wrap { display: flex; justify-content: center; }
+  .user-menu__signout-btn {
+    width: 240px;
+    max-width: 100%;
+    height: 58px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    background: #ff8800;
+    box-shadow: 0 6px 14px rgba(52, 55, 75, 0.32);
+  }
+  .user-menu__signout-btn:hover { background: #ee7f00; }
+  .user-menu__version { font-size: 13px; color: #676c8f; }
+}

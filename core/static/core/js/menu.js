@@ -1,7 +1,756 @@
-// On desktop the menu is already the sidebar, so /menu/ has nothing to show: go Home.
 (function () {
-  var page = document.querySelector("[data-desktop-redirect]");
-  if (page && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-    window.location.replace(page.dataset.desktopRedirect);
+  var menuView = document.getElementById("mainMenuView");
+  var profileView = document.getElementById("manageProfileView");
+  var securityView = document.getElementById("securityView");
+  var notificationsView = document.getElementById("notificationsView");
+  var locationsView = document.getElementById("manageLocationsView");
+  var exportView = document.getElementById("exportReportsView");
+  var labelsView = document.getElementById("manageLabelsView");
+  var helpCenterView = document.getElementById("helpCenterView");
+  var privacyPolicyView = document.getElementById("privacyPolicyView");
+  var aboutUsView = document.getElementById("aboutUsView");
+  var adminModeView = document.getElementById("adminModeView");
+
+  var subviews = [
+    profileView,
+    securityView,
+    notificationsView,
+    locationsView,
+    exportView,
+    labelsView,
+    helpCenterView,
+    privacyPolicyView,
+    aboutUsView,
+    adminModeView,
+  ].filter(Boolean);
+
+  var sheetBackdrop = document.getElementById("sheetBackdrop");
+  var exportQrSheet = document.getElementById("exportQrSheet");
+  var editLocationSheet = document.getElementById("editLocationSheet");
+  var deleteLocationSheet = document.getElementById("deleteLocationSheet");
+  var sheets = [exportQrSheet, editLocationSheet, deleteLocationSheet].filter(Boolean);
+
+  var activeLocationRow = null;
+
+  function openSheet(sheetEl) {
+    if (!sheetEl) return;
+    sheets.forEach(function (s) {
+      s.hidden = s !== sheetEl;
+    });
+    if (sheetBackdrop) sheetBackdrop.hidden = false;
+  }
+
+  function closeAllSheets() {
+    sheets.forEach(function (s) {
+      s.hidden = true;
+    });
+    if (sheetBackdrop) sheetBackdrop.hidden = true;
+    activeLocationRow = null;
+  }
+
+  document.querySelectorAll("[data-close-sheet]").forEach(function (btn) {
+    btn.addEventListener("click", closeAllSheets);
+  });
+
+  if (sheetBackdrop) {
+    sheetBackdrop.addEventListener("click", closeAllSheets);
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") closeAllSheets();
+  });
+
+  if (menuView && menuView.dataset.desktopRedirect) {
+    var targetUrl = menuView.dataset.desktopRedirect;
+    var isDesktopPointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (targetUrl && isDesktopPointer && window.location.pathname !== targetUrl) {
+      window.location.replace(targetUrl);
+    }
+  }
+
+  function openSubview(targetView) {
+    if (!menuView || !targetView) return;
+    closeAllSheets();
+    menuView.hidden = true;
+    subviews.forEach(function (view) {
+      view.hidden = view !== targetView;
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function showMenuView() {
+    if (!menuView) return;
+    closeAllSheets();
+    subviews.forEach(function (view) {
+      view.hidden = true;
+    });
+    menuView.hidden = false;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest(".menu-page__link");
+    if (!link) return;
+
+    var label = link.querySelector(".menu-page__label");
+    var text = label ? label.textContent.trim().toLowerCase() : "";
+    var href = (link.getAttribute("href") || "").toLowerCase();
+
+    if (text === "manage profile" || href.indexOf("profile") !== -1) {
+      event.preventDefault();
+      openSubview(profileView);
+    } else if (
+      text === "password & security" ||
+      text === "security" ||
+      href.indexOf("security") !== -1
+    ) {
+      event.preventDefault();
+      openSubview(securityView);
+    } else if (text === "notifications" || href.indexOf("notifications") !== -1) {
+      event.preventDefault();
+      openSubview(notificationsView);
+    } else if (
+      text === "manage locations" ||
+      text === "locations" ||
+      href.indexOf("location") !== -1
+    ) {
+      event.preventDefault();
+      openSubview(locationsView);
+    } else if (
+      text === "export reports" ||
+      text === "export" ||
+      href.indexOf("export") !== -1
+    ) {
+      event.preventDefault();
+      openSubview(exportView);
+    } else if (
+      text === "manage labels" ||
+      text === "labels" ||
+      href.indexOf("label") !== -1
+    ) {
+      event.preventDefault();
+      openSubview(labelsView);
+    } else if (
+      text === "help center" ||
+      text === "help" ||
+      href.indexOf("help") !== -1
+    ) {
+      event.preventDefault();
+      openSubview(helpCenterView);
+    } else if (
+      text === "privacy policy" ||
+      text === "privacy" ||
+      href.indexOf("privacy") !== -1
+    ) {
+      event.preventDefault();
+      openSubview(privacyPolicyView);
+    } else if (
+      text === "about us" ||
+      text === "about" ||
+      href.indexOf("about") !== -1
+    ) {
+      event.preventDefault();
+      openSubview(aboutUsView);
+    } else if (
+      text === "enter admin mode" ||
+      text === "admin mode" ||
+      href.indexOf("admin") !== -1
+    ) {
+      event.preventDefault();
+      if (typeof window.resetAdminModeFlow === "function") {
+        window.resetAdminModeFlow();
+      }
+      openSubview(adminModeView);
+    }
+  });
+
+  document.querySelectorAll("[data-back-to-menu]").forEach(function (btn) {
+    btn.addEventListener("click", showMenuView);
+  });
+
+  document.addEventListener("change", function (event) {
+    var toggle = event.target.closest(".notif-switch__input");
+    if (!toggle) return;
+    var stateLabel = toggle.closest(".notif-switch")?.querySelector(".notif-switch__state");
+    if (stateLabel) {
+      stateLabel.textContent = toggle.checked ? "On" : "Off";
+    }
+  });
+
+  var fileInput = document.getElementById("profilePhotoInput");
+  var changeBtn = document.getElementById("changePhotoBtn");
+  var removeBtn = document.getElementById("removePhotoBtn");
+  var avatarBox = document.getElementById("profileAvatar");
+
+  if (fileInput && avatarBox) {
+    var initials = avatarBox.dataset.initials || "LC";
+
+    if (changeBtn) {
+      changeBtn.addEventListener("click", function () {
+        fileInput.click();
+      });
+    }
+
+    fileInput.addEventListener("change", function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function (e) {
+        avatarBox.innerHTML = "";
+        var img = document.createElement("img");
+        img.src = e.target.result;
+        img.alt = "";
+        img.className = "profile-page__avatar-img";
+        avatarBox.appendChild(img);
+      };
+      reader.readAsDataURL(file);
+    });
+
+    if (removeBtn) {
+      removeBtn.addEventListener("click", function () {
+        fileInput.value = "";
+        avatarBox.innerHTML = "<span>" + initials + "</span>";
+      });
+    }
+  }
+
+  /* ---- Manage Locations interactions & bottom sheets ---- */
+  var locationsList = document.getElementById("locationsList");
+  var locationSearchInput = document.getElementById("locationSearchInput");
+  var locationsCountLabel = document.getElementById("locationsCountLabel");
+  var addLocationBtn = document.getElementById("addLocationBtn");
+  var editLocationForm = document.getElementById("editLocationForm");
+  var editLocationNameInput = document.getElementById("editLocationNameInput");
+  var editLocationDescInput = document.getElementById("editLocationDescInput");
+  var deleteLocationSheetTitle = document.getElementById("deleteLocationSheetTitle");
+  var deleteLocationSheetDesc = document.getElementById("deleteLocationSheetDesc");
+  var confirmDeleteLocationBtn = document.getElementById("confirmDeleteLocationBtn");
+
+  function updateLocationsCount() {
+    if (!locationsList || !locationsCountLabel) return;
+    var total = locationsList.querySelectorAll(".location-row").length;
+    locationsCountLabel.textContent = "LOCATIONS (" + total + ")";
+  }
+
+  function filterLocations() {
+    if (!locationsList || !locationSearchInput) return;
+    var query = locationSearchInput.value.trim().toLowerCase();
+    locationsList.querySelectorAll(".location-row").forEach(function (row) {
+      var name = (row.dataset.name || "").toLowerCase();
+      row.hidden = query !== "" && name.indexOf(query) === -1;
+    });
+  }
+
+  function buildLocationRow(name, desc, assetsCount) {
+    var li = document.createElement("li");
+    li.className = "location-row";
+    li.dataset.name = name;
+    li.dataset.desc = desc || "";
+    li.dataset.assets = String(assetsCount || 0);
+    li.innerHTML =
+      '<span class="subview-page__icon" aria-hidden="true">' +
+        '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"></path>' +
+          '<circle cx="12" cy="9.5" r="2.5"></circle>' +
+        "</svg>" +
+      "</span>" +
+      '<span class="location-row__info">' +
+        '<span class="location-row__name"></span>' +
+        '<span class="location-row__meta"></span>' +
+      "</span>" +
+      '<div class="location-row__actions">' +
+        '<button type="button" class="location-row__btn location-row__btn--edit" data-edit-location title="Edit">' +
+          '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"></path>' +
+            '<path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>' +
+          "</svg>" +
+        "</button>" +
+        '<button type="button" class="location-row__btn location-row__btn--delete" data-delete-location title="Delete">' +
+          '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<polyline points="3 6 5 6 21 6"></polyline>' +
+            '<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>' +
+            '<line x1="10" y1="11" x2="10" y2="17"></line>' +
+            '<line x1="14" y1="11" x2="14" y2="17"></line>' +
+          "</svg>" +
+        "</button>" +
+      "</div>";
+    li.querySelector(".location-row__name").textContent = name;
+    li.querySelector(".location-row__meta").textContent = (assetsCount || 0) + " assets";
+    li.querySelector("[data-edit-location]").setAttribute("aria-label", "Edit " + name);
+    li.querySelector("[data-delete-location]").setAttribute("aria-label", "Delete " + name);
+    return li;
+  }
+
+  if (locationSearchInput) {
+    locationSearchInput.addEventListener("input", filterLocations);
+  }
+
+  if (addLocationBtn && locationsList) {
+    addLocationBtn.addEventListener("click", function () {
+      var newName = window.prompt("Enter new location name:");
+      if (!newName || !newName.trim()) return;
+      var newDesc = window.prompt("Enter location description (optional):") || "";
+      var row = buildLocationRow(newName.trim(), newDesc.trim(), 0);
+      locationsList.appendChild(row);
+      updateLocationsCount();
+      filterLocations();
+    });
+  }
+
+  if (locationsList) {
+    locationsList.addEventListener("click", function (event) {
+      var editBtn = event.target.closest("[data-edit-location]");
+      var deleteBtn = event.target.closest("[data-delete-location]");
+      var row = event.target.closest(".location-row");
+      if (!row) return;
+
+      if (editBtn) {
+        activeLocationRow = row;
+        if (editLocationNameInput) editLocationNameInput.value = row.dataset.name || "";
+        if (editLocationDescInput) editLocationDescInput.value = row.dataset.desc || "";
+        openSheet(editLocationSheet);
+      } else if (deleteBtn) {
+        activeLocationRow = row;
+        var locName = row.dataset.name || "Location";
+        var assetCount = parseInt(row.dataset.assets || "0", 10);
+        if (deleteLocationSheetTitle) {
+          deleteLocationSheetTitle.textContent = "Delete " + locName + "?";
+        }
+        if (deleteLocationSheetDesc) {
+          deleteLocationSheetDesc.textContent =
+            "This removes the location. The " +
+            assetCount +
+            " assets assigned to it will need a new location.";
+        }
+        openSheet(deleteLocationSheet);
+      }
+    });
+  }
+
+  if (editLocationForm) {
+    editLocationForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!activeLocationRow || !editLocationNameInput) return;
+      var updatedName = editLocationNameInput.value.trim();
+      if (!updatedName) return;
+      var updatedDesc = editLocationDescInput ? editLocationDescInput.value.trim() : "";
+
+      activeLocationRow.dataset.name = updatedName;
+      activeLocationRow.dataset.desc = updatedDesc;
+      var nameEl = activeLocationRow.querySelector(".location-row__name");
+      if (nameEl) nameEl.textContent = updatedName;
+
+      var editBtn = activeLocationRow.querySelector("[data-edit-location]");
+      var delBtn = activeLocationRow.querySelector("[data-delete-location]");
+      if (editBtn) editBtn.setAttribute("aria-label", "Edit " + updatedName);
+      if (delBtn) delBtn.setAttribute("aria-label", "Delete " + updatedName);
+
+      filterLocations();
+      closeAllSheets();
+    });
+  }
+
+  if (confirmDeleteLocationBtn) {
+    confirmDeleteLocationBtn.addEventListener("click", function () {
+      if (!activeLocationRow) return;
+      activeLocationRow.remove();
+      updateLocationsCount();
+      closeAllSheets();
+    });
+  }
+
+  /* ---- Export Reports interactions & date range ---- */
+  var exportForm = document.getElementById("exportReportsForm");
+  var exportDateFrom = document.getElementById("exportDateFrom");
+  var exportDateTo = document.getElementById("exportDateTo");
+
+  if (exportDateFrom && exportDateTo) {
+    exportDateFrom.addEventListener("change", function () {
+      if (exportDateFrom.value && exportDateTo.value && exportDateFrom.value > exportDateTo.value) {
+        exportDateTo.value = exportDateFrom.value;
+      }
+    });
+    exportDateTo.addEventListener("change", function () {
+      if (exportDateFrom.value && exportDateTo.value && exportDateTo.value < exportDateFrom.value) {
+        exportDateFrom.value = exportDateTo.value;
+      }
+    });
+  }
+
+  if (exportForm) {
+    exportForm.querySelectorAll(".export-radio-card").forEach(function (card) {
+      card.addEventListener("click", function () {
+        exportForm.querySelectorAll(".export-radio-card").forEach(function (c) {
+          c.classList.remove("is-selected");
+        });
+        card.classList.add("is-selected");
+        var input = card.querySelector(".export-radio-card__input");
+        if (input) input.checked = true;
+      });
+    });
+
+    exportForm.querySelectorAll(".export-chip").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        var active = chip.classList.toggle("is-active");
+        chip.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    });
+
+    exportForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var selectedType = exportForm.querySelector('input[name="export_type"]:checked')?.value || "assets";
+      var cols = Array.from(exportForm.querySelectorAll(".export-chip.is-active")).map(function (c) {
+        return c.textContent.trim();
+      });
+      var loc = document.getElementById("exportLocationSelect")?.value || "all";
+      var status = document.getElementById("exportStatusSelect")?.value || "all";
+      var fromDate = exportDateFrom ? exportDateFrom.value : "";
+      var toDate = exportDateTo ? exportDateTo.value : "";
+      window.alert(
+        "Exporting " +
+          selectedType +
+          " (" +
+          cols.length +
+          " columns)\nLocation: " +
+          loc +
+          "\nStatus: " +
+          status +
+          "\nDate range: " +
+          fromDate +
+          " to " +
+          toDate
+      );
+    });
+  }
+
+  /* ---- Manage Labels interactions & Export QR labels sheet ---- */
+  var labelsViewEl = document.getElementById("manageLabelsView");
+  if (labelsViewEl) {
+    var modeButtons = labelsViewEl.querySelectorAll(".labels-mode-btn");
+    var rangePanel = document.getElementById("labelRangePanel");
+    var selectedModeBtn = document.getElementById("selectedModeBtn");
+    var includeGroup = document.getElementById("labelIncludeGroup");
+    var statusFilterGroup = document.getElementById("labelStatusFilterGroup");
+    var labelSearchInput = document.getElementById("labelSearchInput");
+    var qrLabelsList = document.getElementById("qrLabelsList");
+    var qrLabelsHeading = document.getElementById("qrLabelsHeading");
+    var previewPdfBtn = document.getElementById("previewPdfBtn");
+    var generatePdfBtn = document.getElementById("generatePdfBtn");
+
+    var currentMode = "range";
+    var currentStatusFilter = "all";
+
+    function syncSelectedCount() {
+      if (!qrLabelsList) return;
+      var checkedCount = qrLabelsList.querySelectorAll(".qr-label-row__checkbox:checked").length;
+      if (selectedModeBtn) {
+        selectedModeBtn.textContent = "Selected (" + checkedCount + ")";
+      }
+      if (qrLabelsHeading) {
+        qrLabelsHeading.textContent = "QR LABELS · " + checkedCount + " SELECTED";
+      }
+    }
+
+    function applyLabelFilters() {
+      if (!qrLabelsList) return;
+      var query = (labelSearchInput ? labelSearchInput.value : "").trim().toLowerCase();
+      qrLabelsList.querySelectorAll(".qr-label-row").forEach(function (row) {
+        var status = row.dataset.status || "";
+        var searchText = (row.dataset.search || "").toLowerCase();
+        var isChecked = row.querySelector(".qr-label-row__checkbox")?.checked;
+
+        var matchesStatus = currentStatusFilter === "all" || status === currentStatusFilter;
+        var matchesQuery = query === "" || searchText.indexOf(query) !== -1;
+        var matchesMode = currentMode !== "selected" || Boolean(isChecked);
+
+        row.hidden = !(matchesStatus && matchesQuery && matchesMode);
+      });
+    }
+
+    modeButtons.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        currentMode = btn.dataset.mode || "range";
+        modeButtons.forEach(function (b) {
+          var active = b === btn;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        if (rangePanel) {
+          rangePanel.hidden = currentMode === "selected";
+        }
+        applyLabelFilters();
+      });
+    });
+
+    if (includeGroup) {
+      includeGroup.querySelectorAll(".labels-pill").forEach(function (pill) {
+        pill.addEventListener("click", function () {
+          var active = pill.classList.toggle("is-active");
+          pill.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      });
+    }
+
+    if (statusFilterGroup) {
+      statusFilterGroup.querySelectorAll(".labels-filter-pill").forEach(function (pill) {
+        pill.addEventListener("click", function () {
+          currentStatusFilter = pill.dataset.filter || "all";
+          statusFilterGroup.querySelectorAll(".labels-filter-pill").forEach(function (p) {
+            p.classList.toggle("is-active", p === pill);
+          });
+          applyLabelFilters();
+        });
+      });
+    }
+
+    if (labelSearchInput) {
+      labelSearchInput.addEventListener("input", applyLabelFilters);
+    }
+
+    if (qrLabelsList) {
+      qrLabelsList.addEventListener("change", function (event) {
+        if (!event.target.closest(".qr-label-row__checkbox")) return;
+        syncSelectedCount();
+        applyLabelFilters();
+      });
+    }
+
+    if (previewPdfBtn) {
+      previewPdfBtn.addEventListener("click", function () {
+        openSheet(exportQrSheet);
+      });
+    }
+
+    if (generatePdfBtn && qrLabelsList) {
+      generatePdfBtn.addEventListener("click", function () {
+        var codes = Array.from(qrLabelsList.querySelectorAll(".qr-label-row__checkbox:checked"))
+          .map(function (cb) {
+            return cb.closest(".qr-label-row")?.dataset.code || "";
+          })
+          .filter(Boolean);
+
+        if (currentMode === "range") {
+          var fromVal = document.getElementById("labelFromInput")?.value || "";
+          var toVal = document.getElementById("labelToInput")?.value || "";
+          window.alert(
+            "Generating printable PDF\nRange: " +
+              fromVal +
+              " to " +
+              toVal +
+              "\nSelected (" +
+              codes.length +
+              "): " +
+              (codes.join(", ") || "None")
+          );
+        } else {
+          window.alert(
+            "Generating printable PDF for " +
+              codes.length +
+              " selected label(s): " +
+              (codes.join(", ") || "None")
+          );
+        }
+        closeAllSheets();
+      });
+    }
+
+    syncSelectedCount();
+  }
+
+  /* ---- Help Center interactions ---- */
+  var helpSearchInput = document.getElementById("helpSearchInput");
+  var helpTopicsList = document.getElementById("helpTopicsList");
+  var reportProblemLink = document.getElementById("reportProblemLink");
+
+  if (helpSearchInput && helpTopicsList) {
+    helpSearchInput.addEventListener("input", function () {
+      var q = helpSearchInput.value.trim().toLowerCase();
+      helpTopicsList.querySelectorAll(".help-topic-row").forEach(function (row) {
+        var title = (row.dataset.title || "").toLowerCase();
+        row.hidden = q !== "" && title.indexOf(q) === -1;
+      });
+    });
+  }
+
+  if (helpTopicsList) {
+    helpTopicsList.addEventListener("click", function (event) {
+      var topicLink = event.target.closest("[data-help-topic]");
+      if (!topicLink) return;
+      event.preventDefault();
+      var topic = topicLink.getAttribute("data-help-topic") || "Help Topic";
+      window.alert(topic + "\n\nNeed direct assistance? Contact support@snapbox.app.");
+    });
+  }
+
+  if (reportProblemLink) {
+    reportProblemLink.addEventListener("click", function (event) {
+      event.preventDefault();
+      window.location.href =
+        "mailto:support@snapbox.app?subject=" + encodeURIComponent("SnapBox Problem Report");
+    });
+  }
+
+  /* ---- Admin Mode Step 1 & Step 2 interactions ---- */
+  var stepBar1 = document.getElementById("adminStepBar1");
+  var stepBar2 = document.getElementById("adminStepBar2");
+  var stepLabel = document.getElementById("adminStepLabel");
+  var step1Panel = document.getElementById("adminStep1Panel");
+  var step2Panel = document.getElementById("adminStep2Panel");
+  var passwordForm = document.getElementById("adminPasswordForm");
+  var passwordInput = document.getElementById("adminPasswordInput");
+  var togglePwBtn = document.getElementById("toggleAdminPwBtn");
+  var passwordError = document.getElementById("adminPasswordError");
+  var otpForm = document.getElementById("adminOtpForm");
+  var otpBoxes = Array.from(document.querySelectorAll("#adminOtpGroup .otp-box"));
+  var backToStep1Btn = document.getElementById("adminBackToStep1Btn");
+  var resendContainer = document.getElementById("adminResendText");
+  var otpError = document.getElementById("adminOtpError");
+
+  var countdownTimer = null;
+  var remainingSeconds = 45;
+
+  function formatCountdown(sec) {
+    var mins = Math.floor(sec / 60);
+    var rem = sec % 60;
+    return mins + ":" + (rem < 10 ? "0" : "") + rem;
+  }
+
+  function renderCountdown() {
+    if (!resendContainer) return;
+    if (remainingSeconds > 0) {
+      resendContainer.innerHTML =
+        'Resend code in <span id="adminCountdown">' + formatCountdown(remainingSeconds) + "</span>";
+    } else {
+      resendContainer.innerHTML =
+        '<button type="button" class="admin-auth__resend-btn" id="resendAdminOtpBtn">Resend code</button>';
+      var resendBtn = document.getElementById("resendAdminOtpBtn");
+      if (resendBtn) {
+        resendBtn.addEventListener("click", function () {
+          startCountdown(45);
+        });
+      }
+    }
+  }
+
+  function startCountdown(seconds) {
+    if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+    remainingSeconds = seconds;
+    renderCountdown();
+    countdownTimer = setInterval(function () {
+      remainingSeconds -= 1;
+      if (remainingSeconds <= 0) {
+        remainingSeconds = 0;
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+      }
+      renderCountdown();
+    }, 1000);
+  }
+
+  function goToAdminStep(stepNum) {
+    var isStep2 = stepNum === 2;
+    if (stepLabel) stepLabel.textContent = isStep2 ? "STEP 2 OF 2" : "STEP 1 OF 2";
+    if (stepBar1) stepBar1.classList.toggle("is-active", !isStep2);
+    if (stepBar2) stepBar2.classList.toggle("is-active", isStep2);
+    if (step1Panel) step1Panel.hidden = isStep2;
+    if (step2Panel) step2Panel.hidden = !isStep2;
+    if (passwordError) passwordError.hidden = true;
+    if (otpError) otpError.hidden = true;
+
+    if (isStep2) {
+      startCountdown(45);
+      var firstEmpty = otpBoxes.find(function (b) {
+        return !b.value.trim();
+      });
+      var targetBox = firstEmpty || otpBoxes[0];
+      otpBoxes.forEach(function (b) {
+        b.classList.toggle("is-focused", b === targetBox);
+      });
+      if (targetBox) targetBox.focus();
+    } else if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  }
+
+  window.resetAdminModeFlow = function () {
+    if (passwordInput) {
+      passwordInput.type = "password";
+      passwordInput.value = "••••••••";
+    }
+    if (togglePwBtn) togglePwBtn.setAttribute("aria-pressed", "false");
+    goToAdminStep(1);
+  };
+
+  if (togglePwBtn && passwordInput) {
+    togglePwBtn.addEventListener("click", function () {
+      var show = passwordInput.type === "password";
+      passwordInput.type = show ? "text" : "password";
+      togglePwBtn.setAttribute("aria-pressed", show ? "true" : "false");
+    });
+  }
+
+  if (passwordForm && passwordInput) {
+    passwordForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var val = passwordInput.value.trim();
+      if (!val) {
+        if (passwordError) passwordError.hidden = false;
+        passwordInput.focus();
+        return;
+      }
+      if (passwordError) passwordError.hidden = true;
+      goToAdminStep(2);
+    });
+  }
+
+  if (backToStep1Btn) {
+    backToStep1Btn.addEventListener("click", function () {
+      goToAdminStep(1);
+    });
+  }
+
+  otpBoxes.forEach(function (box, idx) {
+    box.addEventListener("focus", function () {
+      otpBoxes.forEach(function (b) {
+        b.classList.toggle("is-focused", b === box);
+      });
+    });
+
+    box.addEventListener("input", function () {
+      box.value = box.value.replace(/\D/g, "").slice(0, 1);
+      if (otpError) otpError.hidden = true;
+      if (box.value && idx < otpBoxes.length - 1) {
+        otpBoxes[idx + 1].focus();
+      }
+    });
+
+    box.addEventListener("keydown", function (event) {
+      if (event.key === "Backspace" && !box.value && idx > 0) {
+        otpBoxes[idx - 1].value = "";
+        otpBoxes[idx - 1].focus();
+      }
+    });
+  });
+
+  if (otpForm) {
+    otpForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var code = otpBoxes
+        .map(function (b) {
+          return b.value.trim();
+        })
+        .join("");
+      if (code.length < 6) {
+        if (otpError) otpError.hidden = false;
+        return;
+      }
+      if (otpError) otpError.hidden = true;
+      window.alert("Admin mode verified with code: " + code);
+      showMenuView();
+    });
   }
 })();
