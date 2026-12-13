@@ -2,7 +2,8 @@
 {% for c in custodians %}
 
 <a class="custodian-card custodian-card--link"
-   href="{% url 'custody:custodian_detail' c.pk %}"
+   href="?{{ filter_query }}&amp;page={{ page }}&amp;selected={{ c.pk }}"
+   {% if selected_custodian.pk == c.pk %}aria-current="true"{% endif %}
    aria-label="View {{ c.name }} information">
 
     <span class="custodian-card__avatar"
@@ -36,8 +37,13 @@
 
 </svg>
 
-                {{ c.asset_count }}
-                asset{{ c.asset_count|pluralize }}
+                <span class="custodian-card__count-mobile">
+                    {{ c.asset_count }} asset{{ c.asset_count|pluralize }}
+                </span>
+                <span class="custodian-card__count-number">{{ c.asset_count }}</span>
+                <span class="custodian-card__count-label">
+                    asset{{ c.asset_count|pluralize }}
+                </span>
 
             </span>
 
@@ -49,15 +55,15 @@
 
         <div class="custodian-card__meta">
 
-            <span>{{ c.ministry }}</span>
+            <span class="custodian-card__ministry">{{ c.ministry }}</span>
 
             {% if c.ministry and c.phone %}
-                <span class="custodian-card__separator">
+                <span class="custodian-card__separator" aria-hidden="true">
                     ·
                 </span>
             {% endif %}
 
-            <span>{{ c.phone }}</span>
+            <span class="custodian-card__phone">{{ c.phone }}</span>
 
         </div>
 

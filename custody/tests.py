@@ -3,7 +3,8 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import Role, UserRole
-from .models import Holder
+from assets.models import Asset, Category
+from .models import Assignment, Holder
 
 
 class CustodianListAndCreateTests(TestCase):
@@ -26,12 +27,24 @@ class CustodianListAndCreateTests(TestCase):
             contact_number="09170000001",
             ministry="Media",
         )
-        Holder.objects.create(
+        alice = Holder.objects.create(
             first_name="Alice",
             last_name="Able",
             email="alice@example.com",
             contact_number="09170000002",
             ministry="Media",
+        )
+        category = Category.objects.create(name="Camera")
+        asset = Asset.objects.create(
+            unit_number="CAM-001",
+            category=category,
+            model="Canon DSLR",
+        )
+        Assignment.objects.create(
+            asset=asset,
+            holder=alice,
+            assigned_by=self.user,
+            assignment_type="checkout",
         )
 
         response = self.client.get(
@@ -44,6 +57,30 @@ class CustodianListAndCreateTests(TestCase):
             [holder.name for holder in response.context["custodians"]],
             ["Alice Able", "Zoe Zulu"],
         )
+        self.assertEqual(response.context["summary_total"], 2)
+        self.assertEqual(response.context["summary_holding"], 1)
+        self.assertEqual(response.context["summary_assigned"], 1)
+        self.assertEqual(response.context["selected_custodian"].pk, alice.pk)
+        self.assertEqual(len(response.context["selected_current_assets"]), 1)
+
+        selected_response = self.client.get(
+            reverse("custody:custodian"),
+            {"q": "media", "sort": "name_asc", "selected": str(alice.pk)},
+        )
+        self.assertEqual(
+            selected_response.context["selected_custodian"].pk,
+            alice.pk,
+        )
+        self.assertContains(selected_response, "Custodian profile")
+
+    @override_settings(DEBUG=True, CUSTODIAN_USE_SAMPLE_DATA=True)
+    def test_custodian_overview_counts_all_preview_records(self):
+        response = self.client.get(reverse("custody:custodian"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["summary_total"], 8)
+        self.assertEqual(response.context["summary_holding"], 5)
+        self.assertEqual(response.context["summary_assigned"], 11)
 
     def test_custodian_create_persists_record(self):
         response = self.client.post(

@@ -28,6 +28,13 @@ SORTS = [
     ("code_desc", "Asset ID Z–A"),
 ]
 PAGE_SIZE = 7
+SAMPLE_DESKTOP_PHOTOS = {
+    "Camera": "assets/images/sample-equipment.png",
+    "Projector": "assets/images/sample-equipment.png",
+    "Tripod": "assets/images/sample-equipment.png",
+    "Microphone": "assets/images/sample-equipment.png",
+    "Laptop": "assets/images/sample-qr-phone.png",
+}
 
 def label(value):
     return (value or 'Not set').replace('_', ' ').title()
@@ -43,8 +50,22 @@ def base_samples(request):
         pk = holder['pk']
         for i in range(holder['asset_count']):
             name, category = SAMPLE_ASSETS[i % len(SAMPLE_ASSETS)]
-            yield present(f'DEMO-{pk:02d}-{i+1:02d}', name, category, 'checked_out', current={'holder':holder})
-        yield present(f'DEMO-{pk:02d}-R01', 'Projector', 'Media Equipment', 'available', past=[{'holder':holder}])
+            yield present(
+                f'DEMO-{pk:02d}-{i+1:02d}',
+                name,
+                category,
+                'checked_out',
+                current={'holder':holder},
+                desktop_photo_url=SAMPLE_DESKTOP_PHOTOS.get(name),
+            )
+        yield present(
+            f'DEMO-{pk:02d}-R01',
+            'Projector',
+            'Media Equipment',
+            'available',
+            past=[{'holder':holder}],
+            desktop_photo_url=SAMPLE_DESKTOP_PHOTOS['Projector'],
+        )
 
 def samples(request):
     edits = request.session.get("asset_sample_edits", {})
@@ -157,6 +178,11 @@ def inventory(request):
         qs = qs.order_by(*ordering[sort])
         total = qs.count()
         rows = [real_asset(a) for a in qs[:page*PAGE_SIZE]]
+    selected_code = request.GET.get("selected", "")
+    selected_asset = next(
+        (asset for asset in rows if asset["code"] == selected_code),
+        rows[0] if rows else None,
+    )
     filter_values = {
         "status": status, "q": query, "sort": sort,
         "category": category, "condition": condition,
@@ -172,12 +198,13 @@ def inventory(request):
     filter_query = urlencode(filter_values)
     ctx = dict(
         active_nav='inventory', filters=FILTERS, filter_links=filter_links,
-        status=status, query=query, sort=sort, sorts=SORTS,
+        status=status, query=query, sort=sort, sorts=SORTS, page=page,
         category=category, category_choices=category_choices,
         condition=condition,
         condition_choices=[("", "All conditions"), ("unset", "Not set")]
         + [(value, text) for value, text in CONDITIONS if value],
         assets=rows, total=total, shown=len(rows),
+        selected_asset=selected_asset,
         filter_query=filter_query,
         can_add=can_edit_asset(request),
         next_page=page+1 if len(rows)<total else None,

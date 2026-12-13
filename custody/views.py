@@ -129,6 +129,34 @@ def custodian(request):
         page = 1
 
     preview_mode = sample_mode()
+    if preview_mode:
+        summary_records = sample_records(request)
+        summary_total = len(summary_records)
+        summary_holding = sum(record["asset_count"] > 0 for record in summary_records)
+        summary_assigned = sum(record["asset_count"] for record in summary_records)
+    else:
+        summary = Holder.objects.aggregate(
+            total=Count("pk", distinct=True),
+            holding=Count(
+                "pk",
+                filter=Q(
+                    assignments__isnull=False,
+                    assignments__returned_at__isnull=True,
+                ),
+                distinct=True,
+            ),
+            assigned=Count(
+                "assignments",
+                filter=Q(
+                    assignments__isnull=False,
+                    assignments__returned_at__isnull=True,
+                ),
+            ),
+        )
+        summary_total = summary["total"]
+        summary_holding = summary["holding"]
+        summary_assigned = summary["assigned"]
+
     ministry_choices = (
         sorted({record["ministry"] for record in sample_records(request) if record["ministry"]})
         if preview_mode
@@ -247,6 +275,52 @@ def custodian(request):
 
             holder.phone = holder.contact_number
 
+    selected_id = request.GET.get("selected", "")
+    selected_custodian = next(
+        (
+            holder for holder in custodians
+            if str(holder["pk"] if preview_mode else holder.pk) == selected_id
+        ),
+        custodians[0] if custodians else None,
+    )
+    selected_current_assets = []
+    selected_past_assets = []
+    if selected_custodian is not None:
+        if preview_mode:
+            for index in range(selected_custodian["asset_count"]):
+                model, category = SAMPLE_ASSETS[index % len(SAMPLE_ASSETS)]
+                selected_current_assets.append({
+                    "model": model,
+                    "unit_number": f"DEMO-{selected_custodian['pk']:02d}-{index + 1:02d}",
+                    "category": category,
+                    "status": "Holding",
+                })
+            selected_past_assets.append({
+                "model": "Projector",
+                "unit_number": f"DEMO-{selected_custodian['pk']:02d}-R01",
+                "category": "Media Equipment",
+                "status": "Returned",
+            })
+        else:
+            assignments = (
+                selected_custodian.assignments
+                .select_related("asset", "asset__category")
+                .order_by("-assigned_at", "-pk")
+            )
+            for assignment in assignments:
+                row = {
+                    "model": assignment.asset.model,
+                    "unit_number": assignment.asset.unit_number,
+                    "category": assignment.asset.category.name,
+                    "status": "Returned" if assignment.returned_at else "Holding",
+                    "assigned_at": assignment.assigned_at,
+                    "returned_at": assignment.returned_at,
+                }
+                if assignment.returned_at is None:
+                    selected_current_assets.append(row)
+                else:
+                    selected_past_assets.append(row)
+
     filter_values = {
         "filter": current, "q": query, "sort": sort, "ministry": ministry,
     }
@@ -269,9 +343,17 @@ def custodian(request):
         "ministry": ministry,
         "ministry_choices": ministry_choices,
         "filter_query": urlencode(filter_values),
+        "page": page,
         "custodians": custodians,
+        "selected_custodian": selected_custodian,
+        "selected_current_assets": selected_current_assets[:3],
+        "selected_past_assets": selected_past_assets[:3],
+        "selected_returned_count": len(selected_past_assets),
         "total": total,
         "shown": len(custodians),
+        "summary_total": summary_total,
+        "summary_holding": summary_holding,
+        "summary_assigned": summary_assigned,
         "preview_mode": preview_mode,
         "can_add": can_edit_holder(request),
         "next_page": (

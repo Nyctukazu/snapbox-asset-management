@@ -9,9 +9,16 @@
 
 {% block content %}
 
-<main class="inv">
+<section class="inventory-workspace">
+<div class="inv inventory-workspace__list">
   <header class="inv-heading">
-    <h1 class="inv__title">Inventory</h1>
+    <div class="inv-heading__copy">
+      <p class="inv-eyebrow">Asset management</p>
+      <h1 class="inv__title">Inventory</h1>
+      <p class="inv-description">
+        Browse every asset and select one to review or edit its information.
+      </p>
+    </div>
     {% if can_add %}
       <a class="inv-add" href="{% url 'assets:asset_create' %}">
         <span aria-hidden="true">+</span> Add asset
@@ -28,6 +35,7 @@
            href="{{ filter.url }}"
            {% if filter.slug == status %}aria-current="true"{% endif %}>{{ filter.label }}</a>
       {% endfor %}
+      <span class="inv-toolbar-count">{{ total }} asset{{ total|pluralize }}</span>
     </div>
 
     <div class="inv-tools" role="group" aria-label="Search and filter inventory">
@@ -108,7 +116,62 @@
   <div id="inv-list" class="inv-list">
     {% include "assets/partials/list.html" %}
   </div>
-</main>
+</div>
+{% if selected_asset %}
+<aside class="inventory-details" aria-label="Selected asset details">
+  <header class="inventory-details__heading">
+    <div>
+      <p class="inventory-details__eyebrow">Selected asset</p>
+      <h2>Asset details</h2>
+    </div>
+    <a class="inventory-details__edit" href="{% if can_add %}{% url 'assets:asset_edit' selected_asset.code %}{% else %}{% url 'assets:asset_detail' selected_asset.code %}{% endif %}" aria-label="{% if can_add %}Edit{% else %}View{% endif %} asset">
+      {% include "core/partials/icon.html" with name="edit" size=18 %}
+      <span>{% if can_add %}Edit{% else %}View{% endif %}</span>
+    </a>
+  </header>
+
+  <section class="inventory-details__card inventory-details__summary">
+    <span class="inventory-details__photo">
+      {% if selected_asset.desktop_photo_url %}
+        <img src="{% static selected_asset.desktop_photo_url %}" alt="">
+      {% else %}
+        {% include "core/partials/asset_icon.html" with asset=selected_asset size=40 %}
+      {% endif %}
+    </span>
+    <div class="inventory-details__summary-copy">
+      <span class="inventory-details__code">{{ selected_asset.code }}</span>
+      <h3>{{ selected_asset.name }}</h3>
+      <div class="inventory-details__chips">
+        <span class="inv-chip inv-chip--{{ selected_asset.status }}">{{ selected_asset.get_status_display }}</span>
+        <span class="inv-chip inv-chip--{{ selected_asset.condition }}">{{ selected_asset.get_condition_display }}</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="inventory-details__card inventory-details__information">
+    <h3>Information</h3>
+    <dl>
+      <div><dt>Category</dt><dd>{{ selected_asset.category|default:"Not set" }}</dd></div>
+      <div><dt>Location</dt><dd>{{ selected_asset.location|default:"Not set" }}</dd></div>
+      <div>
+        <dt>Custodian</dt>
+        <dd>
+          {% if selected_asset.current %}
+            <a href="{% url 'custody:custodian_detail' selected_asset.current.holder.pk %}">{{ selected_asset.current.holder.name }}</a>
+          {% else %}Unassigned{% endif %}
+        </dd>
+      </div>
+      <div><dt>Last verified</dt><dd>{{ selected_asset.last_verified_at|date:"M j"|default:"Not recorded" }}</dd></div>
+    </dl>
+  </section>
+
+  <a class="inventory-details__full-link" href="{% url 'assets:asset_detail' selected_asset.code %}">
+    Open full asset record
+    {% include "core/partials/icon.html" with name="chevron-right" size=16 %}
+  </a>
+</aside>
+{% endif %}
+</section>
 {% endblock %}
 
 {% block page_js %}

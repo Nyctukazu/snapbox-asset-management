@@ -44,6 +44,17 @@ class AssetInventoryTests(TestCase):
             ["Alpha Camera", "Zeta Camera"],
         )
         self.assertEqual(response.context["total"], 2)
+        self.assertEqual(response.context["selected_asset"]["code"], "ASSET-001")
+
+        selected_response = self.client.get(
+            reverse("assets:inventory"),
+            {"q": "camera", "sort": "name_asc", "selected": "ASSET-002"},
+        )
+        self.assertEqual(
+            selected_response.context["selected_asset"]["code"],
+            "ASSET-002",
+        )
+        self.assertContains(selected_response, "Asset details")
 
     def test_asset_create_persists_asset(self):
         response = self.client.post(

@@ -6,13 +6,15 @@
 
 {% block content %}
 
-<section class="inv custodian-list-page">
+<section class="custodian-workspace">
+<div class="inv custodian-list-page">
 
     <header class="inv-heading custodian-heading">
-      <div>
-        <h1 class="inv__title">Custodian</h1>
+      <div class="inv-heading__copy">
+        <p class="inv-eyebrow">People &amp; assignments</p>
+        <h1 class="inv__title">Custodian<span class="custodian-title-suffix">s</span></h1>
         <p class="custodian-subtitle">
-            View custodians and their assigned assets.
+            Review who is responsible for each asset and follow up on overdue returns.
         </p>
       </div>
       {% if can_add %}
@@ -21,6 +23,26 @@
         </a>
       {% endif %}
     </header>
+
+    <section class="custodian-overview-stats" aria-label="Custodian overview">
+      <article class="custodian-overview-stat">
+        <strong>{{ summary_total }}</strong>
+        <span>Total custodians</span>
+      </article>
+      <article class="custodian-overview-stat">
+        <strong>{{ summary_holding }}</strong>
+        <span>Holding assets</span>
+      </article>
+      <article class="custodian-overview-stat">
+        <strong>{{ summary_assigned }}</strong>
+        <span>Assets assigned</span>
+      </article>
+      <article class="custodian-overview-stat custodian-overview-stat--overdue"
+               aria-label="Overdue returns are not tracked">
+        <strong>—</strong>
+        <span>Overdue</span>
+      </article>
+    </section>
 
     {% include "components/inventory_custodian_tabs.html" with active_view="custodian" %}
 
@@ -33,6 +55,7 @@
             {{ filter.label }}
           </a>
         {% endfor %}
+        <span class="inv-toolbar-count">{{ total }} people</span>
       </div>
 
       <div class="inv-tools" role="group" aria-label="Search and filter custodians">
@@ -97,8 +120,15 @@
         </div>
       </details>
       </div>
+    </div>
 
     <h2 class="inv__label">Custodians <span class="inv-results-count">({{ total }})</span></h2>
+
+    <div class="custodian-table-head" aria-hidden="true">
+      <span>Custodian</span>
+      <span>Ministry</span>
+      <span>Assigned</span>
+    </div>
 
     <div id="inv-list"
          class="inv-list custodian-grid">
@@ -107,6 +137,72 @@
 
     </div>
 
+</div>
+{% if selected_custodian %}
+<aside class="custodian-details" aria-label="Selected custodian details">
+  <header class="custodian-details__heading">
+    <div>
+      <p class="custodian-details__eyebrow">Selected custodian</p>
+      <h2>Custodian profile</h2>
+    </div>
+    <a class="inventory-details__edit" href="{% if can_add %}{% url 'custody:custodian_edit' selected_custodian.pk %}{% else %}{% url 'custody:custodian_detail' selected_custodian.pk %}{% endif %}" aria-label="{% if can_add %}Edit{% else %}View{% endif %} custodian">
+      {% include "core/partials/icon.html" with name="edit" size=18 %}
+      <span>{% if can_add %}Edit{% else %}View{% endif %}</span>
+    </a>
+  </header>
+
+  <section class="custodian-details__card custodian-details__profile">
+    <div class="custodian-details__identity">
+      <span class="custodian-details__avatar" aria-hidden="true">{{ selected_custodian.initials }}</span>
+      <div>
+        <h3>{{ selected_custodian.name }}</h3>
+        {% if selected_custodian.ministry %}<span>{{ selected_custodian.ministry }}</span>{% endif %}
+      </div>
+    </div>
+    <dl>
+      <div><dt>Email</dt><dd>{{ selected_custodian.email|default:"—" }}</dd></div>
+      <div><dt>Phone</dt><dd>{{ selected_custodian.phone|default:"—" }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="custodian-details__stats" aria-label="Custodian asset summary">
+    <div><strong>{{ selected_custodian.asset_count }}</strong><span>Holding</span></div>
+    <div><strong>—</strong><span>Overdue</span></div>
+    <div><strong>{{ selected_returned_count }}</strong><span>Returned</span></div>
+  </section>
+
+  <section class="custodian-details__card custodian-details__assets">
+    <header><h3>Holding now</h3><span>{{ selected_custodian.asset_count }}</span></header>
+    {% for asset in selected_current_assets %}
+      <a class="custodian-details__asset" href="{% url 'assets:asset_detail' asset.unit_number %}?from_custodian={{ selected_custodian.pk }}&amp;return_tab=current">
+        <span class="custodian-details__asset-icon">{% include "core/partials/asset_icon.html" with asset=asset size=22 %}</span>
+        <span><strong>{{ asset.model }}</strong><small>{{ asset.unit_number }}{% if asset.assigned_at %} · Since {{ asset.assigned_at|date:"M j" }}{% endif %}</small></span>
+        <span class="custodian-details__asset-arrow" aria-hidden="true">›</span>
+      </a>
+    {% empty %}
+      <p class="custodian-details__empty">No assets currently held.</p>
+    {% endfor %}
+  </section>
+
+  <section class="custodian-details__card custodian-details__assets">
+    <header><h3>Past assets</h3><span>{{ selected_returned_count }}</span></header>
+    {% for asset in selected_past_assets %}
+      <a class="custodian-details__asset" href="{% url 'assets:asset_detail' asset.unit_number %}?from_custodian={{ selected_custodian.pk }}&amp;return_tab=past">
+        <span class="custodian-details__asset-icon">{% include "core/partials/asset_icon.html" with asset=asset size=22 %}</span>
+        <span><strong>{{ asset.model }}</strong><small>{{ asset.unit_number }}{% if asset.returned_at %} · Returned {{ asset.returned_at|date:"M j" }}{% endif %}</small></span>
+        <span class="custodian-details__asset-arrow" aria-hidden="true">›</span>
+      </a>
+    {% empty %}
+      <p class="custodian-details__empty">No returned assets.</p>
+    {% endfor %}
+  </section>
+
+  <a class="inventory-details__full-link" href="{% url 'custody:custodian_detail' selected_custodian.pk %}">
+    Open full custodian record
+    {% include "core/partials/icon.html" with name="chevron-right" size=16 %}
+  </a>
+</aside>
+{% endif %}
 </section>
 
 {% endblock %}

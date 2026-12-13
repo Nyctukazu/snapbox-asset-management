@@ -1,0 +1,9 @@
+SNAPBOX PRIVACY POLICY (Version 1.0 · Effective November 12, 2026)
+Your workspace data stays focused on inventory operations.
+
+01. Information we collect: Account and profile details, asset records, custody assignments, audit events, device and sign-in information needed to operate and secure your workspace.
+02. How information is used: To provide inventory features, maintain an audit trail, deliver requested notifications, generate reports, and protect accounts from unauthorized access.
+03. Data sharing: Workspace information is not sold. Access is limited to authorized workspace members, administrators, and service providers required to operate SnapBOX.
+04. Retention and deletion: Records are retained while your workspace is active and according to your organization's audit requirements. Administrators can request account or workspace deletion.
+05. Your controls: You can update profile details and notification preferences. Contact a workspace administrator to change roles, access, or managed inventory records.
+06. Security: SnapBOX uses access controls, session monitoring, and activity logging to help protect your information. No system can guarantee absolute security.
