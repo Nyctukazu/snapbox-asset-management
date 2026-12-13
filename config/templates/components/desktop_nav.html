@@ -1,16 +1,16 @@
 {% load static %}
 <header class="desktop-nav" aria-label="Primary navigation">
   <div class="desktop-nav__inner">
+    <a href="{% url 'core:home' %}" class="desktop-nav__brand">
+      <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="desktop-nav__logo" width="32" height="32">
+      <span class="desktop-nav__brand-text">SnapBOX</span>
+    </a>
+
     <button type="button" class="nav-menu-btn" id="nav-menu-btn"
             aria-label="Expand navigation menu"
             aria-controls="activity-menu-drawer" aria-expanded="false">
       <span></span><span></span><span></span>
     </button>
-
-    <a href="{% url 'core:home' %}" class="desktop-nav__brand">
-      <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="desktop-nav__logo" width="32" height="32">
-      <span class="desktop-nav__brand-text">SnapBOX</span>
-    </a>
 
     <nav class="desktop-nav__tabs" aria-label="Main pages">
       <a href="{% url 'core:home' %}"
@@ -98,5 +98,5 @@
       </div>
       {% endif %}
     </div>
-    </div>
+  </div>
 </header>

@@ -140,3 +140,13 @@
     setNotif(false);
   });
 })();
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest(".user-menu__link");
+  if (!link) return;
+
+  document.querySelectorAll(".user-menu__link.is-active").forEach((el) => {
+    el.classList.remove("is-active");
+  });
+  link.classList.add("is-active");
+});
