@@ -157,6 +157,7 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
   background: var(--surface); border: 1px solid var(--text-muted); border-radius: 24px; overflow: hidden;
 }
 .panel[hidden] { display: none; }
+.home__feed { display: flex; flex-direction: column; gap: 12px; }
 .panel__head {
   display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 12px;
   background: var(--text); color: var(--surface);
@@ -233,7 +234,7 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 16px;
-    align-items: start;
+    align-items: stretch;
   }
   .home > * { grid-column: 1 / -1; }          /* default: full width */
 
@@ -285,6 +286,20 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
   .home__status,
   .home__util,
   .home__due       { grid-column: span 4; }
+
+  .home__feed {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .home__feed .segmented { display: none; }
+  .home__feed .panel { min-width: 0; }
+  .home__feed .panel__head {
+    height: auto; padding: 20px 20px 12px; background: transparent; color: var(--text);
+    border-bottom: 1px solid var(--border);
+  }
+  .home__feed .panel__head a { padding: 0; }
 
   /* Card header: title, link on the right, rule underneath */
   .card__head { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
