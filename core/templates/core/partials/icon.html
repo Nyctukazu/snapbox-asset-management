@@ -1,60 +1,31 @@
-{% comment %}Usage: {% include "core/partials/icon.html" with name="camera" size=24 %}{% endcomment %}
-<svg class="icon" width="{{ size|default:24 }}" height="{{ size|default:24 }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-{% if name == "camera" %}<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>
-{% elif name == "monitor" %}<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>
-{% elif name == "bell" %}<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>
-{% elif name == "search" %}<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>
-{% elif name == "home" %}<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/>
-{% elif name == "inventory" or name == "box" %}<path d="M12 3 4 7v10l8 4 8-4V7z"/><path d="M4 7l8 4 8-4M12 11v10"/>
-{% elif name == "activity" %}<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5V6h6V3.5M9 11h6M9 15h6"/>
-{% elif name == "menu" %}<path d="M4 7h16M4 12h10M4 17h16"/>
-{% elif name == "edit" %}<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>
-{% elif name == "export" %}<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/>
-{% elif name == "admin" %}<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><circle cx="12" cy="10.5" r="2.2"/><path d="M8.5 16c.8-1.5 2-2.3 3.5-2.3s2.7.8 3.5 2.3"/>
-{% elif name == "warning" %}<path d="M12 4 2.8 20h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/>
-{% elif name == "qr" %}<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><rect x="8" y="8" width="3" height="3"/><rect x="13" y="8" width="3" height="3"/><rect x="8" y="13" width="3" height="3"/><path d="M13 13h3v3"/>
-{% elif name == "chev" %}<path d="m9 6 6 6-6 6"/>
-{% elif name == "filter" %}<path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5z"/>
-{% elif name == "pin" %}<path d="M12 21s6-5.5 6-11a6 6 0 0 0-12 0c0 5.5 6 11 6 11z"/><circle cx="12" cy="10" r="2.2"/>
-{% elif name == "check" %}<path d="m5 12.5 4.5 4.5L19 7.5"/>
-{% elif name == "wrench" %}<path d="M14.5 6.5a4 4 0 0 0 5 5L10 21a2.1 2.1 0 0 1-3-3z"/><path d="M14.5 6.5l3-3a4 4 0 0 0-4 1.5"/>
-{% elif name == "ban" %}<circle cx="12" cy="12" r="8"/><path d="m6.5 6.5 11 11"/>
-{% elif name == "users" %}<circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c.5-3.5 3-5.5 6-5.5s5.5 2 6 5.5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M17 14.5c2.2.2 3.7 1.8 4 4.5"/>
-{% elif name == "user" %}<circle cx="12" cy="8.5" r="3.7"/><path d="M5 20c.7-4 3.6-6 7-6s6.3 2 7 6"/>
-{% elif name == "logout" %}<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M15 8l4 4-4 4M19 12H9"/>
-{% elif name == "dashboard" %}<rect x="3.5" y="3.5" width="7" height="8" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.5"/>
-{% elif name == "swap" %}
-<path d="M5 8h13M14 4l4 4-4 4M19 16H6M10 12l-4 4 4 4"/>
-
-{% elif name == "phone" %}
-<rect x="6" y="2" width="12" height="20" rx="2"/>
-<path d="M11 18h2"/>
-
-{% elif name == "mic" %}
-<rect x="9" y="2" width="6" height="13" rx="3"/>
-<path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>
-
-{% elif name == "projector" %}
-<rect x="2" y="6" width="20" height="12" rx="3"/>
-<circle cx="16" cy="12" r="3"/>
-<path d="M5 10h3M5 14h3M5 18v2M19 18v2"/>
-
-{% elif name == "chair" %}
-<rect x="6" y="3" width="12" height="10" rx="2"/>
-<path d="M5 13h14v4H5zM6 17v4M18 17v4"/>
-
-{% elif name == "laptop" %}
-<rect x="4" y="3" width="16" height="13" rx="2"/>
-<path d="M4 16l-2 4h20l-2-4z"/>
-
-{% elif name == "speaker" %}
-<rect x="5" y="2" width="14" height="20" rx="2"/>
-<circle cx="12" cy="7" r="2"/>
-<circle cx="12" cy="15" r="4"/>
-
-{% elif name == "tripod" %}
-<rect x="7" y="3" width="10" height="5" rx="1"/>
-<path d="M12 8v13M12 8L4 21M12 8l8 13"/>
-
+{% comment %}Usage: {% include "core/partials/icon.html" with name="user" size=24 %}. Paths exported from Figma.{% endcomment %}
+{% if name == "camera" or name == "monitor" or name == "qr" or name == "filter" or name == "wrench" or name == "ban" or name == "users" or name == "dashboard" or name == "swap" or name == "phone" or name == "mic" or name == "projector" or name == "chair" or name == "laptop" or name == "speaker" or name == "tripod" %}{% include "core/partials/icon_legacy.html" %}{% else %}
+<svg class="icon" width="{{ size|default:24 }}" height="{{ size|default:24 }}" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+{% if name == "menu" %}<rect x="2" y="4" width="20" height="2" rx="1" fill="currentColor"/><rect x="2" y="12" width="12" height="2" rx="1" fill="currentColor"/><rect x="2" y="20" width="20" height="2" rx="1" fill="currentColor"/>
+{% elif name == "home" %}<path d="M20 12C20.55 12 21 12.45 21 13V20C21 21.66 19.66 23 18 23H6C4.34 23 3 21.66 3 20V13C3 12.45 3.45 12 4 12H5V20C5 20.55 5.45 21 6 21H18C18.55 21 19 20.55 19 20V12H20Z" fill="currentColor"/><rect x="11.9" y="0" width="2" height="15" rx="1" fill="currentColor" transform="rotate(52.49 11.9 0)"/><rect x="10.58" y="1.63" width="2" height="15" rx="1" fill="currentColor" transform="rotate(-52.49 10.58 1.63)"/><rect x="3" y="11" width="2" height="3" rx="1" fill="currentColor"/><rect x="19" y="11" width="2" height="3" rx="1" fill="currentColor"/><path d="M14 14C15.1 14 16 14.9 16 16V21H14V16H10V21H8V16C8 14.9 8.9 14 10 14H14Z" fill="currentColor"/>
+{% elif name == "box" or name == "inventory" %}<path d="M2.47 8.81V15.19C2.47 16.3 3.09 17.32 4.08 17.84L10.61 21.27C11.48 21.73 12.52 21.73 13.39 21.27L19.92 17.84C20.91 17.32 21.53 16.3 21.53 15.19V8.81C21.53 7.7 20.91 6.68 19.92 6.16L13.39 2.73C12.52 2.27 11.48 2.27 10.61 2.73L4.08 6.16C3.09 6.68 2.47 7.7 2.47 8.81Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 7L10.54 11.19C11.45 11.69 12.55 11.69 13.46 11.19L21 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{% elif name == "activity" or name == "about" %}<path d="M20 2C21.66 2 23 3.34 23 5V21C23 22.66 21.66 24 20 24H4C2.34 24 1 22.66 1 21V5C1 3.34 2.34 2 4 2H20ZM4 4C3.45 4 3 4.45 3 5V21C3 21.55 3.45 22 4 22H20C20.55 22 21 21.55 21 21V5C21 4.45 20.55 4 20 4H4Z" fill="currentColor"/><rect x="8" y="6" width="11" height="2" rx="1" fill="currentColor"/><rect x="5" y="6" width="2" height="2" rx="1" fill="currentColor"/><rect x="5" y="11" width="2" height="2" rx="1" fill="currentColor"/><rect x="5" y="16" width="2" height="2" rx="1" fill="currentColor"/><rect x="8" y="11" width="7" height="2" rx="1" fill="currentColor"/><rect x="8" y="16" width="11" height="2" rx="1" fill="currentColor"/><rect x="7" y="1" width="10" height="2" rx="1" fill="currentColor"/>
+{% elif name == "logout" %}<path d="M10 4H7C6.2 4 5.44 4.32 4.88 4.88C4.32 5.44 4 6.2 4 7V17C4 17.8 4.32 18.56 4.88 19.12C5.44 19.68 6.2 20 7 20H10M10 12H20M16 16L20 12L16 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+{% elif name == "search" %}<path d="M10 1C14.97 1 19 5.03 19 10C19 14.97 14.97 19 10 19C5.03 19 1 14.97 1 10C1 5.03 5.03 1 10 1ZM10 3C6.13 3 3 6.13 3 10C3 13.87 6.13 17 10 17C13.87 17 17 13.87 17 10C17 6.13 13.87 3 10 3Z" fill="currentColor"/><rect x="15.84" y="14.43" width="9.98" height="2" rx="1" fill="currentColor" transform="rotate(45 15.84 14.43)"/>
+{% elif name == "user" or name == "profile" %}<path d="M12.5 1C16.09 1 19 3.91 19 7.5C19 11.09 16.09 14 12.5 14C8.91 14 6 11.09 6 7.5C6 3.91 8.91 1 12.5 1ZM12.5 3C10.01 3 8 5.01 8 7.5C8 9.99 10.01 12 12.5 12C14.99 12 17 9.99 17 7.5C17 5.01 14.99 3 12.5 3Z" fill="currentColor"/><path d="M6.85 12.43C7.36 13.02 7.96 13.52 8.64 13.93C5.88 15.34 4 18.2 4 21.5C4 21.67 4.01 21.83 4.02 22H2V21C2 17.36 3.94 14.18 6.85 12.43ZM18.15 12.43C21.06 14.18 23 17.36 23 21V22H20.98C20.99 21.83 21 21.67 21 21.5C21 18.2 19.11 15.34 16.36 13.93C17.03 13.52 17.64 13.02 18.15 12.43Z" fill="currentColor"/><path d="M2 21H23V22C23 22.55 22.55 23 22 23H3C2.45 23 2 22.55 2 22V21Z" fill="currentColor"/>
+{% elif name == "password" %}<path d="M12 1C16.42 1 20 4.58 20 9H18C18 5.69 15.31 3 12 3C8.69 3 6 5.69 6 9H4C4 4.58 7.58 1 12 1Z" fill="currentColor"/><path d="M20 11C21.66 11 23 12.34 23 14V20C23 21.66 21.66 23 20 23H4C2.34 23 1 21.66 1 20V14C1 12.34 2.34 11 4 11H20ZM4 13C3.45 13 3 13.45 3 14V20C3 20.55 3.45 21 4 21H20C20.55 21 21 20.55 21 20V14C21 13.45 20.55 13 20 13H4Z" fill="currentColor"/><rect x="4" y="8" width="2" height="2" rx="1" fill="currentColor"/><rect x="18" y="8" width="2" height="2" rx="1" fill="currentColor"/><rect x="4.89" y="15" width="2" height="4" rx="1" fill="currentColor"/><rect x="3.89" y="15.97" width="4" height="2" rx="1" fill="currentColor"/><rect x="10.89" y="14.97" width="2" height="4" rx="1" fill="currentColor"/><rect x="9.89" y="15.94" width="4" height="2" rx="1" fill="currentColor"/><rect x="16.89" y="14.94" width="2" height="4" rx="1" fill="currentColor"/><rect x="15.89" y="15.92" width="4" height="2" rx="1" fill="currentColor"/>
+{% elif name == "chev" %}<path d="M7.89 19L14.18 12.71C14.57 12.32 14.57 11.68 14.18 11.29L7.89 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+{% elif name == "check" %}<path d="M6 13L9.29 16.29C9.68 16.68 10.32 16.68 10.71 16.29L18 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 1C18.08 1 23 5.92 23 12C23 18.08 18.08 23 12 23C5.92 23 1 18.08 1 12C1 5.92 5.92 1 12 1ZM12 3C7.03 3 3 7.03 3 12C3 16.97 7.03 21 12 21C16.97 21 21 16.97 21 12C21 7.03 16.97 3 12 3Z" fill="currentColor"/>
+{% elif name == "edit" or name == "labels" %}<path d="M12 16L20.29 7.71C20.68 7.32 20.68 6.68 20.29 6.29L17.71 3.71C17.32 3.32 16.68 3.32 16.29 3.71L8 12L5.98 16.7C5.63 17.53 6.47 18.37 7.3 18.02L12 16ZM8 12L12 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M16 4L18.29 1.71C18.68 1.32 19.32 1.32 19.71 1.71L22.29 4.29C22.68 4.68 22.68 5.32 22.29 5.71L20 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M22 10V16C22 19.31 19.31 22 16 22H8C4.69 22 2 19.31 2 16V8C2 4.69 4.69 2 8 2H14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+{% elif name == "export" %}<rect x="11" y="2" width="2" height="11" rx="1" fill="currentColor"/><path d="M8 5L11.29 1.71C11.68 1.32 12.32 1.32 12.71 1.71L16 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15.75 8H19C20.66 8 22 9.34 22 11V19C22 20.66 20.66 22 19 22H5C3.34 22 2 20.66 2 19V11C2 9.34 3.34 8 5 8H8.25" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+{% elif name == "warning" %}<path d="M9.27 3.66C10.41 1.61 13.36 1.61 14.51 3.66L22.38 17.76C23.5 19.76 22.06 22.22 19.77 22.22H4.01C1.72 22.22 0.27 19.76 1.39 17.76L9.27 3.66ZM12.88 4.59C12.5 3.9 11.51 3.9 11.12 4.59L3.29 18.77C2.92 19.43 3.41 20.25 4.17 20.25H19.83C20.59 20.25 21.07 19.43 20.71 18.77L12.88 4.59Z" fill="currentColor"/><rect x="10.89" y="6.97" width="2" height="8" rx="1" fill="currentColor"/><rect x="10.89" y="16.97" width="2" height="2" rx="1" fill="currentColor"/>
+{% elif name == "privacy" %}<path d="M12 2.5L4.5 5.5V11.3C4.5 15.7 7.5 19.5 12 21.5C16.5 19.5 19.5 15.7 19.5 11.3V5.5L12 2.5Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 12L11 14.5L15.5 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{% elif name == "help" %}<path d="M21 12C21 16.97 16.97 21 12 21C7.03 21 3 16.97 3 12C3 7.03 7.03 3 12 3C16.97 3 21 7.03 21 12Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 12C15.5 13.93 13.93 15.5 12 15.5C10.07 15.5 8.5 13.93 8.5 12C8.5 10.07 10.07 8.5 12 8.5C13.93 8.5 15.5 10.07 15.5 12Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 5.6L9.5 9.5M14.5 14.5L18.4 18.4M18.4 5.6L14.5 9.5M9.5 14.5L5.6 18.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{% elif name == "admin" %}<path d="M12 2.5L4.5 5.5V11.3C4.5 15.7 7.5 19.5 12 21.5C16.5 19.5 19.5 15.7 19.5 11.3V5.5L12 2.5Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 9.5C14 10.6 13.1 11.5 12 11.5C10.9 11.5 10 10.6 10 9.5C10 8.4 10.9 7.5 12 7.5C13.1 7.5 14 8.4 14 9.5Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 16C8.5 14 10.1 12.7 12 12.7C13.9 12.7 15.5 14 15.5 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{% elif name == "reports" %}<path d="M14 2H7C6.2 2 5.44 2.32 4.88 2.88C4.32 3.44 4 4.2 4 5V19C4 19.8 4.32 20.56 4.88 21.12C5.44 21.68 6.2 22 7 22H17C17.8 22 18.56 21.68 19.12 21.12C19.68 20.56 20 19.8 20 19V8L14 2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 2V6C14 6.53 14.21 7.04 14.59 7.41C14.96 7.79 15.47 8 16 8H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 15.5H15.5M13 12.5L16 15.5L13 18.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{% elif name == "pin" or name == "locations" %}<path d="M12 21.5C12 21.5 19 15.8 19 10C19 8.14 18.26 6.36 16.95 5.05C15.64 3.74 13.86 3 12 3C10.14 3 8.36 3.74 7.05 5.05C5.74 6.36 5 8.14 5 10C5 15.8 12 21.5 12 21.5Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.5 10C14.5 11.38 13.38 12.5 12 12.5C10.62 12.5 9.5 11.38 9.5 10C9.5 8.62 10.62 7.5 12 7.5C13.38 7.5 14.5 8.62 14.5 10Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{% elif name == "bell" or name == "notifications" %}<path d="M10 21C10 21.53 10.21 22.04 10.59 22.41C10.96 22.79 11.47 23 12 23C12.53 23 13.04 22.79 13.41 22.41C13.79 22.04 14 21.53 14 21M6 9C6 7.41 6.63 5.88 7.76 4.76C8.88 3.63 10.41 3 12 3C13.59 3 15.12 3.63 16.24 4.76C17.37 5.88 18 7.41 18 9C18 16 21 17 21 17H3C3 17 6 16 6 9Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{% elif name == "info" %}<path d="M21 12C21 16.97 16.97 21 12 21C7.03 21 3 16.97 3 12C3 7.03 7.03 3 12 3C16.97 3 21 7.03 21 12Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 11V16M12 7.8V7.81" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+{% elif name == "eye" %}<path d="M2 12C6 20 18 20 22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M2 12C6 4 18 4 22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 6V2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4.37 8.22L1.89 5.08" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 8.14L22.48 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 8C14.21 8 16 9.79 16 12C16 14.21 14.21 16 12 16C9.79 16 8 14.21 8 12C8 9.79 9.79 8 12 8ZM12 10C10.9 10 10 10.9 10 12C10 13.1 10.9 14 12 14C13.1 14 14 13.1 14 12C14 10.9 13.1 10 12 10Z" fill="currentColor"/>
+{% elif name == "eye-2" or name == "eye-4" %}<path d="M2 12C6 20 18 20 22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M2 12C6 12 18 12 22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 11V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 11V10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 11V10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 11C13.66 11 15 12.34 15 14C15 15.66 13.66 17 12 17C10.34 17 9 15.66 9 14C9 12.34 10.34 11 12 11ZM12 13C11.45 13 11 13.45 11 14C11 14.55 11.45 15 12 15C12.55 15 13 14.55 13 14C13 13.45 12.55 13 12 13Z" fill="currentColor"/>
+{% elif name == "eye-3" %}<path d="M2 12C6 20 18 20 22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 22V18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M2 19.14L4.48 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M22.48 19.14L20 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+{% elif name == "checkbox" %}<path d="M22 16V8C22 4.69 19.31 2 16 2H8C4.69 2 2 4.69 2 8V16C2 19.31 4.69 22 8 22H16C19.31 22 22 19.31 22 16Z" stroke="currentColor" stroke-width="2"/>
+{% elif name == "checkbox-checked" %}<path d="M16 1C17.83 1 19.49 1.7 20.74 2.85L19.32 4.26C18.44 3.48 17.28 3 16 3H8C5.24 3 3 5.24 3 8V16C3 18.76 5.24 21 8 21H16C18.76 21 21 18.76 21 16V8C21 7.24 20.83 6.53 20.53 5.88L22.01 4.41C22.64 5.46 23 6.69 23 8V16C23 19.87 19.87 23 16 23H8C4.13 23 1 19.87 1 16V8C1 4.13 4.13 1 8 1H16Z" fill="currentColor"/><path d="M5 14L8.29 17.29C8.68 17.68 9.32 17.68 9.71 17.29L23 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
 {% endif %}
 </svg>
+{% endif %}
