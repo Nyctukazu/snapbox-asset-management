@@ -6,6 +6,7 @@ from smtplib import SMTPException
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import check_password, make_password
+from django.contrib import messages
 from django.contrib.auth.views import LoginView
 from django.core import signing
 from django.core.exceptions import PermissionDenied
@@ -52,6 +53,14 @@ class SnapBoxRegisterView(CreateView):
     template_name = "accounts/register.html"
     form_class = RegisterForm
     success_url = reverse_lazy("accounts:login")
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(
+            self.request,
+            "Your account request was submitted. An administrator must approve it before you can sign in.",
+        )
+        return response
 
 
 def _admin_error(request, stage, error, status=200):

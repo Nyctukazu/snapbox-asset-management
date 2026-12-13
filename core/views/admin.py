@@ -1,16 +1,11 @@
 from datetime import datetime
-from functools import wraps
 
-from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from accounts.admin_mode import (
-    ADMIN_LAST_ACTIVITY,
-    ADMIN_MODE_EXPIRES,
-    ADMIN_MODE_TTL,
-)
+from accounts.admin_mode import ADMIN_MODE_EXPIRES
+from accounts.decorators import admin_mode_required
 
 # ---------------------------------------------------------------------------
 # TODO: replace the placeholder analytics/audit data below with real queries.
@@ -44,33 +39,6 @@ def _format_remaining(expires_ts):
     remaining = max(0, int(expires_ts - timezone.now().timestamp()))
     minutes, seconds = divmod(remaining, 60)
     return f"{minutes:02d}:{seconds:02d}"
-
-
-def admin_mode_required(view):
-    @wraps(view)
-    @login_required
-    def wrapped(request, *args, **kwargs):
-        if not request.user.can_enter_admin_mode:
-            return redirect("core:home")
-
-        now = timezone.now().timestamp()
-        last_activity = request.session.get(ADMIN_LAST_ACTIVITY)
-        expires_at = request.session.get(ADMIN_MODE_EXPIRES, 0)
-        if last_activity is None:
-            is_expired = now >= expires_at
-        else:
-            is_expired = now - last_activity >= ADMIN_MODE_TTL.total_seconds()
-
-        if is_expired:
-            request.session.pop(ADMIN_MODE_EXPIRES, None)
-            request.session.pop(ADMIN_LAST_ACTIVITY, None)
-            return redirect("accounts:admin_enter")
-
-        request.session[ADMIN_LAST_ACTIVITY] = now
-        request.session[ADMIN_MODE_EXPIRES] = now + ADMIN_MODE_TTL.total_seconds()
-        return view(request, *args, **kwargs)
-
-    return wrapped
 
 
 @admin_mode_required
@@ -120,7 +88,7 @@ def dashboard(request):
                 "meta": "Oldest: 2 days",
                 "meta_tone": "warn",
                 "sparkline": "core/img/admin/sparkline-pending.svg",
-                "href": "#",
+                "href": f"{_safe_url('accounts:admin_users')}?status=pending",
             },
             {
                 "key": "banned",
@@ -170,10 +138,10 @@ def dashboard(request):
                     "meta": "Oldest: 2 days",
                     "suggestion": "Suggested: review the oldest request first",
                     "secondary_label": "Review",
-                    "secondary_href": "#",
+                    "secondary_href": _safe_url("accounts:admin_users"),
                     "primary_label": "Approve all",
                     "primary_action": "approve_all",
-                    "href": "#",
+                    "href": _safe_url("accounts:admin_users"),
                 },
                 {
                     "id": "self-assigned",

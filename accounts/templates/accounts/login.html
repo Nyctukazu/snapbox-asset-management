@@ -20,6 +20,10 @@
         <p class="auth-card__subtitle">Login to continue to your account</p>
         </div>
 
+        {% for message in messages %}
+            <p class="auth-card__message" role="status">{{ message }}</p>
+        {% endfor %}
+
         <form method="post" class="auth-form" novalidate>
         {% csrf_token %}
 
