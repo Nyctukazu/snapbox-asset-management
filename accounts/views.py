@@ -220,3 +220,17 @@ def admin_password(request):
 def admin_exit(request):
     _clear_admin_auth(request)
     return redirect("core:home")
+
+from django.shortcuts import redirect
+from django.views.decorators.http import require_POST
+
+
+@require_POST
+def accept_terms(request):
+    if request.POST.get("action") == "accept":
+        request.session["terms_accepted"] = True
+        if request.user.is_authenticated:
+            # Optional: save on user/profile model if you add a field later
+            pass
+        return redirect("accounts:register")  # Or another named route from your URLs
+    return redirect("accounts:terms")
