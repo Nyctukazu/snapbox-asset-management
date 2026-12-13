@@ -1,11 +1,261 @@
 {% extends "admin_base.html" %}
+{% load static %}
 
 {% block title %}Admin Dashboard{% endblock %}
 
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'core/css/admin/dashboard.css' %}">
+{% endblock %}
+
+{% block menu_drawer %}{% endblock %}
+
 {% block content %}
-<section class="admin-dashboard">
-  <h1>Admin Dashboard</h1>
-  <p>Welcome, {{ request.user.get_full_name|default:request.user.email }}.</p>
-  <p>Admin Mode is active for this session.</p>
-</section>
+<div class="admin-dashboard">
+
+  <header class="dash-title">
+    <h1 class="dash-title__heading">Dashboard</h1>
+    <div class="dash-title__roles">
+      {% for r in roles %}
+        {% include "components/role_tag.html" with role=r %}
+      {% endfor %}
+    </div>
+  </header>
+
+  <section class="kpis-grid" aria-label="Account overview">
+    {% for kpi in kpis %}
+    <a class="kpi-card" href="{{ kpi.href }}">
+      <div class="kpi-card__top">
+        <span class="kpi-card__value">{{ kpi.value }}</span>
+        <img class="kpi-card__sparkline" src="{% static kpi.sparkline %}" width="48" height="24" alt="">
+        <img class="kpi-card__chev" src="{% static 'core/img/admin/icon-chev-muted.svg' %}" width="18" height="18" alt="">
+      </div>
+      <span class="kpi-card__label">{{ kpi.label }}</span>
+      <span class="kpi-card__meta kpi-card__meta--{{ kpi.meta_tone }}"{% if kpi.is_timeout %} data-admin-timeout{% endif %}>{{ kpi.meta }}</span>
+    </a>
+    {% endfor %}
+  </section>
+
+  <div class="admin-dashboard__col admin-dashboard__col--main">
+
+    <!-- Needs attention -->
+    <section class="admin-card dash-order-3" aria-labelledby="needs-attention-title">
+      <div class="admin-card__head">
+        <h2 class="admin-card__title" id="needs-attention-title">Needs attention</h2>
+        <span class="open-chip" data-open-count>{{ needs_attention.open_count }} open</span>
+      </div>
+
+      <div class="attention-list" data-attention-list>
+        {% for item in needs_attention.items %}
+        <article class="attention-item" data-attention-item="{{ item.id }}">
+          <div class="icon-badge">
+            <img src="{% static item.icon %}" width="20" height="20" alt="">
+          </div>
+          <div class="attention-item__body">
+            <h3 class="attention-item__title">{{ item.title }}</h3>
+            <div class="attention-item__meta">
+              <span class="severity-chip severity-chip--{{ item.severity_kind }}">
+                <img src="{% static item.severity_icon %}" width="12" height="12" alt="">
+                <span>{{ item.severity }}</span>
+              </span>
+              <span class="attention-item__detail">{{ item.meta }}</span>
+            </div>
+            <p class="attention-item__suggestion">{{ item.suggestion }}</p>
+            <div class="attention-item__actions">
+              {% if item.secondary_action %}
+              <button type="button" class="btn-pill btn-pill--outline" data-attention-action="{{ item.secondary_action }}">{{ item.secondary_label }}</button>
+              {% else %}
+              <a class="btn-pill btn-pill--outline" href="{{ item.secondary_href }}">{{ item.secondary_label }}</a>
+              {% endif %}
+              <button type="button" class="btn-pill btn-pill--accent" data-attention-action="{{ item.primary_action }}">{{ item.primary_label }}</button>
+            </div>
+          </div>
+          <a class="attention-item__chev" href="{{ item.href }}" aria-label="{{ item.title }}">
+            <img src="{% static 'core/img/admin/icon-chev-row.svg' %}" width="20" height="20" alt="">
+          </a>
+        </article>
+        {% if not forloop.last %}<hr class="card-divider" data-attention-divider>{% endif %}
+        {% endfor %}
+      </div>
+
+      <p class="attention-empty" data-attention-empty hidden>All flagged items have been handled.</p>
+
+      <a class="card-footer-link" href="{{ needs_attention.view_all_href }}">
+        <span>View all anomalies</span>
+        <img src="{% static 'core/img/admin/icon-chev-accent.svg' %}" width="16" height="16" alt="">
+      </a>
+    </section>
+
+    <!-- Staff & roles -->
+    <section class="admin-card dash-order-8" aria-labelledby="staff-roles-title">
+      <div class="admin-card__head">
+        <h2 class="admin-card__title" id="staff-roles-title">Staff &amp; roles</h2>
+        <span class="admin-card__meta">{{ staff_roles.active_users }} active users</span>
+      </div>
+
+      <div class="role-stats">
+        {% for role_item in staff_roles.items %}
+        <div class="role-stat">
+          <a class="role-stat__row" href="{{ role_item.href }}">
+            <span class="role-stat__name">{{ role_item.name }}</span>
+            <span class="role-stat__count">
+              <strong>{{ role_item.count }}</strong>
+              <img src="{% static 'core/img/admin/icon-chev-muted.svg' %}" width="18" height="18" alt="">
+            </span>
+          </a>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-track__fill" style="width: {{ role_item.pct }}%"></div>
+          </div>
+        </div>
+        {% if not forloop.last %}<hr class="card-divider">{% endif %}
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Recent activity -->
+    <section class="admin-card dash-order-9" aria-labelledby="recent-activity-title">
+      <div class="admin-card__head">
+        <h2 class="admin-card__title" id="recent-activity-title">Recent activity</h2>
+        <a class="admin-card__link" href="{{ recent_activity.view_all_href }}">View all</a>
+      </div>
+
+      <div class="filter-chips" role="group" aria-label="Filter recent activity">
+        {% for f in recent_activity.filters %}
+        <button
+          type="button"
+          class="filter-chip{% if f.key == 'all' %} is-active{% endif %}"
+          data-activity-filter="{{ f.key }}"
+          aria-pressed="{% if f.key == 'all' %}true{% else %}false{% endif %}"
+        >{{ f.label }}</button>
+        {% endfor %}
+      </div>
+
+      <div class="activity-list" data-activity-list>
+        {% for entry in recent_activity.items %}
+        <article class="activity-item" data-activity-category="{{ entry.category }}">
+          <div class="icon-badge">
+            <img src="{% static entry.icon %}" width="20" height="20" alt="">
+          </div>
+          <div class="activity-item__body">
+            <h3 class="activity-item__title">{{ entry.title }}</h3>
+            <p class="activity-item__meta">{{ entry.meta }}</p>
+          </div>
+        </article>
+        {% if not forloop.last %}<hr class="card-divider" data-activity-divider>{% endif %}
+        {% endfor %}
+      </div>
+    </section>
+
+  </div>
+
+  <div class="admin-dashboard__col admin-dashboard__col--side">
+
+    <!-- Login activity -->
+    <section class="admin-card dash-order-4" aria-labelledby="login-activity-title">
+      <div class="admin-card__head">
+        <h2 class="admin-card__title" id="login-activity-title">Login activity</h2>
+        <span class="admin-card__meta">{{ login_activity.range }}</span>
+      </div>
+
+      <div class="login-stats">
+        <div class="login-stat">
+          <span class="login-stat__value login-stat__value--accent">{{ login_activity.successful }}</span>
+          <span class="login-stat__label">successful</span>
+        </div>
+        <div class="login-stat">
+          <span class="login-stat__value login-stat__value--error">{{ login_activity.failed }}</span>
+          <span class="login-stat__label">failed</span>
+        </div>
+      </div>
+
+      <div class="login-chart" role="img" aria-label="7-day login activity bar chart: {{ login_activity.successful }} successful and {{ login_activity.failed }} failed logins">
+        {% for day in login_activity.days %}
+        <div class="login-day">
+          <div class="login-day__bars">
+            {% if day.failed_px %}
+            <span class="login-bar login-bar--failed" style="height: {{ day.failed_px }}px"></span>
+            {% endif %}
+            <span class="login-bar login-bar--success" style="height: {{ day.success_px }}px"></span>
+          </div>
+          <span class="login-day__label{% if day.is_today %} is-today{% endif %}">{{ day.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+
+      <p class="login-note">{{ login_activity.note }}</p>
+    </section>
+
+    <!-- Security posture -->
+    <section class="admin-card dash-order-5" aria-labelledby="security-posture-title">
+      <div class="admin-card__head">
+        <h2 class="admin-card__title" id="security-posture-title">Security posture</h2>
+      </div>
+
+      <div class="posture-list">
+        {% for row in security_posture.rows %}
+        <div class="posture-row">
+          <img class="posture-row__dot" src="{% static row.dot %}" width="10" height="10" alt="">
+          <span class="posture-row__label">{{ row.label }}</span>
+          <span class="posture-row__value posture-row__value--{{ row.tone }}">{{ row.value }}</span>
+        </div>
+        {% if not forloop.last %}<hr class="card-divider card-divider--solid">{% endif %}
+        {% endfor %}
+      </div>
+
+      <a class="posture-link" href="{{ security_posture.action_href }}">{{ security_posture.action_label }} &rsaquo;</a>
+    </section>
+
+    <!-- Assets & Last backup strip -->
+    <section class="strip-grid dash-order-6" aria-label="Assets and backup status">
+      <a class="strip-card" href="{{ assets_summary.href }}">
+        <div class="strip-card__top">
+          <img src="{% static 'core/img/admin/icon-box.svg' %}" width="18" height="18" alt="">
+          <span>{{ assets_summary.label }}</span>
+        </div>
+        <div class="strip-card__value">
+          <img src="{% static 'core/img/admin/icon-tri-warn.svg' %}" width="16" height="16" alt="">
+          <span>{{ assets_summary.value }}</span>
+        </div>
+      </a>
+
+      <div class="strip-card">
+        <div class="strip-card__top">
+          <img src="{% static 'core/img/admin/icon-db.svg' %}" width="18" height="18" alt="">
+          <span>{{ last_backup.label }}</span>
+        </div>
+        <div class="strip-card__value">
+          <img src="{% static 'core/img/admin/icon-check-pass.svg' %}" width="16" height="16" alt="">
+          <span>{{ last_backup.value }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- System health -->
+    <section class="admin-card dash-order-7" aria-labelledby="system-health-title">
+      <div class="admin-card__head">
+        <h2 class="admin-card__title" id="system-health-title">System health</h2>
+      </div>
+
+      <div class="health-metric">
+        <div class="health-metric__row">
+          <span class="health-metric__label">Storage used</span>
+          <span class="health-metric__value">{{ system_health.storage_pct }}%</span>
+        </div>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-track__fill" style="width: {{ system_health.storage_pct }}%"></div>
+        </div>
+      </div>
+
+      <div class="health-metric__row">
+        <span class="health-metric__label">Failed background jobs</span>
+        <span class="health-metric__value health-metric__value--pass">{{ system_health.failed_jobs }}</span>
+      </div>
+    </section>
+
+  </div>
+
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% static 'core/js/admin/dashboard.js' %}"></script>
 {% endblock %}
