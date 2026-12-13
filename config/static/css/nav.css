@@ -9,8 +9,10 @@
   background: #34374b;
   border-bottom: 1px solid #fff8f3;
   height: 80px;
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 40;
   padding: 0 20px;
 }
@@ -564,10 +566,14 @@ html.menu-sidebar-expanded .nav-menu-btn {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .desktop-nav + .app-layout {
+    padding-top: 80px;
+    min-height: 100dvh;
+  }
+
   .has-topnav .app-layout {
     display: block;
     margin-left: 78px;
-    min-height: calc(100dvh - 80px);
     transition: margin-left 0.28s cubic-bezier(.2, .75, .25, 1);
   }
   html.menu-sidebar-expanded .has-topnav .app-layout {
@@ -576,12 +582,13 @@ html.menu-sidebar-expanded .nav-menu-btn {
 
   .menu-drawer {
     position: fixed;
-    top: 80px;
+    top: 79px;
     bottom: 0;
     left: 0;
     z-index: 35;
     display: block;
     width: 78px;
+    padding-top: 1px;
     overflow: hidden;
     background: #34374b;
     border-right: 1px solid rgba(103, 108, 143, .5);

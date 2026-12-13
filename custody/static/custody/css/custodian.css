@@ -82,7 +82,7 @@ body.custodian-page {
     }
 
     .custodian-page .app-layout {
-        min-height: calc(100dvh - 80px);
+        min-height: 100dvh;
     }
 
     .custodian-page .bottom-nav {
