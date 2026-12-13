@@ -7,10 +7,12 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.views import LoginView
+from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.views.generic import CreateView
@@ -23,12 +25,16 @@ from .admin_mode import (
     ADMIN_CODE_MAX_ATTEMPTS,
     ADMIN_CODE_RESEND_DELAY,
     ADMIN_CODE_TTL,
+    ADMIN_LAST_ACTIVITY,
     ADMIN_MODE_EXPIRES,
     ADMIN_MODE_TTL,
     ADMIN_PASSWORD_ATTEMPTS,
     ADMIN_PASSWORD_MAX_ATTEMPTS,
-    ADMIN_VERIFICATION_TTL,
-    ADMIN_VERIFIED_EXPIRES,
+    ADMIN_PASSWORD_VERIFIED_EXPIRES,
+    ADMIN_PASSWORD_VERIFICATION_TTL,
+    ADMIN_TRUSTED_BROWSER_COOKIE,
+    ADMIN_TRUSTED_BROWSER_SALT,
+    ADMIN_TRUSTED_BROWSER_TTL,
 )
 from .forms import EmailLoginForm, RegisterForm
 
@@ -62,16 +68,60 @@ def _admin_eligible(request):
         raise PermissionDenied("Your account is not permitted to enter Admin Mode.")
 
 
-def _clear_admin_auth(request):
+def _clear_admin_challenge(request):
     for key in (
         ADMIN_CODE_HASH,
         ADMIN_CODE_EXPIRES,
         ADMIN_CODE_ATTEMPTS,
-        ADMIN_VERIFIED_EXPIRES,
+        ADMIN_PASSWORD_VERIFIED_EXPIRES,
         ADMIN_PASSWORD_ATTEMPTS,
-        ADMIN_MODE_EXPIRES,
     ):
         request.session.pop(key, None)
+
+
+def _clear_admin_auth(request):
+    _clear_admin_challenge(request)
+    for key in (
+        ADMIN_MODE_EXPIRES,
+        ADMIN_LAST_ACTIVITY,
+    ):
+        request.session.pop(key, None)
+
+
+def _trusted_browser_is_valid(request):
+    cookie = request.COOKIES.get(ADMIN_TRUSTED_BROWSER_COOKIE)
+    if not cookie:
+        return False
+
+    try:
+        trust = signing.loads(
+            cookie,
+            salt=ADMIN_TRUSTED_BROWSER_SALT,
+            max_age=int(ADMIN_TRUSTED_BROWSER_TTL.total_seconds()),
+        )
+    except signing.BadSignature:
+        return False
+
+    expected_password_version = salted_hmac(
+        ADMIN_TRUSTED_BROWSER_SALT,
+        request.user.password,
+    ).hexdigest()
+    if not isinstance(trust, dict) or trust.get("user_id") != str(request.user.pk):
+        return False
+    password_version = trust.get("password_version")
+    return isinstance(password_version, str) and constant_time_compare(
+        password_version,
+        expected_password_version,
+    )
+
+
+def _unlock_admin_mode(request):
+    now = timezone.now().timestamp()
+    request.session[ADMIN_LAST_ACTIVITY] = now
+    request.session[ADMIN_MODE_EXPIRES] = (
+        now + ADMIN_MODE_TTL.total_seconds()
+    )
+    _clear_admin_challenge(request)
 
 
 @login_required
@@ -79,19 +129,48 @@ def _clear_admin_auth(request):
 def admin_enter(request):
     _admin_eligible(request)
     if request.method == "GET":
-        return render(request, "accounts/admin_mode.html", {"stage": "send"})
+        return render(request, "accounts/admin_mode.html", {"stage": "password"})
 
+    attempts = request.session.get(ADMIN_PASSWORD_ATTEMPTS, 0)
+    if attempts >= ADMIN_PASSWORD_MAX_ATTEMPTS:
+        request.session.pop(ADMIN_PASSWORD_ATTEMPTS, None)
+        return _admin_error(
+            request,
+            "password",
+            "Too many attempts. Restart Admin Mode verification.",
+        )
+
+    if not request.user.check_password(request.POST.get("password", "")):
+        attempts += 1
+        if attempts >= ADMIN_PASSWORD_MAX_ATTEMPTS:
+            request.session.pop(ADMIN_PASSWORD_ATTEMPTS, None)
+            return _admin_error(
+                request,
+                "password",
+                "Too many attempts. Restart Admin Mode verification.",
+            )
+        request.session[ADMIN_PASSWORD_ATTEMPTS] = attempts
+        return _admin_error(request, "password", "The password is incorrect.")
+
+    request.session.pop(ADMIN_PASSWORD_ATTEMPTS, None)
+    if _trusted_browser_is_valid(request):
+        _unlock_admin_mode(request)
+        return redirect("core:admin_dashboard")
+
+    now = timezone.now()
     last_sent = request.session.get(ADMIN_CODE_LAST_SENT, 0)
-    if timezone.now().timestamp() < last_sent + ADMIN_CODE_RESEND_DELAY.total_seconds():
+    if now.timestamp() < last_sent + ADMIN_CODE_RESEND_DELAY.total_seconds():
         if (
             ADMIN_CODE_HASH in request.session
-            and timezone.now().timestamp()
-            < request.session.get(ADMIN_CODE_EXPIRES, 0)
+            and now.timestamp() < request.session.get(ADMIN_CODE_EXPIRES, 0)
         ):
+            request.session[ADMIN_PASSWORD_VERIFIED_EXPIRES] = (
+                now + ADMIN_PASSWORD_VERIFICATION_TTL
+            ).timestamp()
             return redirect("accounts:admin_verify")
         return _admin_error(
             request,
-            "send",
+            "password",
             "Please wait a minute before requesting another code.",
             status=429,
         )
@@ -109,19 +188,18 @@ def admin_enter(request):
         logger.exception("Could not send Admin Mode verification email")
         return _admin_error(
             request,
-            "send",
+            "password",
             "We could not send your verification email. Please try again later.",
             status=503,
         )
 
-    now = timezone.now()
     request.session[ADMIN_CODE_HASH] = make_password(code)
     request.session[ADMIN_CODE_EXPIRES] = (now + ADMIN_CODE_TTL).timestamp()
     request.session[ADMIN_CODE_ATTEMPTS] = 0
     request.session[ADMIN_CODE_LAST_SENT] = now.timestamp()
-    request.session.pop(ADMIN_VERIFIED_EXPIRES, None)
-    request.session.pop(ADMIN_PASSWORD_ATTEMPTS, None)
-    request.session.pop(ADMIN_MODE_EXPIRES, None)
+    request.session[ADMIN_PASSWORD_VERIFIED_EXPIRES] = (
+        now + ADMIN_PASSWORD_VERIFICATION_TTL
+    ).timestamp()
     return redirect("accounts:admin_verify")
 
 
@@ -129,14 +207,24 @@ def admin_enter(request):
 @require_http_methods(["GET", "POST"])
 def admin_verify(request):
     _admin_eligible(request)
-    if ADMIN_CODE_HASH not in request.session:
+    password_verified_until = request.session.get(
+        ADMIN_PASSWORD_VERIFIED_EXPIRES, 0
+    )
+    if (
+        ADMIN_CODE_HASH not in request.session
+        or timezone.now().timestamp() >= password_verified_until
+    ):
+        _clear_admin_challenge(request)
         return redirect("accounts:admin_enter")
 
     expires = request.session.get(ADMIN_CODE_EXPIRES, 0)
     if timezone.now().timestamp() >= expires:
-        for key in (ADMIN_CODE_HASH, ADMIN_CODE_EXPIRES, ADMIN_CODE_ATTEMPTS):
-            request.session.pop(key, None)
-        return _admin_error(request, "send", "Your verification code expired. Request a new one.")
+        _clear_admin_challenge(request)
+        return _admin_error(
+            request,
+            "password",
+            "Your verification code expired. Enter your password to request a new one.",
+        )
 
     if request.method == "GET":
         return render(request, "accounts/admin_mode.html", {"stage": "verify"})
@@ -144,22 +232,23 @@ def admin_verify(request):
     code = request.POST.get("code", "").strip()
     attempts = request.session.get(ADMIN_CODE_ATTEMPTS, 0)
     if attempts >= ADMIN_CODE_MAX_ATTEMPTS:
-        request.session.pop(ADMIN_CODE_HASH, None)
-        request.session.pop(ADMIN_CODE_EXPIRES, None)
-        request.session.pop(ADMIN_CODE_ATTEMPTS, None)
-        return _admin_error(request, "send", "Too many attempts. Request a new verification code.")
+        _clear_admin_challenge(request)
+        return _admin_error(
+            request,
+            "password",
+            "Too many attempts. Enter your password to restart verification.",
+        )
 
     if not re.fullmatch(r"\d{6}", code) or not check_password(
         code, request.session[ADMIN_CODE_HASH]
     ):
         request.session[ADMIN_CODE_ATTEMPTS] = attempts + 1
         if attempts + 1 >= ADMIN_CODE_MAX_ATTEMPTS:
-            for key in (ADMIN_CODE_HASH, ADMIN_CODE_EXPIRES, ADMIN_CODE_ATTEMPTS):
-                request.session.pop(key, None)
+            _clear_admin_challenge(request)
             return _admin_error(
                 request,
-                "send",
-                "Too many attempts. Request a new verification code.",
+                "password",
+                "Too many attempts. Enter your password to restart verification.",
             )
         return _admin_error(
             request,
@@ -167,52 +256,30 @@ def admin_verify(request):
             "That code is incorrect. Check your email and try again.",
         )
 
-    request.session.pop(ADMIN_CODE_HASH, None)
-    request.session.pop(ADMIN_CODE_EXPIRES, None)
-    request.session.pop(ADMIN_CODE_ATTEMPTS, None)
-    request.session[ADMIN_VERIFIED_EXPIRES] = (
-        timezone.now() + ADMIN_VERIFICATION_TTL
-    ).timestamp()
-    request.session[ADMIN_PASSWORD_ATTEMPTS] = 0
-    return redirect("accounts:admin_password")
-
-
-@login_required
-@require_http_methods(["GET", "POST"])
-def admin_password(request):
-    _admin_eligible(request)
-    verified_until = request.session.get(ADMIN_VERIFIED_EXPIRES, 0)
-    if timezone.now().timestamp() >= verified_until:
-        request.session.pop(ADMIN_VERIFIED_EXPIRES, None)
-        return redirect("accounts:admin_enter")
-
-    if request.method == "GET":
-        return render(request, "accounts/admin_mode.html", {"stage": "password"})
-
-    attempts = request.session.get(ADMIN_PASSWORD_ATTEMPTS, 0)
-    if attempts >= ADMIN_PASSWORD_MAX_ATTEMPTS:
-        request.session.pop(ADMIN_VERIFIED_EXPIRES, None)
-        request.session.pop(ADMIN_PASSWORD_ATTEMPTS, None)
-        return _admin_error(request, "send", "Too many attempts. Restart Admin Mode verification.")
-
-    if not request.user.check_password(request.POST.get("password", "")):
-        request.session[ADMIN_PASSWORD_ATTEMPTS] = attempts + 1
-        if attempts + 1 >= ADMIN_PASSWORD_MAX_ATTEMPTS:
-            request.session.pop(ADMIN_VERIFIED_EXPIRES, None)
-            request.session.pop(ADMIN_PASSWORD_ATTEMPTS, None)
-            return _admin_error(
-                request,
-                "send",
-                "Too many attempts. Restart Admin Mode verification.",
-            )
-        return _admin_error(request, "password", "The password is incorrect.")
-
-    request.session.pop(ADMIN_VERIFIED_EXPIRES, None)
-    request.session.pop(ADMIN_PASSWORD_ATTEMPTS, None)
-    request.session[ADMIN_MODE_EXPIRES] = (
-        timezone.now() + ADMIN_MODE_TTL
-    ).timestamp()
-    return redirect("core:admin_dashboard")
+    should_trust_browser = request.POST.get("trust_browser") == "on"
+    _unlock_admin_mode(request)
+    response = redirect("core:admin_dashboard")
+    if should_trust_browser:
+        trust_cookie = signing.dumps(
+            {
+                "user_id": str(request.user.pk),
+                "password_version": salted_hmac(
+                    ADMIN_TRUSTED_BROWSER_SALT,
+                    request.user.password,
+                ).hexdigest(),
+            },
+            salt=ADMIN_TRUSTED_BROWSER_SALT,
+        )
+        response.set_cookie(
+            ADMIN_TRUSTED_BROWSER_COOKIE,
+            trust_cookie,
+            max_age=int(ADMIN_TRUSTED_BROWSER_TTL.total_seconds()),
+            path="/",
+            secure=not settings.DEBUG,
+            httponly=True,
+            samesite="Lax",
+        )
+    return response
 
 
 @login_required

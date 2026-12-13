@@ -1,0 +1,44 @@
+{% comment %}Mobile navigation for Admin Mode. User Control and System Activities jump to dashboard sections until dedicated pages exist.{% endcomment %}
+<nav class="admin-bottom-nav" aria-label="Admin navigation">
+  <a
+    class="admin-bottom-nav__item{% if active_nav == 'admin_dashboard' %} is-active{% endif %}"
+    href="{% url 'core:admin_dashboard' %}"
+    {% if active_nav == 'admin_dashboard' %}aria-current="page"{% endif %}
+  >
+    <span class="admin-bottom-nav__icon">{% include "core/partials/icon.html" with name="dashboard" size=22 %}</span>
+    <span class="admin-bottom-nav__label">Dashboard</span>
+  </a>
+
+  <a class="admin-bottom-nav__item" href="#staff-roles-title">
+    <span class="admin-bottom-nav__icon">{% include "core/partials/icon.html" with name="users" size=22 %}</span>
+    <span class="admin-bottom-nav__label">User Control</span>
+    {% for kpi in kpis %}{% if kpi.key == "pending_approval" and kpi.value %}
+      <span class="admin-bottom-nav__badge" aria-label="{{ kpi.value }} pending approvals">{{ kpi.value }}</span>
+    {% endif %}{% endfor %}
+  </a>
+
+  <a class="admin-bottom-nav__scan" href="{% url 'assets:inventory' %}" aria-label="Open asset inventory">
+    {% include "core/partials/icon.html" with name="qr" size=30 %}
+  </a>
+
+  <a class="admin-bottom-nav__item" href="#recent-activity-title">
+    <span class="admin-bottom-nav__icon">{% include "core/partials/icon.html" with name="activity" size=22 %}</span>
+    <span class="admin-bottom-nav__label">System Activities</span>
+  </a>
+
+  <details class="admin-bottom-nav__menu">
+    <summary class="admin-bottom-nav__item">
+      <span class="admin-bottom-nav__icon">{% include "core/partials/icon.html" with name="menu" size=22 %}</span>
+      <span class="admin-bottom-nav__label">Menu</span>
+    </summary>
+    <div class="admin-bottom-nav__popover">
+      <a href="{% url 'core:admin_dashboard' %}">Dashboard</a>
+      <a href="#staff-roles-title">User Control</a>
+      <a href="#recent-activity-title">System Activities</a>
+      <form method="post" action="{% url 'accounts:admin_exit' %}">
+        {% csrf_token %}
+        <button type="submit">Exit Admin Mode</button>
+      </form>
+    </div>
+  </details>
+</nav>
