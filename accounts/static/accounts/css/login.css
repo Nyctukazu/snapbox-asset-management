@@ -2,6 +2,10 @@
    Login page – matches Figma node 1881:12265
    Uses tokens from config/static/css/tokens.css
    ========================================================= */
+.bottom-nav { display: none; } /* hide the bottom nav on login page */
+.menu-drawer { display: none; } /* hide the menu drawer on login page */
+.menu-drawer__overlay { display: none; } /* hide the menu drawer overlay on login page */
+
 
 .auth-page {
   min-height: 100dvh;
