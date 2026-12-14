@@ -2,7 +2,8 @@
 {% for c in custodians %}
 
 <a class="custodian-card custodian-card--link"
-   href="?{{ filter_query }}&amp;page={{ page }}&amp;selected={{ c.pk }}"
+   href="{% url 'custody:custodian_detail' c.pk %}"
+   data-select-url="?{{ filter_query }}&amp;page={{ page }}&amp;selected={{ c.pk }}"
    {% if selected_custodian.pk == c.pk %}aria-current="true"{% endif %}
    aria-label="View {{ c.name }} information">
 

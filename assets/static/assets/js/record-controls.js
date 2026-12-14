@@ -25,3 +25,29 @@ document.querySelectorAll(".inv-tools").forEach((toolbar) => {
     openDisclosure.querySelector("summary").focus();
   });
 });
+
+const desktopSplitPaneQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+
+document.addEventListener("click", (event) => {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  if (!desktopSplitPaneQuery.matches) return;
+  const splitPane = document.querySelector(".inventory-details, .custodian-details");
+  if (!splitPane || window.getComputedStyle(splitPane).display === "none") return;
+
+  const card = event.target.closest("a[data-select-url]");
+  if (!card) return;
+  const selectUrl = card.getAttribute("data-select-url");
+  if (!selectUrl) return;
+
+  event.preventDefault();
+  window.location.assign(selectUrl);
+});

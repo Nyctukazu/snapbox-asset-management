@@ -2,7 +2,8 @@
 
 {% for asset in assets %}
 <a class="inv-card{% if selected_asset.code == asset.code %} is-selected{% endif %}"
-   href="?{{ filter_query }}&amp;page={{ page }}&amp;selected={{ asset.code|urlencode }}"
+   href="{% url 'assets:asset_detail' asset.code %}"
+   data-select-url="?{{ filter_query }}&amp;page={{ page }}&amp;selected={{ asset.code|urlencode }}"
    {% if selected_asset.code == asset.code %}aria-current="true"{% endif %}>
   <span class="inv-card__photo">
     {% if asset.photo_url %}
