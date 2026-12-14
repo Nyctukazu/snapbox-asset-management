@@ -1,0 +1,108 @@
+<section class="subview-page" id="exportReportsView" aria-label="Export Reports" hidden>
+  {% include "core/partials/menu/subview_topbar.html" with title="Security" %}
+  <header class="subview-page__topbar">
+    <button type="button" class="subview-page__back" data-back-to-menu aria-label="Back to menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+    </button>
+    <h1 class="subview-page__title">Export Reports</h1>
+  </header>
+
+  <form id="exportReportsForm" class="export-form">
+    <h2 class="subview-page__section">What to export</h2>
+
+    <div class="export-radio-group" role="radiogroup" aria-label="What to export">
+      <label class="export-radio-card">
+        <input type="radio" name="export_type" value="dashboard" class="export-radio-card__input">
+        <span class="export-radio-card__indicator" aria-hidden="true"></span>
+        <span class="export-radio-card__body">
+          <span class="export-radio-card__title">Dashboard data</span>
+          <span class="export-radio-card__desc">Totals, status breakdown and activity shown on the dashboard</span>
+        </span>
+      </label>
+
+      <label class="export-radio-card is-selected">
+        <input type="radio" name="export_type" value="assets" class="export-radio-card__input" checked>
+        <span class="export-radio-card__indicator" aria-hidden="true"></span>
+        <span class="export-radio-card__body">
+          <span class="export-radio-card__title">Asset information</span>
+          <span class="export-radio-card__desc">Full asset list with custodian, serial number, location and status</span>
+        </span>
+      </label>
+    </div>
+
+    <h2 class="subview-page__section">Columns to include</h2>
+    <div class="export-chips" id="exportColumnsGroup">
+      <button type="button" class="export-chip is-active" data-col="asset_name" aria-pressed="true">Asset name</button>
+      <button type="button" class="export-chip is-active" data-col="serial_number" aria-pressed="true">Serial number</button>
+      <button type="button" class="export-chip is-active" data-col="custodian" aria-pressed="true">Custodian</button>
+      <button type="button" class="export-chip is-active" data-col="location" aria-pressed="true">Location</button>
+      <button type="button" class="export-chip is-active" data-col="status" aria-pressed="true">Status</button>
+      <button type="button" class="export-chip" data-col="date_acquired" aria-pressed="false">Date acquired</button>
+      <button type="button" class="export-chip" data-col="remarks" aria-pressed="false">Remarks</button>
+    </div>
+
+    <h2 class="subview-page__section">Filters</h2>
+
+    <div class="export-filter">
+      <label for="exportLocationSelect" class="export-filter__label">Location</label>
+      <select id="exportLocationSelect" name="location" class="export-select">
+        <option value="all" selected>All locations</option>
+        <option value="yadah_room">Yadah Room</option>
+        <option value="storage_room_1">Storage Room 1</option>
+        <option value="storage_room_2">Storage Room 2</option>
+      </select>
+    </div>
+
+    <div class="export-filter">
+      <label for="exportStatusSelect" class="export-filter__label">Status</label>
+      <select id="exportStatusSelect" name="status" class="export-select">
+        <option value="all" selected>All statuses</option>
+        <option value="available">Available</option>
+        <option value="checked_out">Checked out</option>
+        <option value="unusable">Unusable</option>
+      </select>
+    </div>
+
+    <div class="export-filter">
+      <span class="export-filter__label">Date range</span>
+      <div class="date-range-inputs">
+        <input
+          type="date"
+          id="exportDateFrom"
+          name="date_from"
+          class="export-input export-input--date"
+          value="2026-01-01"
+          aria-label="Start date"
+        >
+        <span class="date-range-sep" aria-hidden="true">–</span>
+        <input
+          type="date"
+          id="exportDateTo"
+          name="date_to"
+          class="export-input export-input--date"
+          value="2026-12-05"
+          aria-label="End date"
+        >
+      </div>
+    </div>
+
+    <div class="export-format-card">
+      <span class="subview-page__icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <path d="M8 15h6"></path>
+          <polyline points="11 12 14 15 11 18"></polyline>
+        </svg>
+      </span>
+      <span class="subview-page__text">
+        <span class="subview-page__label">Excel spreadsheet</span>
+        <span class="subview-page__desc">.xlsx · opens in Excel and Google Sheets</span>
+      </span>
+    </div>
+
+    <button type="submit" class="primary-cta-btn" id="exportToExcelBtn">Export to Excel</button>
+  </form>
+</section>

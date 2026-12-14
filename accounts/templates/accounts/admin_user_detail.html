@@ -1,0 +1,180 @@
+{% extends "admin_base.html" %}
+{% load static %}
+
+{% block title %}{{ account.full_name|default:account.email }}{% endblock %}
+{% block body_class %}has-shell has-shell--admin admin-user-shell{% endblock %}
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/admin_users.css' %}">
+{% endblock %}
+{% block menu_drawer %}{% endblock %}
+
+{% block content %}
+<div class="admin-user-detail">
+  <a class="admin-user-detail__back" href="{% url 'accounts:admin_users' %}?status={{ request.GET.status|default:'all' }}&amp;q={{ request.GET.q|urlencode }}&amp;sort={{ request.GET.sort|default:'name_asc' }}">
+    {% include "core/partials/icon.html" with name="chev" size=20 %}
+    <span>User Control</span>
+  </a>
+
+  {% for message in messages %}
+    <p class="admin-users-message admin-users-message--{{ message.tags }}" role="status">{{ message }}</p>
+  {% endfor %}
+
+  <header class="admin-user-profile">
+    <span class="admin-user-profile__avatar" aria-hidden="true">
+      {% if account.first_name %}{{ account.first_name|slice:":1"|upper }}{% endif %}{% if account.last_name %}{{ account.last_name|slice:":1"|upper }}{% endif %}
+    </span>
+    <div class="admin-user-profile__identity">
+      <h1>{{ account.full_name|default:account.email }}</h1>
+      <p>{{ account.email }}</p>
+      <div class="admin-user-profile__status">
+        {% if account.account_status == "pending" %}
+          <span class="admin-user-status admin-user-status--pending"><img src="{% static 'core/img/admin/icon-clock.svg' %}" alt="">Pending</span>
+          <span>Asked {{ account.request_age }}</span>
+        {% else %}
+          <span class="admin-user-status admin-user-status--{{ account.account_status }}">
+            {% if account.account_status == "active" %}<img src="{% static 'core/img/admin/icon-check-pass.svg' %}" alt="">{% endif %}
+            {{ account.get_account_status_display }}
+          </span>
+          {% if account.account_status == "active" %}<span>Since {{ account.created_at|date:"M Y" }}</span>{% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  {% if is_pending %}
+    <section class="admin-user-card-detail" aria-labelledby="account-request-title">
+      <h2 id="account-request-title">Account request</h2>
+      <p class="admin-user-card-detail__intro">This person asked for access. Check the details before you decide.</p>
+      <dl class="admin-user-fields">
+        <div><dt>First name</dt><dd>{{ account.first_name }}</dd></div>
+        <div><dt>Last name</dt><dd>{{ account.last_name }}</dd></div>
+        <div><dt>Email</dt><dd>{{ account.email }}</dd></div>
+      </dl>
+    </section>
+    <section class="admin-user-decisions" aria-label="Account request decisions">
+      {% if can_manage_accounts %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="approve">
+          <button class="admin-users-button admin-users-button--accent" type="submit">Approve</button>
+        </form>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="reject">
+          <button class="admin-users-button admin-users-button--outline" type="submit">Reject</button>
+        </form>
+        <p>Approving lets {{ account.first_name|default:"this user" }} sign in. Both actions are recorded in the audit log.</p>
+      {% else %}
+        <p>You need the User Admin role to approve or reject this request.</p>
+      {% endif %}
+    </section>
+  {% else %}
+    <div class="admin-user-detail__grid">
+      <div class="admin-user-detail__primary">
+        {% for group in role_groups %}
+          <section class="admin-user-card-detail" aria-labelledby="role-group-{{ forloop.counter }}">
+            <h2 id="role-group-{{ forloop.counter }}">{{ group.name }}</h2>
+            <p class="admin-user-card-detail__intro">The user will be signed out if roles are changed.</p>
+            <form method="post" class="admin-user-roles-form">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="save_roles">
+              {% for option in group.roles %}
+                <div class="admin-user-role-row">
+                  <span>
+                    <strong>{{ option.role.name }}</strong>
+                    <small>{{ option.description }}</small>
+                  </span>
+                  <label class="admin-user-switch">
+                    <span class="sr-only">{{ option.role.name }}</span>
+                    <input type="checkbox" name="role_ids" value="{{ option.role.pk }}"
+                           {% if option.checked %}checked{% endif %}
+                           {% if not option.can_toggle %}disabled{% endif %}>
+                    <i aria-hidden="true"></i>
+                  </label>
+                </div>
+              {% endfor %}
+              {% if group.name == "Admin roles" %}
+                <p class="admin-user-role-note">
+                  {% include "core/partials/icon.html" with name="info" size=18 %}
+                  Super Admin can't be active with Role Admin or User Admin. Turning it on switches those off.
+                </p>
+              {% endif %}
+              <button class="admin-users-button admin-users-button--save" type="submit"{% if not can_edit_roles %} disabled{% endif %}>Save changes</button>
+            </form>
+            <p class="admin-user-card-detail__footnote">{% if can_edit_roles %}Choose roles and save to apply changes.{% else %}You need the Role Admin role to change these roles.{% endif %}</p>
+          </section>
+        {% endfor %}
+      </div>
+
+      <div class="admin-user-detail__secondary">
+        <section class="admin-user-card-detail" aria-labelledby="account-info-title">
+          <h2 id="account-info-title">Account</h2>
+          <dl class="admin-user-metrics">
+            <div><dt>Last sign-in</dt><dd>{% if account.last_login %}{{ account.last_login|timesince }} ago{% else %}Never{% endif %}</dd></div>
+            <div><dt>Active sessions</dt><dd>{% if active_session_count != None %}{{ active_session_count }} sessions{% else %}Unavailable{% endif %}</dd></div>
+          </dl>
+        </section>
+
+        <section class="admin-user-card-detail" aria-labelledby="recent-activity-title">
+          <header class="admin-user-card-detail__header">
+            <h2 id="recent-activity-title">Recent activity</h2>
+            <a href="{{ activity_href }}">View log</a>
+          </header>
+          {% if recent_activity %}
+            <ul class="admin-user-activity">
+              {% for activity in recent_activity %}
+                <li>
+                  <span class="admin-user-activity__icon">{% include "core/partials/icon.html" with name="activity" size=18 %}</span>
+                  <span><strong>{{ activity.label }}</strong><small>{{ activity.logged_at|timesince }} ago</small></span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="admin-user-card-detail__footnote">No recent activity has been recorded.</p>
+          {% endif %}
+        </section>
+
+        {% if can_manage_accounts %}
+          <section class="admin-user-card-detail" aria-labelledby="account-actions-title">
+            <h2 id="account-actions-title">Account actions</h2>
+            {% if not is_self and account.account_status != "pending" %}
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="force_sign_out">
+                <button class="admin-users-button admin-users-button--outline admin-users-button--action" type="submit">
+                  {% include "core/partials/icon.html" with name="logout" size=18 %}
+                  Force sign out
+                </button>
+              </form>
+              {% if account.account_status == "banned" or account.account_status == "inactive" %}
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="activate">
+                  <button class="admin-users-button admin-users-button--accent admin-users-button--action" type="submit">Reactivate account</button>
+                </form>
+              {% else %}
+                <details class="admin-user-ban">
+                  <summary class="admin-users-button admin-users-button--danger admin-users-button--action">
+                    {% include "core/partials/icon.html" with name="ban" size=18 %}
+                    Ban account
+                  </summary>
+                  <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="ban">
+                    <label for="ban-reason">Reason for ban</label>
+                    <textarea id="ban-reason" name="reason" maxlength="500" required></textarea>
+                    <button class="admin-users-button admin-users-button--danger" type="submit">Confirm ban</button>
+                  </form>
+                </details>
+              {% endif %}
+              <p class="admin-user-card-detail__footnote">Banning blocks sign-in right away and asks for a reason. Actions are recorded in the audit log.</p>
+            {% else %}
+              <p class="admin-user-card-detail__footnote">You cannot perform account actions on your own account.</p>
+            {% endif %}
+          </section>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

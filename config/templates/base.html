@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/shell.css' %}">
   <link rel="stylesheet" href="{% static 'css/nav.css' %}">   {# NEW: classmate's header CSS, loaded after shell.css #}
+  <link rel="stylesheet" href="{% static 'css/scanner.css' %}">
   {% block page_css %}{% endblock %}
 </head>
 
@@ -48,12 +49,14 @@
   {% block bottom_nav %}
     {% include "components/bottom_nav.html" %}
   {% endblock %}
+  {% include "components/scanner_overlay.html" %}
 
   {% block footer %}{% endblock %}
 
   {# Self-hosted so it still loads from the offline cache #}
   <script src="{% static 'js/htmx.min.js' %}"></script>
   <script src="{% static 'js/nav.js' %}"></script>   {# NEW: drawer + notification popover logic #}
+  <script src="{% static 'js/scanner.js' %}"></script>
   {% block page_js %}{% endblock %}
 </body>
 </html>

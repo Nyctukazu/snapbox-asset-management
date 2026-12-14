@@ -1,12 +1,11 @@
 from datetime import datetime
-from functools import wraps
 
-from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from accounts.admin_mode import ADMIN_MODE_EXPIRES
+from accounts.decorators import admin_mode_required
 
 # ---------------------------------------------------------------------------
 # TODO: replace the placeholder analytics/audit data below with real queries.
@@ -40,21 +39,6 @@ def _format_remaining(expires_ts):
     remaining = max(0, int(expires_ts - timezone.now().timestamp()))
     minutes, seconds = divmod(remaining, 60)
     return f"{minutes:02d}:{seconds:02d}"
-
-
-def admin_mode_required(view):
-    @wraps(view)
-    @login_required
-    def wrapped(request, *args, **kwargs):
-        if not request.user.can_enter_admin_mode:
-            return redirect("core:home")
-        expires_at = request.session.get(ADMIN_MODE_EXPIRES, 0)
-        if timezone.now().timestamp() >= expires_at:
-            request.session.pop(ADMIN_MODE_EXPIRES, None)
-            return redirect("accounts:admin_enter")
-        return view(request, *args, **kwargs)
-
-    return wrapped
 
 
 @admin_mode_required
@@ -104,7 +88,7 @@ def dashboard(request):
                 "meta": "Oldest: 2 days",
                 "meta_tone": "warn",
                 "sparkline": "core/img/admin/sparkline-pending.svg",
-                "href": "#",
+                "href": f"{_safe_url('accounts:admin_users')}?status=pending",
             },
             {
                 "key": "banned",
@@ -154,10 +138,10 @@ def dashboard(request):
                     "meta": "Oldest: 2 days",
                     "suggestion": "Suggested: review the oldest request first",
                     "secondary_label": "Review",
-                    "secondary_href": "#",
+                    "secondary_href": _safe_url("accounts:admin_users"),
                     "primary_label": "Approve all",
                     "primary_action": "approve_all",
-                    "href": "#",
+                    "href": _safe_url("accounts:admin_users"),
                 },
                 {
                     "id": "self-assigned",

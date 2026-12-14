@@ -1,5 +1,5 @@
 {% comment %}
-Floating bottom navigation + scanner FAB.
+Floating bottom navigation.
 Pass `active_nav` in the view context: home | inventory | activity | menu
 TODO: swap each "#" for the real {% url %} once those pages exist.
 {% endcomment %}
@@ -17,7 +17,9 @@ TODO: swap each "#" for the real {% url %} once those pages exist.
   <a href="{% url 'core:menu' %}" class="bottom-nav__item{% if active_nav == 'menu' %} is-active{% endif %}">
     {% include "core/partials/icon.html" with name="menu" size=24 %}<span>Menu</span>
   </a>
-  <a href="#" class="bottom-nav__scan" aria-label="Scan asset QR code">
+  <button type="button" class="bottom-nav__scan" data-open-scanner
+          aria-label="Scan asset QR code" aria-haspopup="dialog"
+          aria-controls="scanner-overlay" aria-expanded="false">
     {% include "core/partials/icon.html" with name="qr" size=34 %}
-  </a>
+  </button>
 </nav>

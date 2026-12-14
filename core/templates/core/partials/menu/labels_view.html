@@ -1,0 +1,185 @@
+<section class="subview-page" id="manageLabelsView" aria-label="Manage Labels" hidden>
+  {% include "core/partials/menu/subview_topbar.html" with title="Security" %}
+  <header class="subview-page__topbar">
+    <button type="button" class="subview-page__back" data-back-to-menu aria-label="Back to menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+    </button>
+    <h1 class="subview-page__title">Manage Labels</h1>
+  </header>
+
+  <div class="labels-stats">
+    <div class="labels-stat-card">
+      <span class="labels-stat-card__num" id="unusedQrCount">99657</span>
+      <span class="labels-stat-card__label">Unused QR codes</span>
+    </div>
+    <div class="labels-stat-card">
+      <span class="labels-stat-card__num" id="usedQrCount">342</span>
+      <span class="labels-stat-card__label">Used QR codes</span>
+    </div>
+  </div>
+
+  <div class="labels-mode-toggle" role="tablist" aria-label="Label selection mode">
+    <button type="button" class="labels-mode-btn is-active" data-mode="range" aria-selected="true">By range</button>
+    <button type="button" class="labels-mode-btn" data-mode="selected" id="selectedModeBtn" aria-selected="false">Selected (2)</button>
+  </div>
+
+  <div class="labels-range-panel" id="labelRangePanel">
+    <div class="labels-range-grid">
+      <div class="export-filter">
+        <label for="labelFromInput" class="export-filter__label">From</label>
+        <input type="text" id="labelFromInput" class="export-input" value="SB-000120">
+      </div>
+      <div class="export-filter">
+        <label for="labelToInput" class="export-filter__label">To</label>
+        <input type="text" id="labelToInput" class="export-input" value="SB-000140">
+      </div>
+    </div>
+
+    <span class="subview-page__section">Include</span>
+    <div class="labels-include-pills" id="labelIncludeGroup">
+      <button type="button" class="labels-pill is-active" data-include="unused" aria-pressed="true">Unused</button>
+      <button type="button" class="labels-pill" data-include="used" aria-pressed="false">Used</button>
+    </div>
+  </div>
+
+  <div class="tool-search">
+    <span class="tool-search__icon" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="7"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+    </span>
+    <input
+      type="search"
+      id="labelSearchInput"
+      class="tool-search__input"
+      placeholder="Search QR code or asset"
+      aria-label="Search QR code or asset"
+    >
+  </div>
+
+  <div class="labels-filter-pills" id="labelStatusFilterGroup">
+    <button type="button" class="labels-filter-pill is-active" data-filter="all">All</button>
+    <button type="button" class="labels-filter-pill" data-filter="unused">Unused</button>
+    <button type="button" class="labels-filter-pill" data-filter="used">Used</button>
+  </div>
+
+  <h2 class="subview-page__section" id="qrLabelsHeading">QR LABELS · 2 SELECTED</h2>
+
+  <ul class="subview-page__card" id="qrLabelsList">
+    <li class="qr-label-row" data-code="SB-00128" data-status="unused" data-search="SB-00128 Unused">
+      <label class="qr-label-row__check-wrap">
+        <input type="checkbox" class="qr-label-row__checkbox" checked>
+        <span class="qr-label-row__box" aria-hidden="true"></span>
+      </label>
+      <span class="qr-label-row__qr" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="14" width="3" height="3"></rect>
+          <line x1="20" y1="14" x2="20" y2="17"></line>
+          <line x1="14" y1="20" x2="20" y2="20"></line>
+        </svg>
+      </span>
+      <span class="qr-label-row__info">
+        <span class="qr-label-row__code">SB-00128</span>
+      </span>
+      <span class="qr-badge qr-badge--unused">Unused</span>
+    </li>
+
+    <li class="qr-label-row" data-code="SB-00129" data-status="unused" data-search="SB-00129 Unused">
+      <label class="qr-label-row__check-wrap">
+        <input type="checkbox" class="qr-label-row__checkbox" checked>
+        <span class="qr-label-row__box" aria-hidden="true"></span>
+      </label>
+      <span class="qr-label-row__qr" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="14" width="3" height="3"></rect>
+          <line x1="20" y1="14" x2="20" y2="17"></line>
+          <line x1="14" y1="20" x2="20" y2="20"></line>
+        </svg>
+      </span>
+      <span class="qr-label-row__info">
+        <span class="qr-label-row__code">SB-00129</span>
+      </span>
+      <span class="qr-badge qr-badge--unused">Unused</span>
+    </li>
+
+    <li class="qr-label-row" data-code="SB-00130" data-status="unused" data-search="SB-00130 Unused">
+      <label class="qr-label-row__check-wrap">
+        <input type="checkbox" class="qr-label-row__checkbox">
+        <span class="qr-label-row__box" aria-hidden="true"></span>
+      </label>
+      <span class="qr-label-row__qr" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="14" width="3" height="3"></rect>
+          <line x1="20" y1="14" x2="20" y2="17"></line>
+          <line x1="14" y1="20" x2="20" y2="20"></line>
+        </svg>
+      </span>
+      <span class="qr-label-row__info">
+        <span class="qr-label-row__code">SB-00130</span>
+      </span>
+      <span class="qr-badge qr-badge--unused">Unused</span>
+    </li>
+
+    <li class="qr-label-row" data-code="SB-00087" data-status="used" data-search="SB-00087 Laptop Yadah Room Used">
+      <label class="qr-label-row__check-wrap">
+        <input type="checkbox" class="qr-label-row__checkbox">
+        <span class="qr-label-row__box" aria-hidden="true"></span>
+      </label>
+      <span class="qr-label-row__qr" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="14" width="3" height="3"></rect>
+          <line x1="20" y1="14" x2="20" y2="17"></line>
+          <line x1="14" y1="20" x2="20" y2="20"></line>
+        </svg>
+      </span>
+      <span class="qr-label-row__info">
+        <span class="qr-label-row__code">SB-00087</span>
+        <span class="qr-label-row__meta">Laptop · Yadah Room</span>
+      </span>
+      <span class="qr-badge qr-badge--used">Used</span>
+    </li>
+
+    <li class="qr-label-row" data-code="SB-00042" data-status="used" data-search="SB-00042 Projector Storage Room 1 Used">
+      <label class="qr-label-row__check-wrap">
+        <input type="checkbox" class="qr-label-row__checkbox">
+        <span class="qr-label-row__box" aria-hidden="true"></span>
+      </label>
+      <span class="qr-label-row__qr" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="14" width="3" height="3"></rect>
+          <line x1="20" y1="14" x2="20" y2="17"></line>
+          <line x1="14" y1="20" x2="20" y2="20"></line>
+        </svg>
+      </span>
+      <span class="qr-label-row__info">
+        <span class="qr-label-row__code">SB-00042</span>
+        <span class="qr-label-row__meta">Projector · Storage Room 1</span>
+      </span>
+      <span class="qr-badge qr-badge--used">Used</span>
+    </li>
+  </ul>
+
+  <p class="subview-page__desc labels-footer-note">
+    Used labels can be reprinted if a label is damaged or unreadable.
+  </p>
+
+  <button type="button" class="primary-cta-btn" id="previewPdfBtn">Preview PDF</button>
+</section>

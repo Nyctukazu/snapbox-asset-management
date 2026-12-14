@@ -1,6 +1,10 @@
+import uuid
+
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils.crypto import salted_hmac
 
 
 class Role(models.Model):
@@ -66,10 +70,32 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser):
     """Logs in with email. No username. Roles come from UserRole."""
 
+    STATUS_PENDING = "pending"
+    STATUS_ACTIVE = "active"
+    STATUS_INACTIVE = "inactive"
+    STATUS_BANNED = "banned"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_ACTIVE, "Active"),
+        (STATUS_INACTIVE, "Inactive"),
+        (STATUS_BANNED, "Banned"),
+    ]
+
     email = models.EmailField(max_length=254, unique=True)
     first_name = models.CharField(max_length=50)
     last_name = models.CharField(max_length=50)
     is_active = models.BooleanField(default=True)
+    account_status = models.CharField(
+        max_length=10,
+        choices=STATUS_CHOICES,
+        default=STATUS_ACTIVE,
+        db_index=True,
+    )
+    session_version = models.UUIDField(
+        default=uuid.uuid4,
+        null=True,
+        editable=False,
+    )
     # Restricted account: can only view, never holds operational roles.
     is_viewer_only = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -94,6 +120,20 @@ class User(AbstractBaseUser):
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
 
+    def get_session_auth_hash(self, secret=None):
+        auth_hash = super()._get_session_auth_hash(secret=secret)
+        if self.session_version is None:
+            return auth_hash
+        return salted_hmac(
+            "accounts.User.session_auth_hash",
+            f"{auth_hash}:{self.session_version}",
+            secret=secret,
+        ).hexdigest()
+
+    def get_session_auth_fallback_hash(self):
+        for secret in settings.SECRET_KEY_FALLBACKS:
+            yield self.get_session_auth_hash(secret=secret)
+
     # --- role helpers (cached per instance, so one query per request) ---
 
     def _role_cache(self):
@@ -113,7 +153,11 @@ class User(AbstractBaseUser):
     @property
     def can_enter_admin_mode(self):
         """True if the user holds at least one admin role."""
-        return self.is_active and any(r.is_admin for r in self._role_cache())
+        return (
+            self.is_active
+            and self.account_status == self.STATUS_ACTIVE
+            and any(r.is_admin for r in self._role_cache())
+        )
 
     def has_permission_code(self, code):
         if self.is_superadmin:

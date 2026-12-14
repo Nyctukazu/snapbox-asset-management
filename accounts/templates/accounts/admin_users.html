@@ -1,0 +1,111 @@
+{% extends "admin_base.html" %}
+{% load static %}
+
+{% block title %}User Control{% endblock %}
+{% block body_class %}has-shell has-shell--admin admin-user-shell{% endblock %}
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/admin_users.css' %}">
+{% endblock %}
+{% block menu_drawer %}{% endblock %}
+
+{% block content %}
+<div class="admin-users-page">
+  <header class="admin-users-heading">
+    <h1>USER CONTROL</h1>
+  </header>
+
+  {% for message in messages %}
+    <p class="admin-users-message admin-users-message--{{ message.tags }}" role="status">{{ message }}</p>
+  {% endfor %}
+
+  <div class="admin-users-tools">
+    <form class="admin-users-search" method="get" action="{% url 'accounts:admin_users' %}">
+      <span class="admin-users-search__icon">{% include "core/partials/icon.html" with name="search" size=20 %}</span>
+      <input type="hidden" name="status" value="{{ status }}">
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <label class="sr-only" for="admin-user-search">Search name or email</label>
+      <input id="admin-user-search" name="q" type="search" value="{{ query }}" placeholder="Search name or email">
+      <button class="sr-only" type="submit">Search users</button>
+    </form>
+
+    <details class="admin-users-filter">
+      <summary aria-label="Open user filters" title="Filter and sort users">
+        {% include "core/partials/icon.html" with name="filter" size=20 %}
+      </summary>
+      <form class="admin-users-filter__panel" method="get" action="{% url 'accounts:admin_users' %}">
+        <h2>Filter users</h2>
+        <input type="hidden" name="status" value="{{ status }}">
+        <input type="hidden" name="q" value="{{ query }}">
+        <fieldset>
+          <legend>Sort by</legend>
+          {% for option in sort_options %}
+            <label class="admin-users-sort-option">
+              <input type="radio" name="sort" value="{{ option.key }}"{% if sort == option.key %} checked{% endif %}>
+              <span>{{ option.label }}</span>
+              <span class="admin-users-sort-option__check" aria-hidden="true">{% include "core/partials/icon.html" with name="check" size=18 %}</span>
+            </label>
+          {% endfor %}
+        </fieldset>
+        <div class="admin-users-filter__actions">
+          <button type="submit" class="admin-users-button admin-users-button--accent">Apply filters</button>
+          <a href="?status={{ status }}&amp;q={{ query|urlencode }}">Reset</a>
+        </div>
+        <p>Pending accounts always stay in their own section.</p>
+      </form>
+    </details>
+  </div>
+
+  <nav class="admin-users-status-tabs" aria-label="Filter users by account status">
+    {% for filter in status_filters %}
+      <a href="?status={{ filter.key }}&amp;q={{ query|urlencode }}&amp;sort={{ sort }}"
+         {% if status == filter.key %}aria-current="page"{% endif %}
+         class="{% if status == filter.key %}is-active{% endif %}">{{ filter.label }} <span>{{ filter.count }}</span></a>
+    {% endfor %}
+  </nav>
+
+  {% if status == "all" or status == "pending" %}
+    <section class="admin-users-section" aria-labelledby="pending-accounts-title">
+      <header class="admin-users-section__heading admin-users-section__heading--pending">
+        <h2 id="pending-accounts-title">PENDING APPROVAL</h2>
+        <span>{{ pending_count }}</span>
+        <i aria-hidden="true"></i>
+      </header>
+      {% if pending_users %}
+        <div class="admin-users-list">
+          {% for account in pending_users %}
+            {% include "accounts/partials/admin_user_card.html" with account=account is_pending=True %}
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="admin-users-empty">No pending account requests.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if status != "pending" %}
+    <section class="admin-users-section admin-users-section--accounts" aria-labelledby="accounts-title">
+      <header class="admin-users-section__heading" id="accounts-title">
+        <h2>ACCOUNTS</h2>
+        <span class="admin-users-section__count">{{ account_count }}</span>
+        <i aria-hidden="true"></i>
+        <p>Sort: {{ sort_label }}</p>
+      </header>
+      {% if account_users %}
+        <div class="admin-users-list">
+          {% for account in account_users %}
+            {% include "accounts/partials/admin_user_card.html" with account=account %}
+          {% endfor %}
+        </div>
+        <footer class="admin-users-footer">
+          <p>Showing {{ shown_count }} of {{ account_count }}</p>
+          {% if has_more %}
+            <a href="?status={{ status }}&amp;q={{ query|urlencode }}&amp;sort={{ sort }}&amp;limit={{ next_limit }}">Load more</a>
+          {% endif %}
+        </footer>
+      {% else %}
+        <p class="admin-users-empty">No accounts match your filters.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+{% endblock %}
