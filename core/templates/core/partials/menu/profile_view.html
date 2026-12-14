@@ -14,11 +14,11 @@
 
     <div class="profile-page__photo-row">
       <div class="profile-page__avatar-wrap">
-        <div class="profile-page__avatar" id="profileAvatar" data-initials="{{ user.initials|default:'LC' }}" aria-hidden="true">
+        <div class="profile-page__avatar" id="profileAvatar" data-initials="{{ user.initials }}" aria-hidden="true">
           {% if user.avatar_url %}
             <img src="{{ user.avatar_url }}" alt="" class="profile-page__avatar-img">
           {% else %}
-            <span>{{ user.initials|default:"LC" }}</span>
+            <span>{{ user.initials }}</span>
           {% endif %}
         </div>
         <label class="profile-page__cam-badge" title="Upload photo" aria-label="Upload photo">
@@ -46,7 +46,7 @@
         id="id_first_name"
         name="first_name"
         class="profile-page__input"
-        value="{{ user.first_name|default:'Laurence Ryan Cruz' }}"
+        value="{{ user.first_name }}"
       >
     </div>
 
@@ -57,7 +57,7 @@
         id="id_last_name"
         name="last_name"
         class="profile-page__input"
-        value="{{ user.last_name|default:'Laurence Ryan Cruz' }}"
+        value="{{ user.last_name }}"
       >
     </div>
 
@@ -68,7 +68,7 @@
         id="id_email"
         name="email"
         class="profile-page__input"
-        value="{{ user.email|default:'laurenceryancruz@gmail.com' }}"
+        value="{{ user.email }}"
       >
     </div>
 

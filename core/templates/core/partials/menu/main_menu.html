@@ -11,10 +11,10 @@
   <h1 class="menu-page__title">Main Menu</h1>
 
   <header class="menu-page__profile">
-    <div class="menu-page__avatar" aria-hidden="true">{{ user.initials|default:"LC" }}</div>
+    <div class="menu-page__avatar" aria-hidden="true">{{ user.initials }}</div>
     <div class="menu-page__identity">
-      <p class="menu-page__name">{{ user.get_full_name|default:user.email|default:"Laurence Ryan Cruz" }}</p>
-      <p class="menu-page__email">{{ user.email|default:"laurenceryancruz@gmail.com" }}</p>
+      <p class="menu-page__name">{{ user.full_name|default:user.email }}</p>
+      <p class="menu-page__email">{{ user.email }}</p>
     </div>
   </header>
 

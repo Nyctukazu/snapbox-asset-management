@@ -92,7 +92,7 @@
       <div class="nav-user">
         <span class="avatar-circle" aria-hidden="true">{{ user.initials }}</span>
         <span class="nav-user__meta">
-          <span class="nav-user__name">{{ user.get_full_name|default:user.email }}</span>
+          <span class="nav-user__name">{{ user.full_name|default:user.email }}</span>
           <span class="nav-user__email">{{ user.email }}</span>
         </span>
       </div>

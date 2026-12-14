@@ -243,11 +243,11 @@
       {% if user.avatar %}
         <img src="{{ user.avatar.url }}" alt="">
       {% else %}
-        {{ user.initials|default:"LC" }}
+        {{ user.initials }}
       {% endif %}
     </div>
     <div class="user-menu__identity">
-      <p class="user-menu__name">{{ user.get_full_name|default:user.email }}</p>
+      <p class="user-menu__name">{{ user.full_name|default:user.email }}</p>
       <p class="user-menu__email">{{ user.email }}</p>
     </div>
   </a>
@@ -255,7 +255,7 @@
 </nav>
 
 {% if user.is_authenticated %}
-<div id="inline-settings-root" data-user-initials="{{ user.initials|default:'LC' }}">
+<div id="inline-settings-root" data-user-initials="{{ user.initials }}">
   <!-- ==================== LOCATION ADD / EDIT MODAL ==================== -->
   <div class="inline-loc-modal" id="inline-loc-form-modal" role="dialog" aria-modal="true" aria-labelledby="inline-loc-modal-title" hidden>
     <div class="inline-loc-modal__backdrop" data-close-loc-modal></div>
@@ -369,7 +369,7 @@
         {% csrf_token %}
         <p class="inline-loc-modal__eyebrow">STEP 2 OF 2</p>
         <h2 class="inline-loc-modal__title">Enter email verification code</h2>
-        <p class="inline-admin-modal__sub">We sent a 6-digit code to {{ user.email|default:"laurenceryancruz@gmail.com" }}.</p>
+        <p class="inline-admin-modal__sub">We sent a 6-digit code to {{ user.email }}.</p>
 
         <div class="inline-profile__field inline-admin-modal__field">
           <label class="inline-profile__label" for="inline_admin_code">Verification code</label>
@@ -433,7 +433,7 @@
                     {% if user.avatar %}
                       <img src="{{ user.avatar.url }}" alt="">
                     {% else %}
-                      <span>{{ user.initials|default:"LC" }}</span>
+                      <span>{{ user.initials }}</span>
                     {% endif %}
                   </div>
                   <span class="inline-profile__avatar-dot" aria-hidden="true"></span>
@@ -456,7 +456,7 @@
               <div class="inline-profile__field">
                 <label class="inline-profile__label" for="inline_full_name">Full name</label>
                 <input type="text" id="inline_full_name" name="full_name" class="inline-profile__input"
-                       value="{{ user.get_full_name }}" placeholder="Enter your full name" required>
+                       value="{{ user.full_name }}" placeholder="Enter your full name" required>
               </div>
 
               <div class="inline-profile__field">

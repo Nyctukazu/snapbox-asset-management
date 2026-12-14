@@ -120,6 +120,16 @@ class User(AbstractBaseUser):
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
 
+    def get_full_name(self):
+        return self.full_name
+
+    @property
+    def initials(self):
+        parts = [p for p in (self.first_name, self.last_name) if p]
+        if parts:
+            return "".join(p[0] for p in parts[:2]).upper()
+        return (self.email[:2] or "SB").upper()
+
     def get_session_auth_hash(self, secret=None):
         auth_hash = super()._get_session_auth_hash(secret=secret)
         if self.session_version is None:
