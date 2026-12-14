@@ -28,7 +28,7 @@
     </div>
     <div class="hero__health">
       <small>Asset health</small>
-      <strong>{{ status.stop2 }}%</strong>
+      <strong>{{ health_pct }}%</strong>
       <small>{{ kpis.attention }} need attention</small>
     </div>
   </section>
@@ -42,13 +42,13 @@
 
   <!-- KPIs -->
   <section class="kpis" aria-label="Asset overview">
-    <a href="#" class="kpi"><span class="kpi__label">Total Assets</span>
+    <a href="{% url 'assets:inventory' %}" class="kpi"><span class="kpi__label">Total Assets</span>
       <span class="kpi__row"><span class="kpi__value">{{ kpis.total }}</span><span class="kpi__chev">›</span></span></a>
-    <a href="#" class="kpi"><span class="kpi__label">Available</span>
+    <a href="{% url 'assets:inventory' %}?status=available" class="kpi"><span class="kpi__label">Available</span>
       <span class="kpi__row"><span class="kpi__value">{{ kpis.available }}</span><span class="kpi__chev">›</span></span></a>
-    <a href="#" class="kpi"><span class="kpi__label">Checked Out</span>
+    <a href="{% url 'assets:inventory' %}?status=checked_out" class="kpi"><span class="kpi__label">Checked Out</span>
       <span class="kpi__row"><span class="kpi__value">{{ kpis.checked_out }}</span><span class="kpi__chev">›</span></span></a>
-    <a href="#" class="kpi"><span class="kpi__label">Needs Attention</span>
+    <a href="{% url 'assets:inventory' %}?condition=needs_repair" class="kpi"><span class="kpi__label">Needs Attention</span>
       <span class="kpi__row"><span class="kpi__value">{{ kpis.attention }}</span>
         {% include "core/partials/icon.html" with name="warning" size=20 %}<span class="kpi__chev">›</span></span></a>
   </section>
@@ -57,8 +57,9 @@
   <section class="quick" aria-labelledby="qa-title">
     <h2 class="h3" id="qa-title">Quick actions</h2>
     <div class="quick__grid">
-      <a href="#" class="qa">{% include "core/partials/icon.html" with name="edit" size=24 %}<span>Manage Labels</span></a>
-      <a href="#" class="qa">{% include "core/partials/icon.html" with name="export" size=24 %}<span>Export Reports</span></a>
+      <a href="{% url 'assets:inventory' %}" class="qa">{% include "core/partials/icon.html" with name="inventory" size=24 %}<span>Inventory</span></a>
+      <a href="{% url 'custody:custodian' %}" class="qa">{% include "core/partials/icon.html" with name="users" size=24 %}<span>Custodians</span></a>
+      <a href="{% url 'integrity:activity' %}" class="qa">{% include "core/partials/icon.html" with name="activity" size=24 %}<span>Activity</span></a>
       {% if can_use_admin_mode %}
       <a href="{% url 'accounts:admin_enter' %}" class="qa qa--admin">{% include "core/partials/icon.html" with name="admin" size=24 %}<span>Admin Mode</span></a>
       {% endif %}
@@ -69,13 +70,12 @@
   <section class="card card--audit home__audit" aria-labelledby="audit-title">
     <div class="card__head">
       <h2 class="h3" id="audit-title">Audit coverage</h2>
-      <a href="#" class="audit__link">Audit log →</a>
+      <a href="{% url 'integrity:activity' %}" class="audit__link">Audit log →</a>
     </div>
-    {% widthratio audit.percent 100 status.total as audit_covered %}
     <div class="audit__stat">
       <p class="big">{{ audit.percent }}%</p>
       <p class="muted small">of assets verified in the last {{ audit.days }} days</p>
-      <p class="small"><span class="accent">{{ audit_covered }}</span> of {{ status.total }} assets covered</p>
+      <p class="small"><span class="accent">{{ audit.covered }}</span> of {{ kpis.total }} assets covered</p>
     </div>
     <div class="heatmap-wrap">
       <div class="heatmap__range"><span>10 weeks ago</span><span>This week</span></div>
@@ -142,17 +142,21 @@
       <li><span class="due__name">{{ r.name }}</span>
         <span class="track"><span class="track__fill" style="width: {{ r.width }}%"></span></span>
         <strong class="due__count">{{ r.count }}</strong></li>
+      {% empty %}
+      <li class="muted small">All assets have been verified recently.</li>
       {% endfor %}
     </ul>
-    <p class="note note--block">{{ verification_total }} assets are approaching their verification date.</p>
+    <p class="note note--block">{{ verification_total }} asset{{ verification_total|pluralize }} due for verification.</p>
   </section>
 
   <!-- Needs attention -->
   <section class="panel home__attention" aria-labelledby="attn-title">
-    <header class="panel__head"><h2 id="attn-title">Needs Attention</h2><a href="#">View all</a></header>
+    <header class="panel__head"><h2 id="attn-title">Needs Attention</h2><a href="{% url 'assets:inventory' %}?condition=needs_repair">View all</a></header>
     {% for asset in needs_attention %}
       {% include "core/partials/asset_row.html" %}
       {% if not forloop.last %}<hr class="divider">{% endif %}
+    {% empty %}
+      <p class="note note--block">No assets currently need attention.</p>
     {% endfor %}
   </section>
 
@@ -164,7 +168,7 @@
     </div>
 
     <section class="panel" id="panel-recent" role="tabpanel" aria-labelledby="tab-recent">
-      <header class="panel__head"><h2>Recent Activity</h2><a href="#">View all</a></header>
+      <header class="panel__head"><h2>Recent Activity</h2><a href="{% url 'integrity:activity' %}">View all</a></header>
       {% for entry in recent_activity %}
       <article class="activity">
         <p class="activity__time">{{ entry.time }}</p>
@@ -180,13 +184,23 @@
         {% for asset in entry.assets %}{% include "core/partials/asset_row.html" %}{% endfor %}
       </article>
       {% if not forloop.last %}<hr class="divider">{% endif %}
+      {% empty %}
+      <p class="note note--block">No recent activity yet.</p>
       {% endfor %}
     </section>
 
     <section class="panel" id="panel-audit" role="tabpanel" aria-labelledby="tab-audit" hidden>
-      <header class="panel__head"><h2>Audit Activity</h2><a href="#">View all</a></header>
-      {# TODO: load via HTMX → hx-get="{% url 'integrity:audit_feed' %}" hx-trigger="revealed" #}
+      <header class="panel__head"><h2>Audit Activity</h2><a href="{% url 'integrity:activity' %}?filter=assets">View all</a></header>
+      {% for entry in audit_activity %}
+      <article class="activity">
+        <p class="activity__time">{{ entry.time }}</p>
+        <h3 class="activity__title">{{ entry.title }}</h3>
+        {% for asset in entry.assets %}{% include "core/partials/asset_row.html" %}{% endfor %}
+      </article>
+      {% if not forloop.last %}<hr class="divider">{% endif %}
+      {% empty %}
       <p class="note note--block">No audit activity to show yet.</p>
+      {% endfor %}
     </section>
   </div>
 

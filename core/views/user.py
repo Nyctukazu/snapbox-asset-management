@@ -1,18 +1,30 @@
-from datetime import datetime
+from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
 from django.shortcuts import render
+from django.utils import timezone
 
-# ---------------------------------------------------------------------------
-# TODO: replace the placeholder data below with real queries.
-# Keep this view as the *only* place that talks to other modules
-# (assets, custody, integrity, operations) so those apps never import core.
-# ---------------------------------------------------------------------------
+from assets.models import Asset
+from custody.models import Holder
+from integrity.models import ActivityLog
 
 
 ROLE_KINDS = {
     "Inventory Manager": "inventory-manager",
     "Assignment Officer": "assignment-officer",
+}
+
+KNOWN_CHIPS = {"available", "checked_out", "needs_repair", "unusable", "damaged", "good"}
+
+ACTION_LABELS = {
+    "custody.checkout": "Checked out an asset",
+    "custody.checkin": "Checked in an asset",
+    "asset.verify": "Verified an asset in place",
+    "asset.audit": "Audited an asset",
+    "asset.update": "Updated asset details",
+    "asset.register": "Registered a new asset",
+    "asset.move": "Moved an asset",
 }
 
 
@@ -29,7 +41,7 @@ def _role_chips(user):
 
 
 def _greeting(now=None):
-    hour = (now or datetime.now()).hour
+    hour = (now or timezone.localtime()).hour
     if hour < 12:
         return "Good morning"
     if hour < 18:
@@ -37,20 +49,124 @@ def _greeting(now=None):
     return "Good evening"
 
 
-def _heatmap():
-    """10 weeks x 7 days. Level 0-4 (0 = no verification, 4 = most)."""
-    a = [1, 4, 3, 2, 1, 4, 3]
-    b = [4] * 7
-    c = [3, 4, 1, 2, 3, 4, 1]
-    d = [2, 4, 2, 4, 2, 4, 2]
-    return [a, b, c, d, a, b, c, d, a, b]
+def _asset_icon(name):
+    lower = (name or "").lower()
+    for needle, icon in (
+        ("tripod", "tripod"),
+        ("camera", "camera"),
+        ("dslr", "camera"),
+        ("phone", "phone"),
+        ("samsung", "phone"),
+        ("iphone", "phone"),
+        ("mic", "mic"),
+        ("projector", "projector"),
+        ("chair", "chair"),
+        ("laptop", "laptop"),
+        ("macbook", "laptop"),
+        ("speaker", "speaker"),
+        ("monitor", "monitor"),
+        ("television", "monitor"),
+    ):
+        if needle in lower:
+            return icon
+    return "inventory"
 
 
-def _status_breakdown(available, checked_out, attention):
-    total = available + checked_out + attention
+def _format_asset_row(asset):
+    return {
+        "name": asset.model,
+        "tag": asset.unit_number,
+        "code": asset.unit_number,
+        "icon": _asset_icon(asset.model),
+        "location": asset.location or "",
+        "chips": [c for c in (asset.status, asset.condition) if c in KNOWN_CHIPS],
+    }
+
+
+def _build_heatmap(now):
+    """10 weeks x 7 days of verification/audit activity. Level 0-4."""
+    today = timezone.localdate(now)
+    start_day = today - timedelta(days=69)
+    start_dt = timezone.make_aware(
+        timezone.datetime.combine(start_day, timezone.datetime.min.time()),
+        timezone.get_current_timezone(),
+    )
+    counts = {}
+    for logged_at in ActivityLog.objects.filter(
+        action__in=("asset.verify", "asset.audit"),
+        logged_at__gte=start_dt,
+    ).values_list("logged_at", flat=True):
+        day = timezone.localdate(logged_at)
+        counts[day] = counts.get(day, 0) + 1
+
+    weeks = []
+    for week_idx in range(10):
+        week = []
+        for day_idx in range(7):
+            day = start_day + timedelta(days=week_idx * 7 + day_idx)
+            n = counts.get(day, 0)
+            level = 0 if n == 0 else 1 if n == 1 else 2 if n == 2 else 3 if n <= 4 else 4
+            week.append(level)
+        weeks.append(week)
+    return weeks
+
+
+def _build_utilization(now, total_assets, current_checked_out):
+    """Last 6 months asset utilization bars backed by checkout logs + live state."""
+    local_now = timezone.localtime(now)
+    months = []
+    year, month = local_now.year, local_now.month
+    for offset in range(5, -1, -1):
+        m = month - offset
+        y = year
+        while m <= 0:
+            m += 12
+            y -= 1
+        months.append((y, m, timezone.datetime(y, m, 1).strftime("%b")))
+
+    first_y, first_m, _ = months[0]
+    start_dt = timezone.make_aware(
+        timezone.datetime(first_y, first_m, 1),
+        timezone.get_current_timezone(),
+    )
+    checkout_counts = {}
+    for logged_at in ActivityLog.objects.filter(
+        action="custody.checkout",
+        logged_at__gte=start_dt,
+    ).values_list("logged_at", flat=True):
+        local_dt = timezone.localtime(logged_at)
+        key = (local_dt.year, local_dt.month)
+        checkout_counts[key] = checkout_counts.get(key, 0) + 1
+
+    live_pct = round(current_checked_out / total_assets * 100) if total_assets else 0
+    bars = []
+    for i, (y, m, label) in enumerate(months):
+        is_current = i == len(months) - 1
+        if is_current:
+            pct = live_pct
+        elif total_assets:
+            pct = min(100, round(checkout_counts.get((y, m), 0) / total_assets * 100))
+        else:
+            pct = 0
+        bars.append({
+            "month": label,
+            "pct": pct,
+            "height": max(8, round(pct * 1.2)) if pct > 0 else 4,
+            "current": is_current,
+        })
+
+    avg = round(sum(b["pct"] for b in bars) / len(bars)) if bars else 0
+    prev_pct = bars[-2]["pct"] if len(bars) >= 2 else 0
+    diff = bars[-1]["pct"] - prev_pct
+    prev_label = bars[-2]["month"] if len(bars) >= 2 else "last month"
+    delta = f"{'+' if diff >= 0 else ''}{diff}% vs {prev_label}"
+    return {"average": avg, "delta": delta, "bars": bars}
+
+
+def _status_breakdown(available, checked_out, attention, total):
     pct = lambda n: round(n / total * 100) if total else 0  # noqa: E731
     p1 = pct(available)
-    p2 = p1 + pct(checked_out)
+    p2 = min(100, p1 + pct(checked_out))
     return {
         "total": total,
         "rows": [
@@ -63,88 +179,140 @@ def _status_breakdown(available, checked_out, attention):
     }
 
 
+def _build_activity_entries(logs):
+    logs = list(logs)
+    asset_ids = {log.entity_id for log in logs if log.entity == "asset"}
+    holder_ids = {
+        log.details.get("holder_id") or log.holder_id
+        for log in logs
+        if (log.details or {}).get("holder_id") or log.holder_id
+    }
+    assets_by_pk = Asset.objects.in_bulk(asset_ids)
+    holders_by_pk = Holder.objects.in_bulk(holder_ids)
+
+    entries = []
+    for log in logs:
+        details = log.details or {}
+        holder_id = details.get("holder_id") or log.holder_id
+        holder = holders_by_pk.get(holder_id)
+        asset = assets_by_pk.get(log.entity_id) if log.entity == "asset" else None
+
+        custodian = None
+        if holder is not None:
+            full_name = f"{holder.first_name} {holder.last_name}".strip()
+            initials = f"{holder.first_name[:1]}{holder.last_name[:1]}".upper() or "SB"
+            meta_parts = [p for p in (holder.ministry, holder.contact_number) if p]
+            custodian = {
+                "initials": initials,
+                "name": full_name,
+                "email": holder.email,
+                "meta": " · ".join(meta_parts),
+            }
+
+        actor_name = ""
+        if log.user_id and log.user is not None:
+            actor_name = log.user.full_name or log.user.email
+        base_title = ACTION_LABELS.get(
+            log.action, log.action.replace(".", " ").replace("_", " ").capitalize()
+        )
+        if custodian and log.action in ("custody.checkout", "custody.checkin"):
+            title = f"{base_title} ({custodian['name']})"
+        elif actor_name:
+            title = f"{actor_name}: {base_title}"
+        else:
+            title = base_title
+
+        local_dt = timezone.localtime(log.logged_at)
+        entries.append({
+            "time": local_dt.strftime("%b %d · %I:%M %p").lstrip("0"),
+            "title": title,
+            "custodian": custodian,
+            "assets": [_format_asset_row(asset)] if asset is not None else [],
+        })
+    return entries
+
+
 @login_required
 def home(request):
     user = request.user
+    now = timezone.now()
 
-    available, checked_out, attention = 11, 9, 5
+    active_assets = Asset.objects.filter(is_archived=False)
+    total = active_assets.count()
+    available = active_assets.filter(status="available").count()
+    checked_out = active_assets.filter(status="checked_out").count()
+    attention_qs = active_assets.filter(
+        Q(status="unusable") | Q(condition__in=("damaged", "needs_repair"))
+    )
+    attention = attention_qs.count()
+
     kpis = {
-        "total": available + checked_out + attention,
+        "total": total,
         "available": available,
         "checked_out": checked_out,
         "attention": attention,
     }
+    health_pct = round((total - attention) / total * 100) if total else 100
 
-    utilization = [
-        ("Jun", 43), ("Jul", 58), ("Aug", 51),
-        ("Sep", 74), ("Oct", 67), ("Nov", 82),
-    ]
-    utilization_bars = [
-        {"month": m, "pct": p, "height": round(p * 1.2), "current": i == len(utilization) - 1}
-        for i, (m, p) in enumerate(utilization)
-    ]
+    verified_cutoff = now - timedelta(days=90)
+    audit_covered = active_assets.filter(last_verified_at__gte=verified_cutoff).count()
+    audit_pct = round(audit_covered / total * 100) if total else 0
 
-    rooms = [("Media Room", 7), ("Storage A", 5), ("Main Hall", 4), ("Yadah Room", 2)]
-    top = max(count for _, count in rooms)
+    due_cutoff = now - timedelta(days=60)
+    due_qs = active_assets.filter(
+        Q(last_verified_at__isnull=True) | Q(last_verified_at__lt=due_cutoff)
+    )
+    verification_total = due_qs.count()
+    room_rows = list(
+        due_qs.values("location")
+        .annotate(count=Count("pk"))
+        .order_by("-count", "location")[:4]
+    )
+    top_room_count = max((r["count"] for r in room_rows), default=0)
     verification_due = [
-        {"name": n, "count": c, "width": round(c / top * 100)} for n, c in rooms
+        {
+            "name": (r["location"] or "").strip() or "Unassigned location",
+            "count": r["count"],
+            "width": round(r["count"] / top_room_count * 100) if top_room_count else 0,
+        }
+        for r in room_rows
     ]
+
+    needs_attention = [
+        _format_asset_row(a)
+        for a in attention_qs.order_by("-created_at", "unit_number")[:5]
+    ]
+
+    recent_logs = ActivityLog.objects.select_related("user").order_by("-logged_at", "-pk")[:5]
+    audit_logs = (
+        ActivityLog.objects.select_related("user")
+        .filter(action__in=("asset.verify", "asset.audit"))
+        .order_by("-logged_at", "-pk")[:5]
+    )
 
     context = {
         "active_nav": "home",
-        "greeting": _greeting(),
+        "greeting": _greeting(now),
         "display_name": user.first_name or user.email,
-        "unread_notifications": 3,
+        "unread_notifications": 0,
         "roles": _role_chips(user),
         # Admin Mode itself re-checks this and requires email verification.
         "can_use_admin_mode": user.can_enter_admin_mode,
         "kpis": kpis,
-        "audit": {"percent": 72, "days": 90, "heatmap": _heatmap()},
-        "status": _status_breakdown(available, checked_out, attention),
-        "utilization": {
-            "average": 63,
-            "delta": "+15% vs Oct",
-            "bars": utilization_bars,
+        "health_pct": health_pct,
+        "audit": {
+            "percent": audit_pct,
+            "covered": audit_covered,
+            "days": 90,
+            "heatmap": _build_heatmap(now),
         },
+        "status": _status_breakdown(available, checked_out, attention, total),
+        "utilization": _build_utilization(now, total, checked_out),
         "verification_due": verification_due,
-        "verification_total": 18,
-        "needs_attention": [
-            {"name": "HP Monitor", "tag": "SAM-00002", "icon": "monitor",
-             "location": "Storage Closet B", "chips": ["unusable", "damaged"]},
-            {"name": "Old Monitor", "tag": "SAM-03002", "icon": "monitor",
-             "location": "Yadah Room", "chips": ["unusable", "damaged"]},
-            {"name": "Canon DSLR Camera", "tag": "SAM-00031", "icon": "camera",
-             "location": "Media Room", "chips": ["available", "needs_repair"]},
-        ],
-        "recent_activity": [
-            {
-                "time": "6:35 AM",
-                "title": "Checked out an asset to Flora Mayumi Sakura",
-                "custodian": {
-                    "initials": "FS",
-                    "name": "Flora Mayumi Sakura",
-                    "email": "floramsakura@gmail.com",
-                    "meta": "Media Ministry · 0917 123 4567",
-                },
-                "assets": [
-                    {"name": "Samsung A53", "tag": "SAM-00012", "icon": "camera",
-                     "location": "", "chips": ["available", "good"]},
-                ],
-            },
-            {
-                "time": "7:01 AM",
-                "title": "Audited 3 assets",
-                "custodian": None,
-                "assets": [
-                    {"name": "HP Camera", "tag": "SAM-00531", "icon": "camera",
-                     "location": "Media Room", "chips": ["checked_out", "good"]},
-                    {"name": "Dell Monitor", "tag": "SAM-00532", "icon": "monitor",
-                     "location": "", "chips": ["available", "needs_repair"]},
-                    {"name": "Sony Monitor", "tag": "SAM-00533", "icon": "monitor",
-                     "location": "", "chips": ["available", "good"]},
-                ],
-            },
-        ],
+        "verification_total": verification_total,
+        "needs_attention": needs_attention,
+        "recent_activity": _build_activity_entries(recent_logs),
+        "audit_activity": _build_activity_entries(audit_logs),
     }
     return render(request, "core/home.html", context)
 
