@@ -6,7 +6,6 @@
 {% include "components/desktop_nav.html" with active_nav="inventory" %}
 {% endblock %}
 {% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}">{% endblock %}
-{% block footer %}{% endblock %}
 {% block content %}
 <section class="ae"><header class="ad-head"><a class="ad-back" href="{{ cancel_url }}" aria-label="Cancel editing"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></a><h1>Asset<span class="ad-desktop"> — Edit</span></h1></header>
 <form method="post" class="ae-form">{% csrf_token %}{{ form.non_field_errors }}

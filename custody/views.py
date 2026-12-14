@@ -612,5 +612,6 @@ def custodian_edit(request, pk):
         return redirect("custody:custodian_detail", pk=pk)
     return render(request, "custody/custodian_edit.html", {
         "form": form, "holder_pk": pk,
+        "active_nav": "custodian",
         "initials": (holder.first_name[:1]+holder.last_name[:1]).upper(),
     })

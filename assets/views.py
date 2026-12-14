@@ -328,6 +328,7 @@ def asset_detail(request, code):
 
     context = {
         "asset": asset,
+        "active_nav": "inventory",
         "can_edit_asset": can_edit_asset(request),
         "tabs": tabs,
         "tab": tab,
