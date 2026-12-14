@@ -4,7 +4,7 @@
     <ul class="menu__list">
       <li><a class="menu__link{% if active_nav == 'admin_dashboard' %} is-active{% endif %}" href="{% url 'core:admin_dashboard' %}">
         {% include "core/partials/icon.html" with name="dashboard" size=22 %}<span>Dashboard</span></a></li>
-      <li><a class="menu__link{% if active_nav == 'admin_users' %} is-active{% endif %}" href="#">
+      <li><a class="menu__link{% if active_nav == 'admin_users' %} is-active{% endif %}" href="{% url 'accounts:admin_users' %}"{% if active_nav == 'admin_users' %} aria-current="page"{% endif %}>
         {% include "core/partials/icon.html" with name="users" size=22 %}<span>User control</span></a></li>
       <li><a class="menu__link{% if active_nav == 'admin_activity' %} is-active{% endif %}" href="#">
         {% include "core/partials/icon.html" with name="activity" size=22 %}<span>System activities</span></a></li>

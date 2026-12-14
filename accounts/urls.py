@@ -2,13 +2,13 @@ from django.contrib.auth.views import LogoutView
 from django.urls import path
 from django.views.generic import TemplateView
 
+from .admin_views import admin_user_detail, admin_users
 from .views import (
     SnapBoxLoginView,
     SnapBoxRegisterView,
     accept_terms,
     admin_enter,
     admin_exit,
-    admin_password,
     admin_verify,
 )
 
@@ -19,8 +19,9 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("admin/enter/", admin_enter, name="admin_enter"),
     path("admin/verify/", admin_verify, name="admin_verify"),
-    path("admin/password/", admin_password, name="admin_password"),
     path("admin/exit/", admin_exit, name="admin_exit"),
+    path("admin/users/", admin_users, name="admin_users"),
+    path("admin/users/<int:user_id>/", admin_user_detail, name="admin_user_detail"),
     path("register/", SnapBoxRegisterView.as_view(), name="register"),
     path("terms/", TemplateView.as_view(template_name="accounts/terms.html"), name="terms"),
     path("accept-terms/", accept_terms, name="accept_terms"),

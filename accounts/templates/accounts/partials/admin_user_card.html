@@ -1,0 +1,53 @@
+{% load static %}
+<article class="admin-user-card">
+  <a class="admin-user-card__main" href="{% url 'accounts:admin_user_detail' account.pk %}?status={{ status }}&amp;q={{ query|urlencode }}&amp;sort={{ sort }}">
+    <span class="admin-user-card__avatar" aria-hidden="true">
+      {% if account.first_name %}{{ account.first_name|slice:":1"|upper }}{% endif %}{% if account.last_name %}{{ account.last_name|slice:":1"|upper }}{% endif %}
+    </span>
+    <span class="admin-user-card__body">
+      <span class="admin-user-card__name-row">
+        <strong>{{ account.full_name|default:account.email }}</strong>
+        {% if account.pk == request.user.pk %}<span class="admin-user-card__you">You</span>{% endif %}
+        <span class="admin-user-card__chevron">{% include "core/partials/icon.html" with name="chev" size=20 %}</span>
+      </span>
+      {% if is_pending %}
+        <span class="admin-user-status admin-user-status--pending">
+          <img src="{% static 'core/img/admin/icon-clock.svg' %}" alt="">
+          Pending
+        </span>
+        <span class="admin-user-card__meta">Asked {{ account.request_age }}</span>
+      {% else %}
+        <span class="admin-user-status admin-user-status--{{ account.account_status }}">
+          {% if account.account_status == "active" %}
+            <img src="{% static 'core/img/admin/icon-check-pass.svg' %}" alt="">
+          {% elif account.account_status == "banned" %}
+            {% include "core/partials/icon.html" with name="ban" size=12 %}
+          {% endif %}
+          {{ account.get_account_status_display }}
+        </span>
+        <span class="admin-user-card__meta">
+          {% if account.last_login %}Seen {{ account.last_login|timesince }} ago{% else %}Never signed in{% endif %}
+        </span>
+        {% if account.roles.all %}
+          <span class="admin-user-card__roles">
+            {% for role in account.roles.all %}<span>{{ role.name }}</span>{% endfor %}
+          </span>
+        {% endif %}
+      {% endif %}
+    </span>
+  </a>
+  {% if is_pending and can_manage_accounts %}
+    <div class="admin-user-card__quick-actions">
+      <form method="post" action="{% url 'accounts:admin_user_detail' account.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="approve">
+        <button class="admin-users-button admin-users-button--accent" type="submit">Approve</button>
+      </form>
+      <form method="post" action="{% url 'accounts:admin_user_detail' account.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reject">
+        <button class="admin-users-button admin-users-button--outline" type="submit">Reject</button>
+      </form>
+    </div>
+  {% endif %}
+</article>
