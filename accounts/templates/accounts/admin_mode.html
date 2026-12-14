@@ -3,42 +3,99 @@
 
 {% block title %}Admin Mode{% endblock %}
 {% block page_css %}
-  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/css/auth.css' %}">
 {% endblock %}
+
 {% block content %}
 <div class="admin-mode-overlay">
-  <section class="admin-mode-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-mode-title">
-    <a class="admin-mode-close" href="{% url 'core:home' %}" aria-label="Close">×</a>
-    <div class="auth-card__header">
-      {% if stage == "password" %}
-        <h1 class="auth-card__title" id="admin-mode-title">Enter Admin Mode</h1>
-        <p class="auth-card__subtitle">Confirm your password to continue.</p>
-      {% elif stage == "verify" %}
-        <h1 class="auth-card__title" id="admin-mode-title">Verify your email</h1>
-        <p class="auth-card__subtitle">Enter the 6-digit code sent to {{ request.user.email }}.</p>
+  <section class="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-mode-title">
+
+    <div class="admin-dialog__steps" aria-hidden="true">
+      <span class="admin-dialog__step is-active"></span>
+      <span class="admin-dialog__step{% if stage == 'verify' %} is-active{% endif %}"></span>
+    </div>
+    <p class="admin-dialog__eyebrow">Step {% if stage == "verify" %}2{% else %}1{% endif %} of 2</p>
+
+    <div class="admin-dialog__icon">
+      {% if stage == "verify" %}
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 8 8 6 8-6"/>
+        </svg>
+      {% else %}
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3 5 5.5v6c0 4.2 2.9 7.6 7 9.5 4.1-1.9 7-5.3 7-9.5v-6L12 3Z"/>
+          <circle cx="12" cy="10.5" r="2"/><path d="M8.5 16c.6-1.5 1.9-2.3 3.5-2.3s2.9.8 3.5 2.3"/>
+        </svg>
       {% endif %}
     </div>
 
-    {% if error %}<p class="admin-mode-error" role="alert">{{ error }}</p>{% endif %}
-    <form method="post" class="auth-form">
-      {% csrf_token %}
+    <div class="auth-card__header">
       {% if stage == "verify" %}
-        <label class="admin-mode-label" for="admin-code">Verification code</label>
-        <input class="admin-mode-input" id="admin-code" name="code" type="text"
-               inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"
-               maxlength="6" required autofocus>
-        <label class="admin-mode-trust">
-          <input type="checkbox" name="trust_browser">
-          <span>Trust this browser for 7 days</span>
-        </label>
-        <button type="submit" class="btn btn--primary btn--full">Verify code</button>
+        <h1 class="auth-card__title" id="admin-mode-title">Verify your email</h1>
+        <p class="auth-card__subtitle">We sent a 6-digit code to {{ request.user.email }}</p>
       {% else %}
-        <label class="admin-mode-label" for="admin-password">Password</label>
-        <input class="admin-mode-input" id="admin-password" name="password" type="password"
-               autocomplete="current-password" required autofocus>
+        <h1 class="auth-card__title" id="admin-mode-title">Enter admin mode</h1>
+        <p class="auth-card__subtitle">Enter your admin password to continue.</p>
+      {% endif %}
+    </div>
+
+    {% if error %}<p class="admin-dialog__error" role="alert">{{ error }}</p>{% endif %}
+
+    <form method="post" class="auth-form" id="admin-mode-form">
+      {% csrf_token %}
+
+      {% if stage == "verify" %}
+        <input type="hidden" name="code" id="admin-code">
+
+        <div class="code-inputs" role="group" aria-label="6-digit verification code">
+          {% for i in "123456" %}
+            <input class="code-input" type="text" inputmode="numeric" pattern="[0-9]" maxlength="1"
+                   aria-label="Digit {{ forloop.counter }}"
+                   {% if forloop.first %}autocomplete="one-time-code" autofocus{% else %}autocomplete="off"{% endif %}>
+          {% endfor %}
+        </div>
+
+        {% if resend_url %}
+          <p class="admin-dialog__hint">
+            <span id="resend-wait">Resend code in <span id="resend-timer">0:45</span></span>
+            <a id="resend-link" class="auth-link" href="{{ resend_url }}" hidden>Resend code</a>
+          </p>
+        {% endif %}
+
+        <label class="auth-checkbox">
+          <input class="auth-checkbox__input" type="checkbox" name="trust_browser">
+          <span class="auth-checkbox__box"></span>
+          <span class="auth-checkbox__label">Trust this browser for 7 days</span>
+        </label>
+
+        <button type="submit" class="btn btn--primary btn--full">Verify</button>
+        <a class="btn btn--ghost btn--full" href="{% url 'core:home' %}">Back</a>
+
+      {% else %}
+        <div class="input-field">
+          <label class="admin-dialog__label" for="admin-password">Password</label>
+          <div class="input-field__inner">
+            <svg class="input-field__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 10V7a4 4 0 0 1 8 0v3"/><rect x="3" y="10" width="18" height="10" rx="2.5"/>
+              <path d="M8 15h.01M12 15h.01M16 15h.01" stroke-width="2.4"/>
+            </svg>
+            <input class="input-field__control" id="admin-password" name="password" type="password"
+                   placeholder="Password" autocomplete="current-password" required autofocus>
+            <button type="button" class="input-field__toggle" id="toggle-password"
+                    aria-label="Show password" aria-pressed="false">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
         <button type="submit" class="btn btn--primary btn--full">Continue</button>
+        <a class="btn btn--ghost btn--full" href="{% url 'core:home' %}">Cancel</a>
       {% endif %}
     </form>
   </section>
 </div>
+
+<script src="{% static 'accounts/js/auth.js' %}" defer></script>
 {% endblock %}
