@@ -1,0 +1,131 @@
+<section class="subview-page" id="manageLocationsView" aria-label="Manage Locations" hidden>
+  {% include "core/partials/menu/subview_topbar.html" with title="Security" %}
+  <header class="subview-page__topbar">
+    <button type="button" class="subview-page__back" data-back-to-menu aria-label="Back to menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+    </button>
+    <h1 class="subview-page__title">Manage Locations</h1>
+  </header>
+
+  <div class="tool-search">
+    <span class="tool-search__icon" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="7"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+    </span>
+    <input
+      type="search"
+      id="locationSearchInput"
+      class="tool-search__input"
+      placeholder="Search locations"
+      aria-label="Search locations"
+    >
+  </div>
+
+  <div class="locations-toolbar">
+    <h2 class="subview-page__section locations-toolbar__count" id="locationsCountLabel">LOCATIONS (3)</h2>
+    <button type="button" class="locations-add-btn" id="addLocationBtn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+      <span>Add location</span>
+    </button>
+  </div>
+
+  <ul class="subview-page__card" id="locationsList">
+    <li class="location-row" data-name="Yadah Room" data-desc="" data-assets="24">
+      <span class="subview-page__icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"></path>
+          <circle cx="12" cy="9.5" r="2.5"></circle>
+        </svg>
+      </span>
+      <span class="location-row__info">
+        <span class="location-row__name">Yadah Room</span>
+        <span class="location-row__meta">24 assets</span>
+      </span>
+      <div class="location-row__actions">
+        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-location aria-label="Edit Yadah Room" title="Edit">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"></path>
+            <path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+        </button>
+        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-location aria-label="Delete Yadah Room" title="Delete">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            <line x1="10" y1="11" x2="10" y2="17"></line>
+            <line x1="14" y1="11" x2="14" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </li>
+
+    <li class="location-row" data-name="Storage Room 1" data-desc="Second floor, near the stairs" data-assets="12">
+      <span class="subview-page__icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"></path>
+          <circle cx="12" cy="9.5" r="2.5"></circle>
+        </svg>
+      </span>
+      <span class="location-row__info">
+        <span class="location-row__name">Storage Room 1</span>
+        <span class="location-row__meta">12 assets</span>
+      </span>
+      <div class="location-row__actions">
+        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-location aria-label="Edit Storage Room 1" title="Edit">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"></path>
+            <path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+        </button>
+        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-location aria-label="Delete Storage Room 1" title="Delete">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            <line x1="10" y1="11" x2="10" y2="17"></line>
+            <line x1="14" y1="11" x2="14" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </li>
+
+    <li class="location-row" data-name="Storage Room 2" data-desc="" data-assets="8">
+      <span class="subview-page__icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"></path>
+          <circle cx="12" cy="9.5" r="2.5"></circle>
+        </svg>
+      </span>
+      <span class="location-row__info">
+        <span class="location-row__name">Storage Room 2</span>
+        <span class="location-row__meta">8 assets</span>
+      </span>
+      <div class="location-row__actions">
+        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-location aria-label="Edit Storage Room 2" title="Edit">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"></path>
+            <path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+        </button>
+        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-location aria-label="Delete Storage Room 2" title="Delete">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            <line x1="10" y1="11" x2="10" y2="17"></line>
+            <line x1="14" y1="11" x2="14" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </li>
+  </ul>
+
+  <p class="subview-page__desc locations-footer-note">
+    Edit a location to rename it, or delete it when it is no longer used.
+  </p>
+</section>

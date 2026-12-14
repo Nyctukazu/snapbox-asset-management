@@ -1,0 +1,55 @@
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+
+<div class="bottom-sheet" id="exportQrSheet" role="dialog" aria-modal="true" aria-labelledby="exportQrSheetTitle" hidden>
+  <div class="bottom-sheet__handle-wrap">
+    <span class="bottom-sheet__handle" aria-hidden="true"></span>
+  </div>
+  <h2 class="bottom-sheet__title" id="exportQrSheetTitle">Export QR labels</h2>
+  <p class="bottom-sheet__desc">Choose which labels to include in the printable PDF.</p>
+  <div class="bottom-sheet__actions">
+    <button type="button" class="sheet-btn sheet-btn--primary" id="generatePdfBtn">Generate PDF</button>
+    <button type="button" class="sheet-btn sheet-btn--outline" data-close-sheet>Cancel</button>
+  </div>
+</div>
+
+<div class="bottom-sheet" id="editLocationSheet" role="dialog" aria-modal="true" aria-labelledby="editLocationSheetTitle" hidden>
+  <div class="bottom-sheet__handle-wrap">
+    <span class="bottom-sheet__handle" aria-hidden="true"></span>
+  </div>
+  <h2 class="bottom-sheet__title" id="editLocationSheetTitle">Edit location</h2>
+  <form class="bottom-sheet__form" id="editLocationForm">
+    <div class="export-filter">
+      <label for="editLocationNameInput" class="export-filter__label">Location name</label>
+      <input type="text" id="editLocationNameInput" class="export-input" required>
+    </div>
+    <div class="export-filter">
+      <label for="editLocationDescInput" class="export-filter__label">Description (optional)</label>
+      <input type="text" id="editLocationDescInput" class="export-input" placeholder="e.g. Second floor, near the stairs">
+    </div>
+    <div class="bottom-sheet__actions">
+      <button type="submit" class="sheet-btn sheet-btn--primary">Save location</button>
+      <button type="button" class="sheet-btn sheet-btn--outline" data-close-sheet>Cancel</button>
+    </div>
+  </form>
+</div>
+
+<div class="bottom-sheet" id="deleteLocationSheet" role="dialog" aria-modal="true" aria-labelledby="deleteLocationSheetTitle" hidden>
+  <div class="bottom-sheet__handle-wrap">
+    <span class="bottom-sheet__handle" aria-hidden="true"></span>
+  </div>
+  <div class="sheet-warning-icon" aria-hidden="true">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+      <line x1="12" y1="9" x2="12" y2="13"></line>
+      <circle cx="12" cy="17" r="0.9" fill="currentColor"></circle>
+    </svg>
+  </div>
+  <h2 class="bottom-sheet__title bottom-sheet__title--center" id="deleteLocationSheetTitle">Delete Storage Room 2?</h2>
+  <p class="bottom-sheet__desc bottom-sheet__desc--center" id="deleteLocationSheetDesc">
+    This removes the location. The 8 assets assigned to it will need a new location.
+  </p>
+  <div class="bottom-sheet__actions">
+    <button type="button" class="sheet-btn sheet-btn--danger" id="confirmDeleteLocationBtn">Delete</button>
+    <button type="button" class="sheet-btn sheet-btn--outline" data-close-sheet>Cancel</button>
+  </div>
+</div>

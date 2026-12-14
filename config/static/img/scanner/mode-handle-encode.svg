@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="52" height="52" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Handle">
+<path id="Diamond" d="M26 3L49 26L26 49L3 26L26 3Z" fill="#FF8800" stroke-width="6" stroke-linejoin="round" stroke="#FF8800"/>
+<g id="icon/pencil">
+<path id="Vector" d="M26 32.6667H33.5M29.75 18.9167C30.0815 18.5851 30.5312 18.3989 31 18.3989C31.4688 18.3989 31.9185 18.5851 32.25 18.9167C32.5815 19.2482 32.7678 19.6978 32.7678 20.1667C32.7678 20.6355 32.5815 21.0851 32.25 21.4167L21.8333 31.8333L18.5 32.6667L19.3333 29.3333L29.75 18.9167Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF8F3"/>
+</g>
+</g>
+</svg>

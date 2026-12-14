@@ -1,0 +1,14 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="52" height="52" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Handle">
+<path id="Diamond" d="M26 3L49 26L26 49L3 26L26 3Z" fill="#FF8800" stroke-width="6" stroke-linejoin="round" stroke="#FF8800"/>
+<g id="icon/verify" clip-path="url(#clip0_0_10)">
+<path id="Vector" d="M34.3333 26C34.3333 30.6024 30.6024 34.3333 26 34.3333C21.3976 34.3333 17.6667 30.6024 17.6667 26C17.6667 21.3976 21.3976 17.6667 26 17.6667C30.6024 17.6667 34.3333 21.3976 34.3333 26Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF8F3"/>
+<path id="Vector_2" d="M23.5 26L25.1667 27.6667L28.5 24.3333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF8F3"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_10">
+<rect width="20" height="20" fill="white" transform="translate(16 16)"/>
+</clipPath>
+</defs>
+</svg>

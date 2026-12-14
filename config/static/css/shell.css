@@ -62,7 +62,8 @@
 .bottom-nav__scan {
   position: absolute; left: 50%; top: -28px; transform: translateX(-50%);
   width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--accent); color: var(--surface); box-shadow: 0 4px 6px rgb(88 42 99 / 0.35);
+  padding: 0; border: 0; background: var(--accent); color: var(--surface);
+  box-shadow: 0 4px 6px rgb(88 42 99 / 0.35); cursor: pointer;
 }
 
 /* ---- Admin Mode bottom nav ---- */

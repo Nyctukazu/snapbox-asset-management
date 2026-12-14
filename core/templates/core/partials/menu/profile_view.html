@@ -1,0 +1,117 @@
+<section class="profile-page" id="manageProfileView" aria-label="Manage Profile" hidden>
+  {% include "core/partials/menu/subview_topbar.html" with title="Security" %}
+  <header class="profile-page__topbar">
+    <button type="button" class="profile-page__back" data-back-to-menu aria-label="Back to menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+    </button>
+    <h1 class="profile-page__title">Manage Profile</h1>
+  </header>
+
+  <form method="post" enctype="multipart/form-data" class="profile-page__form" id="profileForm">
+    {% csrf_token %}
+
+    <div class="profile-page__photo-row">
+      <div class="profile-page__avatar-wrap">
+        <div class="profile-page__avatar" id="profileAvatar" data-initials="{{ user.initials|default:'LC' }}" aria-hidden="true">
+          {% if user.avatar_url %}
+            <img src="{{ user.avatar_url }}" alt="" class="profile-page__avatar-img">
+          {% else %}
+            <span>{{ user.initials|default:"LC" }}</span>
+          {% endif %}
+        </div>
+        <label class="profile-page__cam-badge" title="Upload photo" aria-label="Upload photo">
+          <input type="file" name="photo" id="profilePhotoInput" accept="image/*" hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </label>
+      </div>
+
+      <div class="profile-page__photo-actions">
+        <p class="profile-page__photo-label">Profile photo</p>
+        <div class="profile-page__photo-btns">
+          <button type="button" class="profile-page__btn-light" id="changePhotoBtn">Change photo</button>
+          <button type="button" class="profile-page__btn-outline" id="removePhotoBtn">Remove</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="profile-page__field">
+      <label for="id_first_name" class="profile-page__label">First name</label>
+      <input
+        type="text"
+        id="id_first_name"
+        name="first_name"
+        class="profile-page__input"
+        value="{{ user.first_name|default:'Laurence Ryan Cruz' }}"
+      >
+    </div>
+
+    <div class="profile-page__field">
+      <label for="id_last_name" class="profile-page__label">Last name</label>
+      <input
+        type="text"
+        id="id_last_name"
+        name="last_name"
+        class="profile-page__input"
+        value="{{ user.last_name|default:'Laurence Ryan Cruz' }}"
+      >
+    </div>
+
+    <div class="profile-page__field">
+      <label for="id_email" class="profile-page__label">Email</label>
+      <input
+        type="email"
+        id="id_email"
+        name="email"
+        class="profile-page__input"
+        value="{{ user.email|default:'laurenceryancruz@gmail.com' }}"
+      >
+    </div>
+
+    <div class="profile-page__meta-card">
+      <div class="profile-page__meta-heading">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+        </svg>
+        <span>Managed by an administrator</span>
+      </div>
+
+      <div class="profile-page__meta-block">
+        <span class="profile-page__meta-sub">Roles</span>
+        <ul class="profile-page__roles">
+          {% if user_roles %}
+            {% for role in user_roles %}
+              <li class="profile-page__role-item">
+                {% include "components/role_tag.html" with role=role %}
+              </li>
+            {% endfor %}
+          {% else %}
+            <li class="profile-page__role-item"><span class="role-pill role-pill--orange">Inventory Manager</span></li>
+            <li class="profile-page__role-item"><span class="role-pill role-pill--gold">Assignment Officer</span></li>
+            <li class="profile-page__role-item"><span class="role-pill role-pill--brown">Super Admin</span></li>
+          {% endif %}
+        </ul>
+      </div>
+
+      <div class="profile-page__status-row">
+        <span class="profile-page__meta-sub">Status</span>
+        <span class="profile-page__status-badge">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <span>{{ user_status|default:"Active" }}</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="profile-page__actions">
+      <button type="button" class="profile-page__cancel" data-back-to-menu>Cancel</button>
+      <button type="submit" class="profile-page__save">Save changes</button>
+    </div>
+  </form>
+</section>

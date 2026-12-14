@@ -1,0 +1,87 @@
+{% load static %}
+<div class="scanner-overlay" id="scanner-overlay" aria-hidden="true" hidden>
+  <div class="scanner-overlay__backdrop" data-close-scanner aria-hidden="true"></div>
+  <section class="scanner-sheet" role="dialog" aria-modal="true" aria-labelledby="scanner-sheet-title" tabindex="-1">
+    <div class="scanner-sheet__handle-wrap">
+      <button class="scanner-sheet__handle" type="button" data-close-scanner aria-label="Close scanner">
+        <span aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <h2 class="scanner-sheet__title" id="scanner-sheet-title">Scan an asset label</h2>
+    <div class="scanner-viewfinder" id="scanner-viewfinder" data-camera-state="idle">
+      <img class="scanner-viewfinder__camera" src="{% static 'img/scanner/camera.png' %}" alt="">
+      <video class="scanner-viewfinder__video" id="scanner-camera" autoplay muted playsinline aria-hidden="true"></video>
+      <div class="scanner-viewfinder__dim" aria-hidden="true"></div>
+      <img class="scanner-viewfinder__frame" src="{% static 'img/scanner/scan-frame.svg' %}" alt="" aria-hidden="true">
+      <span class="scanner-viewfinder__line" aria-hidden="true"></span>
+      <button class="scanner-flashlight" id="scanner-torch-button" type="button"
+              aria-label="Toggle flashlight" aria-pressed="false" title="Toggle flashlight" disabled>
+        <img src="{% static 'img/scanner/flashlight.svg' %}" alt="">
+      </button>
+      <div class="scanner-mode" id="scanner-mode-selector" data-mode="view">
+        <div class="scanner-mode__track" aria-hidden="true"></div>
+        <div class="scanner-mode__line" aria-hidden="true"></div>
+        <img class="scanner-mode__marker scanner-mode__marker--diamond" data-mode-marker="view" src="{% static 'img/scanner/stop-diamond.svg' %}" alt="">
+        <img class="scanner-mode__marker" data-mode-marker="encode" src="{% static 'img/scanner/stop.svg' %}" alt="">
+        <img class="scanner-mode__marker" data-mode-marker="check-in" src="{% static 'img/scanner/stop.svg' %}" alt="">
+        <img class="scanner-mode__marker" data-mode-marker="check-out" src="{% static 'img/scanner/stop.svg' %}" alt="">
+        <img class="scanner-mode__marker scanner-mode__marker--diamond" data-mode-marker="verify" src="{% static 'img/scanner/stop-diamond.svg' %}" alt="">
+        <span class="scanner-mode__handle">
+          <img id="scanner-mode-handle" src="{% static 'img/scanner/handle.svg' %}" alt="">
+        </span>
+        <span class="scanner-mode__label" id="scanner-mode-current-label" aria-hidden="true">
+          <img id="scanner-mode-current-icon" src="{% static 'img/scanner/mode-view.svg' %}" alt="">
+          <span id="scanner-mode-current-name">View</span>
+        </span>
+        <div class="scanner-mode__slider" id="scanner-mode-slider" role="slider" tabindex="0"
+             aria-label="Scanner mode" aria-orientation="vertical"
+             aria-valuemin="1" aria-valuemax="5" aria-valuenow="1" aria-valuetext="View"></div>
+        <div class="scanner-mode__options" id="scanner-mode-options" role="group"
+             aria-label="Choose scanner mode" aria-hidden="true" inert>
+          <button class="scanner-mode__option is-selected" type="button" data-mode-option="view" aria-pressed="true"
+                  data-mode-handle="{% static 'img/scanner/handle.svg' %}">
+            <img src="{% static 'img/scanner/mode-view.svg' %}"
+                 data-mode-icon-default="{% static 'img/scanner/mode-view.svg' %}"
+                 data-mode-icon-selected="{% static 'img/scanner/mode-view-selected.svg' %}" alt="">
+            <span>View</span>
+          </button>
+          <button class="scanner-mode__option" type="button" data-mode-option="encode" aria-pressed="false"
+                  data-mode-handle="{% static 'img/scanner/mode-handle-encode.svg' %}">
+            <img src="{% static 'img/scanner/mode-encode.svg' %}"
+                 data-mode-icon-default="{% static 'img/scanner/mode-encode.svg' %}"
+                 data-mode-icon-selected="{% static 'img/scanner/mode-encode-selected.svg' %}" alt="">
+            <span>Encode</span>
+          </button>
+          <button class="scanner-mode__option" type="button" data-mode-option="check-in" aria-pressed="false"
+                  data-mode-handle="{% static 'img/scanner/mode-handle-check-in.svg' %}">
+            <img src="{% static 'img/scanner/mode-check-in.svg' %}"
+                 data-mode-icon-default="{% static 'img/scanner/mode-check-in.svg' %}"
+                 data-mode-icon-selected="{% static 'img/scanner/mode-check-in-selected.svg' %}" alt="">
+            <span>Check in</span>
+          </button>
+          <button class="scanner-mode__option" type="button" data-mode-option="check-out" aria-pressed="false"
+                  data-mode-handle="{% static 'img/scanner/mode-handle-check-out.svg' %}">
+            <img src="{% static 'img/scanner/mode-check-out.svg' %}"
+                 data-mode-icon-default="{% static 'img/scanner/mode-check-out.svg' %}"
+                 data-mode-icon-selected="{% static 'img/scanner/mode-check-out-selected.svg' %}" alt="">
+            <span>Check out</span>
+          </button>
+          <button class="scanner-mode__option" type="button" data-mode-option="verify" aria-pressed="false"
+                  data-mode-handle="{% static 'img/scanner/mode-handle-verify.svg' %}">
+            <img src="{% static 'img/scanner/mode-verify.svg' %}"
+                 data-mode-icon-default="{% static 'img/scanner/mode-verify.svg' %}"
+                 data-mode-icon-selected="{% static 'img/scanner/mode-verify-selected.svg' %}" alt="">
+            <span>Verify</span>
+          </button>
+        </div>
+      </div>
+      <p class="scanner-camera-status" id="scanner-camera-status" role="status" aria-live="polite" hidden></p>
+    </div>
+    <div class="scanner-sheet__divider" aria-hidden="true"><span>or type the ID</span></div>
+    <form class="scanner-sheet__lookup" method="get" action="{% url 'assets:inventory' %}" role="search">
+      <input id="scanner-asset-id" type="text" name="q" placeholder="SAM-00123 or 00123" aria-label="Asset ID" autocomplete="off">
+      <button type="submit">Look up</button>
+    </form>
+  </section>
+</div>

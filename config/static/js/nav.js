@@ -1,6 +1,6 @@
 /* SnapBox · shared nav behaviour (loaded on every page from app base).
    Uses event delegation so it keeps working after HTMX swaps.
-   Page-specific code (scanner modal, date strip, etc.) stays in each page's JS. */
+   Feature overlays and page-specific behavior stay in their own scripts. */
 (function () {
   "use strict";
 
