@@ -26,6 +26,7 @@ urlpatterns = [
     path("assets/", include("assets.urls")),
     path("custody/", include("custody.urls")),
     path("integrity/", include("integrity.urls")),
+    path("operations/", include("operations.urls")),
     path("accounts/", include("accounts.urls")),
     path("offline/", views.offline, name="offline"),
 ]

@@ -21,6 +21,13 @@
 {% endblock %}
 {% block content %}
 <section class="ad">
+{% if messages %}
+<div class="ad-messages" role="status" aria-live="polite">
+  {% for message in messages %}
+    <p class="ad-message{% if message.tags %} ad-message--{{ message.tags }}{% endif %}">{{ message }}</p>
+  {% endfor %}
+</div>
+{% endif %}
 <header class="ad-head">
     <a href="{{ back_url }}"
    class="ad-back"
@@ -43,7 +50,7 @@
     </svg>
 
 </a>
-    <h1>Asset<span class="ad-desktop"> Information</span></h1>{% if can_edit_asset %}<a class="ad-edit-link" href="{% url 'assets:asset_edit' asset.code %}?tab={{ tab }}{{ navigation_query }}">{% include "core/partials/icon.html" with name="edit" size=18 %} Edit</a>{% else %}<button disabled>Edit</button>{% endif %}
+    <h1>Asset<span class="ad-desktop"> Information</span></h1>{% if can_edit_asset %}<a class="ad-edit-link" href="{% url 'assets:asset_edit' asset.code %}?tab={{ tab }}{{ navigation_query }}">{% include "core/partials/icon.html" with name="edit" size=18 %} Edit</a>{% endif %}
 </header>
 
 <div class="ad-layout"><div>
@@ -69,7 +76,21 @@
         <dt>Custodian</dt><dd>{% if asset.current %}
             <a href="{% url 'custody:custodian_detail' asset.current.holder.pk %}">{{ asset.current.holder.name }} ›</a>{% else %}None{% endif %}</dd></div><div><dt>Last verified</dt><dd>{{ asset.last_verified_at|date:'M j, Y'|default:'Not recorded' }}</dd></div></dl></section>
 <div class="ad-actions">
-    <button disabled>{% if asset.current %}Check in{% else %}Check out{% endif %}</button><button disabled>Verify</button><button disabled>QR label</button><button disabled>Report problem</button></div><p class="ad-note">Operational actions are not connected yet.</p></div>
+    {% if can_checkout_checkin %}
+      <a class="ad-action ad-action--primary" href="{% if asset.current %}{% url 'operations:asset_checkin' asset.code %}{% else %}{% url 'operations:asset_checkout' asset.code %}{% endif %}">{% if asset.current %}Check in{% else %}Check out{% endif %}</a>
+    {% endif %}
+    {% if can_verify_asset %}
+      <a class="ad-action ad-action--dark" href="{% url 'operations:asset_verify' asset.code %}">Verify</a>
+    {% endif %}
+    <a class="ad-action" href="?tab=label{{ navigation_query }}">QR label</a>
+    {% if can_report_problem %}
+      <a class="ad-action" href="{% url 'operations:asset_report_problem' asset.code %}">Report problem</a>
+    {% endif %}
+</div>
+{% if not can_checkout_checkin and not can_verify_asset and not can_report_problem %}
+  <p class="ad-note">View-only access. Contact an Inventory Manager or Assignment Officer for asset operations.</p>
+{% endif %}
+</div>
 <div>
     <nav class="ad-tabs" aria-label="Asset information tabs">{% for slug,title in tabs %}<a href="?tab={{ slug }}{{ navigation_query }}" {% if tab == slug %}class="active" aria-current="page"{% endif %}>{{ title }}</a>{% endfor %}</nav>
 {% if tab == 'custody' %}

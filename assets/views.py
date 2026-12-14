@@ -326,10 +326,28 @@ def asset_detail(request, code):
             "return_tab": return_tab,
         })
 
+    is_real_asset = db_asset is not None
+    can_checkout_checkin = (
+        is_real_asset
+        and request.user.is_active
+        and not request.user.is_viewer_only
+        and (request.user.is_superadmin or request.user.has_role(Role.ASSIGNMENT_OFFICER))
+    )
+    can_verify_asset = (
+        is_real_asset
+        and request.user.is_active
+        and not request.user.is_viewer_only
+        and (request.user.is_superadmin or request.user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER))
+    )
+    can_report_problem = can_verify_asset
+
     context = {
         "asset": asset,
         "active_nav": "inventory",
         "can_edit_asset": can_edit_asset(request),
+        "can_checkout_checkin": can_checkout_checkin,
+        "can_verify_asset": can_verify_asset,
+        "can_report_problem": can_report_problem,
         "tabs": tabs,
         "tab": tab,
         "back_url": back_url,
