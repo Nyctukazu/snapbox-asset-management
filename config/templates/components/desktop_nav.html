@@ -40,14 +40,18 @@
     </nav>
 
     <div class="desktop-nav__right">
-      {# search: plain GET everywhere, live HTMX filtering only on Activity #}
-      <form class="nav-search" method="get" action="{% url 'integrity:activity' %}" role="search">
+      {# search: scoped to current workspace (Activity, Custodians, or Inventory default) #}
+      <form class="nav-search" method="get"
+            action="{% if active_nav == 'activity' %}{% url 'integrity:activity' %}{% elif active_nav == 'custodian' or active_nav == 'custodians' %}{% url 'custody:custodian' %}{% else %}{% url 'assets:inventory' %}{% endif %}"
+            role="search">
         <button type="submit" class="nav-search__btn" aria-label="Search">
           <img src="{% static 'integrity/assets/icon-search.svg' %}" alt="" width="20" height="20">
         </button>
         <input
           id="activity-search-input" type="search" name="q" value="{{ query|default:'' }}"
-          placeholder="Search ID, asset, person" autocomplete="off" aria-label="Search ID, asset, person"
+          placeholder="{% if active_nav == 'activity' %}Search activity logs{% elif active_nav == 'custodian' or active_nav == 'custodians' %}Search custodians by name, email, ministry{% else %}Search asset ID, model, location, custodian{% endif %}"
+          autocomplete="off"
+          aria-label="{% if active_nav == 'activity' %}Search activity logs{% elif active_nav == 'custodian' or active_nav == 'custodians' %}Search custodians by name, email, ministry{% else %}Search asset ID, model, location, custodian{% endif %}"
           {% if active_nav == 'activity' %}
           hx-get="{% url 'integrity:activity' %}"
           hx-trigger="input changed delay:250ms, search"
@@ -65,21 +69,21 @@
                 aria-label="Notifications{% if unread_notifications %} ({{ unread_notifications }} unread){% endif %}"
                 aria-haspopup="true" aria-expanded="false" aria-controls="notif-popover">
             <img src="{% static 'integrity/assets/icon-bell.svg' %}" alt="" width="24" height="24">
-            {% if unread_notifications %}<span class="nav-notif-badge">{{ unread_notifications }}</span>{% endif %}
+            {% if unread_notifications %}<span class="nav-notif-badge" id="notif-badge">{{ unread_notifications }}</span>{% endif %}
         </button>
 
         <div class="notif-popover" id="notif-popover" hidden>
           <div class="notif-popover__head">
             <strong>Notifications</strong>
-            <button type="button" class="notif-popover__clear">Clear all</button>
+            <button type="button" class="notif-popover__clear" id="notif-clear-btn" data-clear-url="{% url 'core:notifications_clear' %}">Clear all</button>
           </div>
           <ul class="notif-popover__list">
             {% for n in notifications %}
             <li>
-              <button type="button" class="notif-popover__item">
+              <a href="{{ n.url }}" class="notif-popover__item">
                 <span class="notif-popover__title">{{ n.title }}</span>
                 <span class="notif-popover__time">{{ n.time }}</span>
-              </button>
+              </a>
             </li>
             {% empty %}
             <li><p class="notif-popover__empty">You're all caught up.</p></li>

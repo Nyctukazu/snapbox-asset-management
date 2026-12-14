@@ -80,11 +80,32 @@
       return;
     }
 
-    // "Mark read": hide the badge now; persist on the server later
-    // (TODO: replace with hx-post to a notifications endpoint)
-    if (t.closest("#notif-clear-btn")) {
+    // "Clear all": remove badge, empty list, and persist in session
+    const clearBtn = t.closest("#notif-clear-btn");
+    if (clearBtn) {
       const badge = $("#notif-badge");
       if (badge) badge.remove();
+      const toggleBtn = $("#notif-toggle-btn");
+      if (toggleBtn) toggleBtn.setAttribute("aria-label", "Notifications");
+      const list = $("#notif-popover .notif-popover__list");
+      if (list) {
+        list.innerHTML = '<li><p class="notif-popover__empty">You\'re all caught up.</p></li>';
+      }
+      const clearUrl = clearBtn.getAttribute("data-clear-url");
+      if (clearUrl) {
+        let csrfToken = "";
+        try {
+          const hxHeaders = JSON.parse(document.body.getAttribute("hx-headers") || "{}");
+          csrfToken = hxHeaders["X-CSRFToken"] || "";
+        } catch (error) {
+          csrfToken = "";
+        }
+        fetch(clearUrl, {
+          method: "POST",
+          headers: csrfToken ? { "X-CSRFToken": csrfToken } : {},
+          credentials: "same-origin",
+        }).catch(() => {});
+      }
       setNotif(false);
       return;
     }

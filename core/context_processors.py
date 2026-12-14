@@ -1,0 +1,40 @@
+from django.db.models import Q
+from django.urls import reverse
+
+from assets.models import Asset
+
+
+def build_user_notifications(request):
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
+        return []
+
+    cleared_ids = set(request.session.get("cleared_notification_ids", []))
+    assets = (
+        Asset.objects.filter(is_archived=False)
+        .filter(Q(status="unusable") | Q(condition__in=("damaged", "needs_repair")))
+        .only("id", "unit_number", "model", "status", "condition")
+        .order_by("-created_at", "unit_number")[:5]
+    )
+
+    items = []
+    for asset in assets:
+        notif_id = f"asset-{asset.pk}"
+        if notif_id in cleared_ids:
+            continue
+        reason = (asset.condition or asset.status or "attention").replace("_", " ").title()
+        items.append({
+            "id": notif_id,
+            "title": f"{asset.model} ({asset.unit_number}) needs attention",
+            "time": reason,
+            "url": reverse("assets:asset_detail", args=[asset.unit_number]),
+        })
+    return items
+
+
+def notifications_context(request):
+    items = build_user_notifications(request)
+    return {
+        "notifications": items,
+        "unread_notifications": len(items),
+    }

@@ -7,5 +7,6 @@ app_name = "core"
 urlpatterns = [
     path("", user.home, name="home"),
     path("menu/", user.menu, name="menu"),
+    path("notifications/clear/", user.clear_notifications, name="notifications_clear"),
     path("admin-mode/", admin.dashboard, name="admin_dashboard"),
 ]

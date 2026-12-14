@@ -2,10 +2,13 @@ from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from assets.models import Asset
+from core.context_processors import build_user_notifications
 from custody.models import Holder
 from integrity.models import ActivityLog
 
@@ -294,7 +297,6 @@ def home(request):
         "active_nav": "home",
         "greeting": _greeting(now),
         "display_name": user.first_name or user.email,
-        "unread_notifications": 0,
         "roles": _role_chips(user),
         # Admin Mode itself re-checks this and requires email verification.
         "can_use_admin_mode": user.can_enter_admin_mode,
@@ -328,3 +330,13 @@ def menu(request):
         "core/menu.html",
         {"active_nav": "menu", "user_roles": user_roles},
     )
+
+
+@login_required
+@require_POST
+def clear_notifications(request):
+    current_ids = [item["id"] for item in build_user_notifications(request)]
+    cleared = set(request.session.get("cleared_notification_ids", []))
+    cleared.update(current_ids)
+    request.session["cleared_notification_ids"] = sorted(cleared)
+    return HttpResponse(status=204)

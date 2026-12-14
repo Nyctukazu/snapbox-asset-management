@@ -12,7 +12,7 @@
 
   <header class="home__header">
     <h1 class="home__title">Home</h1>
-    <a href="#" class="icon-btn" aria-label="Notifications ({{ unread_notifications }} unread)">
+    <a href="{% url 'assets:inventory' %}?condition=needs_repair" class="icon-btn" aria-label="Notifications{% if unread_notifications %} ({{ unread_notifications }} unread){% endif %}">
       {% include "core/partials/icon.html" with name="bell" size=24 %}
       {% if unread_notifications %}<span class="badge">{{ unread_notifications }}</span>{% endif %}
     </a>
