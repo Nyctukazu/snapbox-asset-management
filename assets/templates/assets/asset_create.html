@@ -1,7 +1,10 @@
 {% extends "custody/custodian_base.html" %}
 {% load static %}
 {% block title %}Add Asset{% endblock %}
-{% block body_class %}has-shell custodian-page asset-info-page{% endblock %}
+{% block body_class %}has-shell has-topnav custodian-page asset-info-page{% endblock %}
+{% block header %}
+{% include "components/desktop_nav.html" with active_nav="inventory" %}
+{% endblock %}
 {% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}">{% endblock %}
 {% block footer %}{% endblock %}
 {% block content %}
