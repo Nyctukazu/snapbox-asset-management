@@ -179,3 +179,6 @@ if MAILERS['default']['BACKEND'] == 'django.core.mail.backends.smtp.EmailBackend
         'password': os.getenv("EMAIL_HOST_PASSWORD", ""),
         'use_tls': os.getenv("EMAIL_USE_TLS", "True") == "True",
     }
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"

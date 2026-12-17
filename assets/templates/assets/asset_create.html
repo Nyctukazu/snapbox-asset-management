@@ -7,32 +7,71 @@
 {% endblock %}
 {% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}">{% endblock %}
 {% block content %}
-<section class="ae">
+<section class="ae ae-create">
   <header class="ad-head">
-    <a class="ad-back" href="{% url 'assets:inventory' %}" aria-label="Back to inventory">‹</a>
+    <a class="ad-back" href="{% url 'assets:inventory' %}" aria-label="Back to inventory">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
     <h1>Add asset</h1>
   </header>
   {% if not categories_available %}
     <p class="ae-note">Add a category before creating an asset.</p>
     <div class="ae-actions"><a href="{% url 'assets:inventory' %}">Back to inventory</a></div>
   {% else %}
-    <form method="post" class="ae-form">
+    <form method="post" enctype="multipart/form-data" class="ae-form" id="asset-create-form">
       {% csrf_token %}
       {{ form.non_field_errors }}
-      <div class="ae-photo">
-        <span class="ad-photo">{% include 'core/partials/icon.html' with name="box" size=40 %}</span>
-        <strong>New asset</strong>
+      {{ form.status }}
+      <div class="ae-photo ae-photo-upload">
+        <span class="ad-photo ae-photo-preview" id="ae-photo-preview">
+          {% include 'core/partials/icon.html' with name="box" size=40 %}
+        </span>
+        <div class="ae-photo-copy">
+          <strong>Asset photo</strong>
+          <label class="ae-photo-button" for="{{ form.photo.id_for_label }}">
+            {% include 'core/partials/icon.html' with name="camera" size=18 %}
+            Add photo
+          </label>
+          {{ form.photo }}
+          {{ form.photo.errors }}
+          {% if demo_mode %}<small>Photo uploads are not saved in preview mode.</small>{% endif %}
+        </div>
       </div>
       {% for field in form %}
-        <div class="ae-field {% if field.name == 'condition' %}ae-condition{% endif %}">
-          {% if field.name == 'condition' %}
+        {% if field.name == "condition" %}
+          <div class="ae-field ae-condition">
             <span class="ae-label">Condition</span>
-          {% else %}
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-          {% endif %}
-          {{ field }}{{ field.errors }}
-        </div>
+            {{ field }}{{ field.errors }}
+          </div>
+        {% elif field.name == "category" %}
+          <div class="ae-field ae-category">
+            <label for="{{ field.id_for_label }}">Categories</label>
+            {{ field }}{{ field.errors }}
+          </div>
+        {% elif field.name == "photo" or field.name == "metadata" or field.name == "status" or field.name == "old_tag_number" %}
+        {% else %}
+          <div class="ae-field">
+            <label for="{{ field.id_for_label }}">
+              {{ field.label }}
+              {% if field.name == "unit_number" or field.name == "model" or field.name == "serial_number" or field.name == "location" or field.name == "warranty_expiry" %}<span class="ae-optional">(Optional)</span>{% endif %}
+            </label>
+            {{ field }}{{ field.errors }}
+          </div>
+        {% endif %}
       {% endfor %}
+      <section class="ae-metadata" aria-labelledby="ae-metadata-title">
+        <div class="ae-metadata-heading">
+          <h2 id="ae-metadata-title">Metadata</h2>
+          <button type="button" class="ae-add-pill" id="ae-add-metadata">
+            <span aria-hidden="true">+</span> Add
+          </button>
+        </div>
+        {{ form.metadata }}
+        {{ form.metadata.errors }}
+        <div class="ae-metadata-rows" id="ae-metadata-rows"></div>
+      </section>
       <div class="ae-actions">
         <a href="{% url 'assets:inventory' %}">Cancel</a>
         <button type="submit">Add asset</button>

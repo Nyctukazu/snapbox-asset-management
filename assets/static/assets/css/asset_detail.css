@@ -10,6 +10,7 @@
 .ad-panel{background:var(--surface);border-radius:20px;padding:16px;margin-bottom:14px}
 .ad-profile{display:flex;gap:14px;align-items:center;border-bottom:1px solid #d1cad0;padding-bottom:12px}
 .ad-photo{width:88px;height:88px;flex:none;background:var(--text-muted);color:var(--surface);border-radius:16px;display:grid;place-items:center}
+.ad-photo img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .ad h2{font-size:20px;overflow-wrap:anywhere}
 .ad-profile p{color:var(--text-muted);margin:5px 0}
 .ad dl{margin:0}.ad dl>div{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:18px}

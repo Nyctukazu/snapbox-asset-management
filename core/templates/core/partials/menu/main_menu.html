@@ -7,16 +7,29 @@
   id="mainMenuView"
   aria-label="Main menu"
   data-desktop-redirect="{{ u_home|default:'/' }}"
+  data-admin-url="{{ u_admin }}"
 >
   <h1 class="menu-page__title">Main Menu</h1>
 
-  <header class="menu-page__profile">
-    <div class="menu-page__avatar" aria-hidden="true">{{ user.initials }}</div>
-    <div class="menu-page__identity">
-      <p class="menu-page__name">{{ user.full_name|default:user.email }}</p>
-      <p class="menu-page__email">{{ user.email }}</p>
+    <header class="menu-page__profile">
+    <div class="menu-page__avatar" aria-hidden="true">
+        {% if user.first_name or user.last_name %}
+        {{ user.first_name|default_if_none:""|slice:":1"|upper }}{{ user.last_name|default_if_none:""|slice:":1"|upper }}
+        {% else %}
+        ?
+        {% endif %}
     </div>
-  </header>
+    <div class="menu-page__identity">
+        <p class="menu-page__name">
+        {% if user.first_name or user.last_name %}
+            {{ user.first_name|default_if_none:"" }} {{ user.last_name|default_if_none:"" }}
+        {% else %}
+            Anonymous
+        {% endif %}
+        </p>
+        <p class="menu-page__email">{{ user.email|default:"no email" }}</p>
+    </div>
+    </header>
 
   {% if user_roles %}
     <ul class="menu-page__tags" aria-label="Your roles">

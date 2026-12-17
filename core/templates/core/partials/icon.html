@@ -27,5 +27,8 @@
 {% elif name == "checkbox" %}<path d="M22 16V8C22 4.69 19.31 2 16 2H8C4.69 2 2 4.69 2 8V16C2 19.31 4.69 22 8 22H16C19.31 22 22 19.31 22 16Z" stroke="currentColor" stroke-width="2"/>
 {% elif name == "checkbox-checked" %}<path d="M16 1C17.83 1 19.49 1.7 20.74 2.85L19.32 4.26C18.44 3.48 17.28 3 16 3H8C5.24 3 3 5.24 3 8V16C3 18.76 5.24 21 8 21H16C18.76 21 21 18.76 21 16V8C21 7.24 20.83 6.53 20.53 5.88L22.01 4.41C22.64 5.46 23 6.69 23 8V16C23 19.87 19.87 23 16 23H8C4.13 23 1 19.87 1 16V8C1 4.13 4.13 1 8 1H16Z" fill="currentColor"/><path d="M5 14L8.29 17.29C8.68 17.68 9.32 17.68 9.71 17.29L23 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
 {% endif %}
+{% if name == "list" %}<path d="M8 6H21M8 12H21M8 18H21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/>
+{% elif name == "grid" %}<rect x="3" y="3" width="8" height="8" rx="1" stroke="currentColor" stroke-width="2"/><rect x="13" y="3" width="8" height="8" rx="1" stroke="currentColor" stroke-width="2"/><rect x="3" y="13" width="8" height="8" rx="1" stroke="currentColor" stroke-width="2"/><rect x="13" y="13" width="8" height="8" rx="1" stroke="currentColor" stroke-width="2"/>
+{% endif %}
 </svg>
 {% endif %}

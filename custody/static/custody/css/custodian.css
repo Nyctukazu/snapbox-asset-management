@@ -382,6 +382,53 @@ body.custodian-page {
     border-color: #FF8800;
 }
 
+@media (hover: none) and (pointer: coarse) {
+    .custodian-page .custodian-grid.is-grid-view {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .custodian-page .custodian-grid.is-grid-view .custodian-card {
+        min-height: 100%;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px;
+    }
+
+    .custodian-page .custodian-grid.is-grid-view .custodian-card__avatar {
+        flex-basis: 42px;
+        width: 42px;
+        height: 42px;
+    }
+
+    .custodian-page .custodian-grid.is-grid-view .custodian-card__info {
+        width: 100%;
+        gap: 8px;
+    }
+
+    .custodian-page .custodian-grid.is-grid-view .custodian-card__heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .custodian-page .custodian-grid.is-grid-view .custodian-card__name {
+        flex: 0 1 auto;
+        font-size: 14px;
+    }
+
+    .custodian-page .custodian-grid.is-grid-view .custodian-card__email,
+    .custodian-page .custodian-grid.is-grid-view .custodian-card__meta {
+        font-size: 11px;
+    }
+
+    .custodian-page .custodian-grid.is-grid-view .custodian-card__arrow {
+        align-self: flex-end;
+        margin-top: auto;
+    }
+}
+
 
 /* =========================================
    DESKTOP VIEWPORT

@@ -26,28 +26,24 @@ document.querySelectorAll(".inv-tools").forEach((toolbar) => {
   });
 });
 
-const desktopSplitPaneQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+document.querySelectorAll("[data-view-toggle]").forEach((toggle) => {
+  const list = document.getElementById(toggle.dataset.viewTarget);
+  const buttons = [...toggle.querySelectorAll("[data-view-mode]")];
+  if (!list || !buttons.length) return;
 
-document.addEventListener("click", (event) => {
-  if (
-    event.defaultPrevented ||
-    event.button !== 0 ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey
-  ) {
-    return;
-  }
-  if (!desktopSplitPaneQuery.matches) return;
-  const splitPane = document.querySelector(".inventory-details, .custodian-details");
-  if (!splitPane || window.getComputedStyle(splitPane).display === "none") return;
+  const setView = (mode) => {
+    if (mode !== "list" && mode !== "grid") return;
+    list.classList.toggle("is-grid-view", mode === "grid");
+    buttons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.viewMode === mode));
+    });
+  };
 
-  const card = event.target.closest("a[data-select-url]");
-  if (!card) return;
-  const selectUrl = card.getAttribute("data-select-url");
-  if (!selectUrl) return;
+  const selected = buttons.find((button) => button.getAttribute("aria-pressed") === "true");
+  setView(selected ? selected.dataset.viewMode : "list");
 
-  event.preventDefault();
-  window.location.assign(selectUrl);
+  toggle.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-view-mode]");
+    if (button && toggle.contains(button)) setView(button.dataset.viewMode);
+  });
 });

@@ -9,7 +9,6 @@
   var helpCenterView = document.getElementById("helpCenterView");
   var privacyPolicyView = document.getElementById("privacyPolicyView");
   var aboutUsView = document.getElementById("aboutUsView");
-  var adminModeView = document.getElementById("adminModeView");
 
   var subviews = [
     profileView,
@@ -21,7 +20,6 @@
     helpCenterView,
     privacyPolicyView,
     aboutUsView,
-    adminModeView,
   ].filter(Boolean);
 
   var sheetBackdrop = document.getElementById("sheetBackdrop");
@@ -151,17 +149,7 @@
     ) {
       event.preventDefault();
       openSubview(aboutUsView);
-    } else if (
-      text === "enter admin mode" ||
-      text === "admin mode" ||
-      href.indexOf("admin") !== -1
-    ) {
-      event.preventDefault();
-      if (typeof window.resetAdminModeFlow === "function") {
-        window.resetAdminModeFlow();
-      }
-      openSubview(adminModeView);
-    }
+    } 
   });
 
   document.querySelectorAll("[data-back-to-menu]").forEach(function (btn) {

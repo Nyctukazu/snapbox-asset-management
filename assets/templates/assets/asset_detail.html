@@ -57,7 +57,7 @@
 <section class="ad-panel">
     <div class="ad-profile">
         <span class="ad-photo">
-        {% include "core/partials/asset_icon.html" with asset=asset size=40 %}
+        {% if asset.photo_url %}<img src="{{ asset.photo_url }}" alt="">{% else %}{% include "core/partials/asset_icon.html" with asset=asset size=40 %}{% endif %}
         </span>
 <div>
         <h2>{{ asset.name }}</h2>
