@@ -25,3 +25,25 @@ document.querySelectorAll(".inv-tools").forEach((toolbar) => {
     openDisclosure.querySelector("summary").focus();
   });
 });
+
+document.querySelectorAll("[data-view-toggle]").forEach((toggle) => {
+  const list = document.getElementById(toggle.dataset.viewTarget);
+  const buttons = [...toggle.querySelectorAll("[data-view-mode]")];
+  if (!list || !buttons.length) return;
+
+  const setView = (mode) => {
+    if (mode !== "list" && mode !== "grid") return;
+    list.classList.toggle("is-grid-view", mode === "grid");
+    buttons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.viewMode === mode));
+    });
+  };
+
+  const selected = buttons.find((button) => button.getAttribute("aria-pressed") === "true");
+  setView(selected ? selected.dataset.viewMode : "list");
+
+  toggle.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-view-mode]");
+    if (button && toggle.contains(button)) setView(button.dataset.viewMode);
+  });
+});

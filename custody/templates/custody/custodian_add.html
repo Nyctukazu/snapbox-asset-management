@@ -1,23 +1,53 @@
 {% extends "custody/custodian_base.html" %}
+{% load static %}
 {% block title %}Add Custodian{% endblock %}
-{% block body_class %}has-shell custodian-page custodian-edit-page{% endblock %}
+{% block body_class %}has-shell custodian-page custodian-edit-page custodian-add-page{% endblock %}
+{% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'custody/css/custodian_add.css' %}">{% endblock %}
 {% block content %}
 <section class="ce-page">
   <header class="ce-header">
-    <a href="{% url 'custody:custodian' %}" aria-label="Back to custodians">‹</a>
-    <h1>ADD CUSTODIAN</h1>
+    <a href="{% url 'custody:custodian' %}" aria-label="Back to custodians">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+    <h1>Add Custodian</h1>
   </header>
   <form method="post" class="ce-form">
     {% csrf_token %}
     <div class="ce-photo">
-      <span class="ce-avatar">+</span>
-      <div><strong>NEW PROFILE</strong><small>Enter the custodian's contact details.</small></div>
+      <span class="ce-avatar">
+        {% include "core/partials/icon.html" with name="profile" size=42 %}
+        <span class="ce-avatar-camera">{% include "core/partials/icon.html" with name="camera" size=16 %}</span>
+      </span>
+      <div class="ce-photo-copy">
+        <strong>Profile photo</strong>
+        <button type="button" class="ce-photo-add" disabled>Add photo</button>
+        <small>Photo storage is not available yet.</small>
+      </div>
     </div>
     {{ form.non_field_errors }}
+    <div class="ce-name-row">
+      {% for field in form %}
+        {% if field.name == "first_name" or field.name == "last_name" %}
+          <div class="ce-field ce-field--{{ field.name }}">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}{{ field.errors }}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
     {% for field in form %}
-      <div class="ce-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+      {% if field.name == "email" or field.name == "contact_number" or field.name == "ministry" %}
+        <div class="ce-field ce-field--{{ field.name }}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}{{ field.errors }}
+        </div>
+      {% endif %}
     {% endfor %}
-    <p class="ce-note">Custodians are people who receive and hold assigned assets.</p>
+    <datalist id="ministry-options">
+      {% for ministry in ministry_choices %}<option value="{{ ministry }}">{% endfor %}
+    </datalist>
     <div class="ce-actions">
       <a href="{% url 'custody:custodian' %}">Cancel</a>
       <button type="submit">Add custodian</button>

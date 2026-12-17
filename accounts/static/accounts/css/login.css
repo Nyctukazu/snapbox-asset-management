@@ -474,6 +474,23 @@
   font: inherit;
 }
 
+.admin-mode-trust {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.admin-mode-trust input {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .admin-mode-error {
   margin: 0 0 1rem;
   color: var(--error-color);

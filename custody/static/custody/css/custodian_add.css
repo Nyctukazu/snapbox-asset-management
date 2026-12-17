@@ -1,0 +1,177 @@
+.custodian-add-page .ce-page {
+  width: min(100%, 393px);
+  max-width: 393px;
+  padding: 20px 22px calc(110px + env(safe-area-inset-bottom));
+  color: var(--text);
+}
+
+.custodian-add-page .ce-header {
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.custodian-add-page .ce-header a {
+  display: grid;
+  width: 36px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.custodian-add-page .ce-header svg {
+  width: 22px;
+  height: 22px;
+}
+
+.custodian-add-page .ce-header h1 {
+  font-size: 20px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.custodian-add-page .ce-form {
+  gap: 16px;
+}
+
+.custodian-add-page .ce-photo {
+  gap: 16px;
+  margin-bottom: 4px;
+}
+
+.custodian-add-page .ce-avatar {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  border: 0;
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.custodian-add-page .ce-avatar > .icon {
+  width: 42px;
+  height: 42px;
+}
+
+.custodian-add-page .ce-avatar-camera {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--text);
+}
+
+.custodian-add-page .ce-photo-copy {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+
+.custodian-add-page .ce-photo-copy strong {
+  font-size: 14px;
+  text-transform: none;
+}
+
+.custodian-add-page .ce-photo-copy small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.custodian-add-page .ce-photo-add {
+  min-height: 36px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.custodian-add-page .ce-photo-add:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.custodian-add-page .ce-name-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.custodian-add-page .ce-field {
+  gap: 7px;
+}
+
+.custodian-add-page .ce-field label {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.custodian-add-page .ce-field input,
+.custodian-add-page .ce-field select {
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.custodian-add-page .ce-field input[list] {
+  padding-right: 38px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text) 50%),
+    linear-gradient(135deg, var(--text) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 20px,
+    calc(100% - 10px) 20px;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.custodian-add-page .ce-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 2px -22px calc(-110px - env(safe-area-inset-bottom));
+  padding: 14px 22px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, var(--bg) 20%);
+}
+
+.custodian-add-page .ce-actions a,
+.custodian-add-page .ce-actions button {
+  min-height: 48px;
+  font-size: 14px;
+}
+
+.custodian-add-page .ce-actions button {
+  color: var(--text);
+}
+
+.custodian-add-page .ce-form > .errorlist,
+.custodian-add-page .ce-field .errorlist {
+  color: var(--error-color);
+  font-size: 12px;
+}
+
+@media (min-width: 768px) {
+  .custodian-add-page .ce-page {
+    width: auto;
+    max-width: 680px;
+    padding: 32px 24px 100px;
+  }
+
+  .custodian-add-page .ce-form {
+    background: var(--surface);
+    border-radius: 20px;
+    padding: 28px;
+  }
+
+  .custodian-add-page .ce-actions {
+    position: static;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+}

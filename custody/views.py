@@ -548,6 +548,14 @@ def custodian_add(request):
         raise PermissionDenied
 
     form = HolderCreateForm(request.POST if request.method == "POST" else None)
+    ministries = (
+        sorted({record["ministry"] for record in sample_records(request) if record["ministry"]})
+        if sample_mode()
+        else list(
+            Holder.objects.order_by("ministry")
+            .values_list("ministry", flat=True).distinct()
+        )
+    )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         if sample_mode():
@@ -575,6 +583,7 @@ def custodian_add(request):
     return render(request, "custody/custodian_add.html", {
         "form": form,
         "active_nav": "custodian",
+        "ministry_choices": ministries,
     })
 
 

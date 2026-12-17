@@ -102,6 +102,13 @@ class CustodianListAndCreateTests(TestCase):
         self.assertEqual(holder.ministry, "New Ministry")
         self.assertIsNotNone(holder.created_at)
 
+    def test_custodian_add_renders_profile_photo_and_ministry_suggestions(self):
+        response = self.client.get(reverse("custody:custodian_add"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Photo storage is not available yet.")
+        self.assertContains(response, 'list="ministry-options"')
+
     @override_settings(DEBUG=True, CUSTODIAN_USE_SAMPLE_DATA=True)
     def test_custodian_create_keeps_preview_record_in_session(self):
         response = self.client.post(

@@ -10,6 +10,7 @@ from .label_display import label_context
 from .repair_display import repair_context
 from .activity_display import activity_context
 from urllib.parse import urlencode
+from uuid import uuid4
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, get_object_or_404
 from django.http import Http404
@@ -96,7 +97,43 @@ def real_asset(asset):
             current = row
         else:
             past.append(row)
-    return present(asset.unit_number, asset.model, asset.category.name, asset.status, asset.condition, current, past, location=asset.location, last_verified_at=asset.last_verified_at, serial_number=asset.serial_number, old_tag_number=asset.old_tag_number, warranty_expiry=asset.warranty_expiry, created_at=asset.created_at)
+    name = asset.name
+    if not name or name == "Untitled Asset":
+        name = asset.model or name
+    return present(
+        asset.unit_number,
+        name,
+        asset.category.name,
+        asset.status,
+        asset.condition,
+        current,
+        past,
+        model=asset.model,
+        photo_url=asset.photo.url if asset.photo else None,
+        location=asset.location,
+        last_verified_at=asset.last_verified_at,
+        serial_number=asset.serial_number,
+        old_tag_number=asset.old_tag_number,
+        warranty_expiry=asset.warranty_expiry,
+        created_at=asset.created_at,
+    )
+
+
+def generate_asset_code(request, demo):
+    existing_codes = (
+        {asset["code"].casefold() for asset in samples(request)}
+        if demo
+        else {
+            code.casefold()
+            for code in Asset.objects.exclude(unit_number__isnull=True)
+            .values_list("unit_number", flat=True)
+            if code
+        }
+    )
+    while True:
+        code = f"AUTO-{uuid4().hex[:10].upper()}"
+        if code.casefold() not in existing_codes:
+            return code
 
 @login_required
 @require_safe
@@ -161,6 +198,7 @@ def inventory(request):
             for term in query.split():
                 qs = qs.filter(
                     Q(unit_number__icontains=term)
+                    | Q(name__icontains=term)
                     | Q(model__icontains=term)
                     | Q(category__name__icontains=term)
                     | Q(location__icontains=term)
@@ -227,23 +265,29 @@ def asset_create(request):
     )
     form = AssetCreateForm(
         request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
         categories=categories,
     )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         code = data["unit_number"].strip()
+        if not code:
+            code = generate_asset_code(request, demo)
         duplicate = (
             any(asset["code"].casefold() == code.casefold() for asset in samples(request))
             if demo
             else Asset.objects.filter(unit_number__iexact=code).exists()
         )
-        if duplicate:
+        if demo and data["photo"]:
+            form.add_error("photo", "Photo uploads are not saved in preview mode.")
+        elif duplicate:
             form.add_error("unit_number", "An asset with this ID already exists.")
         elif demo:
             additions = request.session.get("asset_sample_additions", [])
             additions.append({
                 "code": code,
-                "name": data["model"].strip(),
+                "name": data["name"].strip() or data["model"].strip(),
+                "model": data["model"].strip(),
                 "category": data["category"],
                 "status": data["status"],
                 "condition": data["condition"],
@@ -251,6 +295,7 @@ def asset_create(request):
                 "serial_number": data["serial_number"].strip(),
                 "old_tag_number": data["old_tag_number"].strip(),
                 "warranty_expiry": data["warranty_expiry"].isoformat() if data["warranty_expiry"] else None,
+                "metadata": data["metadata"],
                 "created_at": timezone.now().timestamp(),
             })
             request.session["asset_sample_additions"] = additions
@@ -258,10 +303,13 @@ def asset_create(request):
         else:
             asset = Asset.objects.create(
                 unit_number=code,
-                model=data["model"].strip(),
+                name=data["name"].strip() or data["model"].strip(),
+                model=data["model"].strip() or None,
                 category_id=int(data["category"]),
                 status=data["status"],
                 condition=data["condition"] or None,
+                photo=data["photo"] or None,
+                metadata=data["metadata"],
                 serial_number=data["serial_number"].strip() or None,
                 old_tag_number=data["old_tag_number"].strip() or None,
                 location=data["location"].strip() or None,
@@ -273,6 +321,7 @@ def asset_create(request):
         "form": form,
         "active_nav": "inventory",
         "categories_available": bool(categories),
+        "demo_mode": demo,
     })
 
 @login_required

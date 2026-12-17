@@ -17,7 +17,13 @@ class HolderForm(forms.ModelForm):
 
 
 class HolderCreateForm(forms.ModelForm):
-    ministry = forms.CharField(max_length=50)
+    ministry = forms.CharField(
+        max_length=50,
+        widget=forms.TextInput(attrs={
+            "list": "ministry-options",
+            "autocomplete": "organization",
+        }),
+    )
 
     class Meta:
         model = Holder

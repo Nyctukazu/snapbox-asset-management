@@ -1,6 +1,11 @@
+from io import BytesIO
+from tempfile import TemporaryDirectory
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
 from accounts.models import Role, UserRole
 from .models import Asset, Category
@@ -75,6 +80,56 @@ class AssetInventoryTests(TestCase):
         )
         self.assertEqual(asset.model, "New Camera")
         self.assertEqual(asset.category, self.category)
+
+    def test_asset_create_generates_optional_unit_number_and_saves_metadata(self):
+        response = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "name": "Field recorder",
+                "model": "Zoom H6",
+                "category": str(self.category.pk),
+                "status": "available",
+                "metadata": '{"color": "black"}',
+            },
+        )
+
+        asset = Asset.objects.get(name="Field recorder")
+        self.assertRegex(asset.unit_number, r"^AUTO-[A-F0-9]{10}$")
+        self.assertEqual(asset.model, "Zoom H6")
+        self.assertEqual(asset.metadata, {"color": "black"})
+        self.assertRedirects(
+            response,
+            reverse("assets:asset_detail", args=[asset.unit_number]),
+        )
+
+    def test_asset_create_stores_uploaded_photo(self):
+        image_bytes = BytesIO()
+        Image.new("RGB", (2, 2), color="orange").save(image_bytes, format="PNG")
+        image = SimpleUploadedFile(
+            "asset.png",
+            image_bytes.getvalue(),
+            content_type="image/png",
+        )
+
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.client.post(
+                    reverse("assets:asset_create"),
+                    {
+                        "name": "Field recorder",
+                        "unit_number": "REC-001",
+                        "category": str(self.category.pk),
+                        "status": "available",
+                        "metadata": "{}",
+                        "photo": image,
+                    },
+                )
+                asset = Asset.objects.get(unit_number="REC-001")
+                self.assertRedirects(
+                    response,
+                    reverse("assets:asset_detail", args=[asset.unit_number]),
+                )
+                self.assertTrue(asset.photo.storage.exists(asset.photo.name))
 
     @override_settings(DEBUG=True, CUSTODIAN_USE_SAMPLE_DATA=True)
     def test_asset_create_keeps_preview_record_in_session(self):

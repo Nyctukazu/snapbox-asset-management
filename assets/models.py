@@ -13,9 +13,11 @@ class Category(models.Model):
         return self.name
 
 class Asset(models.Model):
-    unit_number = models.CharField(max_length=50, unique=True)
+    name = models.CharField(max_length=100, default="Untitled Asset")
+    photo = models.ImageField(upload_to="assets/photos/", null=True, blank=True)
+    unit_number = models.CharField(max_length=50, null=True, blank=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='assets')
-    model = models.CharField(max_length=50)
+    model = models.CharField(max_length=50, null=True, blank=True)
     serial_number = models.CharField(max_length=50, null=True, blank=True)
     old_tag_number = models.CharField(max_length=50, null=True, blank=True)
     status = models.CharField(max_length=50, null=True, blank=True)

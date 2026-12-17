@@ -58,7 +58,7 @@
         <span class="inv-toolbar-count">{{ total }} people</span>
       </div>
 
-      <div class="inv-tools" role="group" aria-label="Search and filter custodians">
+      <div class="inv-tools" role="group" aria-label="Custodian controls">
       <details class="inv-control inv-control--search">
         <summary class="inv-tool{% if query %} is-filtered{% endif %}"
                  aria-label="Search custodians" aria-controls="custodian-search-panel"
@@ -119,6 +119,26 @@
           </form>
         </div>
       </details>
+
+      <div class="inv-mobile-actions">
+        {% if can_add %}
+          <a class="inv-tool inv-mobile-add" href="{% url 'custody:custodian_add' %}"
+             aria-label="Add custodian" title="Add custodian">
+            <span aria-hidden="true">+</span>
+          </a>
+        {% endif %}
+        <div class="inv-view-toggle" role="group" aria-label="Custodian view"
+             data-view-toggle data-view-target="inv-list">
+          <button class="inv-view-toggle__button" type="button" data-view-mode="list"
+                  aria-label="List view" title="List view" aria-pressed="true">
+            {% include "core/partials/icon.html" with name="list" size=20 %}
+          </button>
+          <button class="inv-view-toggle__button" type="button" data-view-mode="grid"
+                  aria-label="Grid view" title="Grid view" aria-pressed="false">
+            {% include "core/partials/icon.html" with name="grid" size=20 %}
+          </button>
+        </div>
+      </div>
       </div>
     </div>
 

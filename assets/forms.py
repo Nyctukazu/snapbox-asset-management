@@ -26,12 +26,38 @@ class AssetEditForm(forms.Form):
 
 
 class AssetCreateForm(AssetEditForm):
-    unit_number = forms.CharField(label="Asset ID", max_length=50)
-    status = forms.ChoiceField(choices=ASSET_STATUSES, initial="available")
+    name = forms.CharField(label="Name", max_length=100, required=False)
+    unit_number = forms.CharField(label="Unit number", max_length=50, required=False)
+    model = forms.CharField(label="Model", max_length=50, required=False)
+    photo = forms.ImageField(required=False)
+    metadata = forms.JSONField(required=False, widget=forms.HiddenInput, initial=dict)
+    status = forms.ChoiceField(
+        choices=ASSET_STATUSES,
+        initial="available",
+        widget=forms.HiddenInput,
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["category"].choices = [("", "Add"), *self.fields["category"].choices]
         self.order_fields([
-            "unit_number", "model", "category", "status", "serial_number",
-            "old_tag_number", "location", "condition", "warranty_expiry",
+            "name", "category", "condition", "unit_number", "model",
+            "serial_number", "location", "warranty_expiry", "photo",
+            "metadata", "old_tag_number", "status",
         ])
+
+    def clean(self):
+        cleaned_data = super().clean()
+        name = (cleaned_data.get("name") or "").strip()
+        model = (cleaned_data.get("model") or "").strip()
+        if not name and model:
+            cleaned_data["name"] = model
+        elif not name:
+            self.add_error("name", "Enter an asset name.")
+        return cleaned_data
+
+    def clean_metadata(self):
+        metadata = self.cleaned_data.get("metadata") or {}
+        if not isinstance(metadata, dict):
+            raise forms.ValidationError("Metadata must be a set of key-value pairs.")
+        return metadata
