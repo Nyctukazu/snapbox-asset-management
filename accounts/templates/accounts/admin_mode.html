@@ -82,9 +82,14 @@
             <input class="input-field__control" id="admin-password" name="password" type="password"
                    placeholder="Password" autocomplete="current-password" required autofocus>
             <button type="button" class="input-field__toggle" id="toggle-password"
-                    aria-label="Show password" aria-pressed="false">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                    aria-label="Show password" aria-pressed="false" data-toggle-password>
+              <svg class="pw-eye" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <g class="pw-eye__body">
+                  <path class="pw-eye__lid" d="M2.25 12S5.75 5.5 12 5.5 21.75 12 21.75 12 18.25 18.5 12 18.5 2.25 12 2.25 12Z" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle class="pw-eye__pupil" cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.75"/>
+                </g>
+                <line class="pw-eye__slash-mask" x1="3.5" y1="3.5" x2="20.5" y2="20.5" stroke-width="3.6" stroke-linecap="round"/>
+                <line class="pw-eye__slash" x1="3.5" y1="3.5" x2="20.5" y2="20.5" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
               </svg>
             </button>
           </div>

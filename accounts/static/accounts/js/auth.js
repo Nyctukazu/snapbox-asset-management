@@ -14,13 +14,10 @@
       input.type = show ? "text" : "password";
       btn.setAttribute("aria-pressed", String(show));
       btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
-
-      var eye = btn.querySelector(".icon-eye");
-      var eyeOff = btn.querySelector(".icon-eye-off");
-      if (eye && eyeOff) {
-        eye.hidden = show;
-        eyeOff.hidden = !show;
-      }
+      btn.classList.toggle("is-revealed", show);
+      btn.classList.remove("is-blinking");
+      void btn.offsetWidth;
+      btn.classList.add("is-blinking");
     });
   }
 
