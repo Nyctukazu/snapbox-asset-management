@@ -2,9 +2,7 @@
 
 .admin-dialog *,
 .admin-dialog *::before,
-.admin-dialog *::after {
-  box-sizing: border-box;
-}
+.admin-dialog *::after { box-sizing: border-box; }
 
 /* header */
 .admin-dialog .auth-card__title {
@@ -12,34 +10,20 @@
   line-height: 1.2;
   color: var(--text);
 }
-
-.admin-dialog .auth-card__subtitle {
-  color: var(--text-muted);
-  margin: 0;
-}
-
-.admin-dialog .auth-card__header {
-  text-align: center;
-}
+.admin-dialog .auth-card__subtitle { color: var(--text-muted); margin: 0; }
+.admin-dialog .auth-card__header { text-align: center; }
 
 /* form */
-.admin-dialog .auth-form {
-  display: flex;
-  flex-direction: column;
-}
+.admin-dialog .auth-form { display: flex; flex-direction: column; }
 
 /* password input */
-.admin-dialog .input-field {
-  position: relative;
-}
-
+.admin-dialog .input-field { position: relative; }
 .admin-dialog .input-field__inner {
   display: flex;
   align-items: center;
   height: 3.125rem;
   background: var(--surface-raised, #fff8f3);
 }
-
 .admin-dialog .input-field__control {
   flex: 1;
   min-width: 0;
@@ -50,15 +34,8 @@
   font-size: 0.875rem;
   color: var(--text);
 }
-
-.admin-dialog .input-field__control::placeholder {
-  color: var(--text-muted);
-}
-
-.admin-dialog .input-field__icon {
-  flex-shrink: 0;
-}
-
+.admin-dialog .input-field__control::placeholder { color: var(--text-muted); }
+.admin-dialog .input-field__icon { flex-shrink: 0; }
 .admin-dialog .input-field__toggle {
   background: none;
   border: none;
@@ -69,10 +46,7 @@
 }
 
 /* code boxes */
-.admin-dialog .code-inputs {
-  display: flex;
-}
-
+.admin-dialog .code-inputs { display: flex; }
 .admin-dialog .code-input {
   text-align: center;
   font-family: var(--font-family);
@@ -91,25 +65,10 @@
   cursor: pointer;
   transition: filter 0.15s ease, transform 0.1s ease;
 }
-
-.admin-dialog .btn:active {
-  transform: scale(0.98);
-}
-
-.admin-dialog .btn--full {
-  width: 100%;
-}
-
-.admin-dialog .btn--primary {
-  background: var(--accent, #f80);
-  color: #fff;
-}
-
-.admin-dialog .btn--ghost {
-  background: transparent;
-  border: 1.5px solid var(--text);
-  color: var(--text);
-}
+.admin-dialog .btn:active { transform: scale(0.98); }
+.admin-dialog .btn--full { width: 100%; }
+.admin-dialog .btn--primary { background: var(--accent, #f80); color: #fff; }
+.admin-dialog .btn--ghost { background: transparent; border: 1.5px solid var(--text); color: var(--text); }
 
 /* checkbox */
 .admin-dialog .auth-checkbox {
@@ -119,14 +78,7 @@
   cursor: pointer;
   user-select: none;
 }
-
-.admin-dialog .auth-checkbox__input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
+.admin-dialog .auth-checkbox__input { position: absolute; opacity: 0; width: 0; height: 0; }
 .admin-dialog .auth-checkbox__box {
   width: 1.25rem;
   height: 1.25rem;
@@ -137,8 +89,7 @@
   border-radius: 0.35rem;
   background: #fff;
 }
-
-.admin-dialog .auth-checkbox__input:checked+.auth-checkbox__box::after {
+.admin-dialog .auth-checkbox__input:checked + .auth-checkbox__box::after {
   content: "";
   width: 0.35rem;
   height: 0.65rem;
@@ -148,16 +99,8 @@
   margin-bottom: 0.15rem;
 }
 
-.admin-dialog .auth-link {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.admin-dialog .auth-link:hover {
-  text-decoration: underline;
-}
+.admin-dialog .auth-link { font-size: 0.75rem; font-weight: 600; color: var(--text); text-decoration: none; }
+.admin-dialog .auth-link:hover { text-decoration: underline; }
 
 .admin-mode-overlay {
   position: fixed;
@@ -170,39 +113,29 @@
 }
 
 .admin-dialog {
-  width: min(100%, 20.5625rem);
-  /* 329px */
+  width: min(100%, 20.5625rem); /* 329px */
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.875rem;
-  /* 14px */
+  gap: 0.875rem; /* 14px */
   padding: 1.5rem;
   background: var(--surface, #fff8f3);
   border: 1px solid var(--text-muted, #676c8f);
-  border-radius: 1.75rem;
-  /* 28px */
+  border-radius: 1.75rem; /* 28px */
   color: var(--text, #34374b);
   font-family: var(--font-family);
 }
 
 /* Steps */
-.admin-dialog__steps {
-  display: flex;
-  gap: 0.375rem;
-}
-
+.admin-dialog__steps { display: flex; gap: 0.375rem; }
 .admin-dialog__step {
   width: 1.75rem;
   height: 0.25rem;
   border-radius: 0.125rem;
   background: rgb(103 108 143 / 0.35);
 }
-
-.admin-dialog__step.is-active {
-  background: var(--text);
-}
+.admin-dialog__step.is-active { background: var(--text); }
 
 .admin-dialog__eyebrow {
   margin: 0;
@@ -225,20 +158,9 @@
 }
 
 /* Reuse .auth-card__header, resized for the dialog */
-.admin-dialog .auth-card__header {
-  margin: 0;
-}
-
-.admin-dialog .auth-card__title {
-  font-size: 1.125rem;
-  margin: 0 0 0.5rem;
-  letter-spacing: 0;
-}
-
-.admin-dialog .auth-card__subtitle {
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
-}
+.admin-dialog .auth-card__header { margin: 0; }
+.admin-dialog .auth-card__title { font-size: 1.125rem; margin: 0 0 0.5rem; letter-spacing: 0; }
+.admin-dialog .auth-card__subtitle { font-size: 0.75rem; overflow-wrap: anywhere; }
 
 .admin-dialog__error {
   width: 100%;
@@ -248,17 +170,10 @@
   text-align: center;
 }
 
-.admin-dialog .auth-form {
-  width: 100%;
-  align-items: center;
-  gap: 0.875rem;
-}
+.admin-dialog .auth-form { width: 100%; align-items: center; gap: 0.875rem; }
 
 /* Password field */
-.admin-dialog .input-field {
-  width: 100%;
-}
-
+.admin-dialog .input-field { width: 100%; }
 .admin-dialog__label {
   display: block;
   margin-bottom: 0.375rem;
@@ -266,7 +181,6 @@
   font-weight: 600;
   color: var(--text-muted);
 }
-
 .admin-dialog .input-field__inner {
   gap: 0.625rem;
   padding: 0 0.875rem;
@@ -274,16 +188,11 @@
   border-radius: 1rem;
   background: var(--surface, #fff8f3);
 }
-
 .admin-dialog .input-field:focus-within .input-field__inner {
   border: 2px solid var(--text);
   padding: 0 calc(0.875rem - 1px);
 }
-
-.admin-dialog .input-field__icon {
-  color: var(--text);
-}
-
+.admin-dialog .input-field__icon { color: var(--text); }
 .admin-dialog .input-field__toggle {
   --pw-eye-bg: var(--surface, #fff8f3);
   width: 2rem;
@@ -294,35 +203,29 @@
   border-radius: 0.5rem;
   transition: color 0.15s ease, background-color 0.15s ease;
 }
-
 .admin-dialog .input-field__toggle:hover,
 .admin-dialog .input-field__toggle:focus-visible {
   background: rgba(52, 55, 75, 0.08);
   --pw-eye-bg: #f1e9e3;
   outline: none;
 }
-
 .admin-dialog .input-field__toggle[aria-pressed="true"] {
   color: #b85600;
   background: rgba(255, 136, 0, 0.14);
   --pw-eye-bg: #fff0df;
 }
-
 .admin-dialog .pw-eye {
   display: block;
   overflow: visible;
 }
-
 .admin-dialog .pw-eye__body {
   transform-origin: 12px 12px;
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
-
 .admin-dialog .pw-eye__pupil {
   transform-origin: 12px 12px;
   transition: transform 0.18s ease, opacity 0.18s ease;
 }
-
 .admin-dialog .pw-eye__slash-mask {
   stroke: var(--pw-eye-bg, var(--surface, #fff8f3));
   stroke-dasharray: 26;
@@ -330,71 +233,46 @@
   opacity: 0;
   transition: stroke-dashoffset 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, stroke 0.15s ease;
 }
-
 .admin-dialog .pw-eye__slash {
   stroke-dasharray: 26;
   stroke-dashoffset: 26;
   opacity: 0;
   transition: stroke-dashoffset 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
 }
-
 .admin-dialog .input-field__toggle[aria-pressed="true"] .pw-eye__slash-mask,
 .admin-dialog .input-field__toggle[aria-pressed="true"] .pw-eye__slash {
   stroke-dashoffset: 0;
   opacity: 1;
 }
-
 .admin-dialog .input-field__toggle[aria-pressed="true"] .pw-eye__body {
   opacity: 0.86;
 }
-
 .admin-dialog .input-field__toggle[aria-pressed="true"] .pw-eye__pupil {
   transform: scale(0.85);
 }
-
 .admin-dialog .input-field__toggle.is-blinking .pw-eye__body {
   animation: admin-pw-eye-blink 0.22s ease;
 }
-
 @keyframes admin-pw-eye-blink {
-  0% {
-    transform: scaleY(1);
-  }
-
-  45% {
-    transform: scaleY(0.18);
-  }
-
-  100% {
-    transform: scaleY(1);
-  }
+  0% { transform: scaleY(1); }
+  45% { transform: scaleY(0.18); }
+  100% { transform: scaleY(1); }
 }
-
 @media (prefers-reduced-motion: reduce) {
-
   .admin-dialog .pw-eye__body,
   .admin-dialog .pw-eye__pupil,
   .admin-dialog .pw-eye__slash-mask,
   .admin-dialog .pw-eye__slash {
     transition: none;
   }
-
   .admin-dialog .input-field__toggle.is-blinking .pw-eye__body {
     animation: none;
   }
 }
-
-.admin-dialog .input-field__control {
-  font-weight: 400;
-}
+.admin-dialog .input-field__control { font-weight: 400; }
 
 /* 6-digit code */
-.admin-dialog .code-inputs {
-  justify-content: center;
-  gap: 0.5rem;
-  margin: 0;
-}
-
+.admin-dialog .code-inputs { justify-content: center; gap: 0.5rem; margin: 0; }
 .admin-dialog .code-input {
   width: 2.5rem;
   height: 3rem;
@@ -404,10 +282,7 @@
   border-radius: 0.75rem;
   background: #fff;
 }
-
-.admin-dialog .code-input:focus {
-  border: 2px solid var(--text);
-}
+.admin-dialog .code-input:focus { border: 2px solid var(--text); }
 
 .admin-dialog__hint {
   margin: 0;
@@ -417,17 +292,9 @@
 }
 
 /* Trust checkbox (reuses .auth-checkbox) */
-.admin-dialog .auth-checkbox {
-  position: relative;
-  margin: 0;
-}
-
-.admin-dialog .auth-checkbox__label {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.admin-dialog .auth-checkbox__input:checked+.auth-checkbox__box {
+.admin-dialog .auth-checkbox { position: relative; margin: 0; }
+.admin-dialog .auth-checkbox__label { font-size: 0.75rem; color: var(--text-muted); }
+.admin-dialog .auth-checkbox__input:checked + .auth-checkbox__box {
   background: var(--text);
   border-color: var(--text);
 }
@@ -443,25 +310,14 @@
   text-transform: uppercase;
   text-decoration: none;
 }
-
 .admin-dialog .btn--primary {
   background: var(--accent, #f80);
   color: #fff;
   box-shadow: 0 4px 2px rgb(0 0 0 / 0.25);
 }
-
-.admin-dialog .btn--primary:hover {
-  background: var(--accent, #f80);
-  filter: brightness(1.06);
-}
-
-.admin-dialog .btn--ghost {
-  border: 1.5px solid var(--text);
-  color: var(--text);
-}
+.admin-dialog .btn--primary:hover { background: var(--accent, #f80); filter: brightness(1.06); }
+.admin-dialog .btn--ghost { border: 1.5px solid var(--text); color: var(--text); }
 
 @media (max-width: 24rem) {
-  .admin-dialog {
-    padding: 1.25rem 1rem;
-  }
+  .admin-dialog { padding: 1.25rem 1rem; }
 }
