@@ -2,23 +2,25 @@
 {% load static %}
 
 {% block title %}Register{% endblock %}
+{% block body_class %}auth-body{% endblock %}
 
 {% block page_css %}
   <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
-  {# login.css already contains all shared auth styles #}
 {% endblock %}
 
 {% block header %}{% endblock %}
+{% block menu_drawer %}{% endblock %}
+{% block bottom_nav %}{% endblock %}
 {% block footer %}{% endblock %}
 
 {% block content %}
 <div class="auth-page">
-  {% include "accounts/partials/auth_brand.html" %}
+  {% include "accounts/partials/auth_brand.html" with brand_mode="register" %}
 
   <div class="auth-card auth-card--tall">
     <div class="auth-card__header">
-      <h1 class="auth-card__title">Register</h1>
-      <p class="auth-card__subtitle">Create your new account</p>
+      <h1 class="auth-card__title">Create your account</h1>
+      <p class="auth-card__subtitle">Request access to your SnapBox workspace</p>
     </div>
 
     <form method="post" class="auth-form" novalidate>
@@ -28,42 +30,52 @@
         <p class="auth-error" role="alert">{{ form.non_field_errors.0 }}</p>
       {% endif %}
 
-      {% include "accounts/partials/input_field.html" with name="email" type="email" placeholder="Email" icon="email" autocomplete="email" %}
+      <div class="auth-row-2">
+        {% include "accounts/partials/input_field.html" with name="first_name" type="text" label="First name" placeholder="First name" icon="person" autocomplete="given-name" value=form.first_name.value error=form.first_name.errors.0 required=True %}
+        {% include "accounts/partials/input_field.html" with name="last_name" type="text" label="Last name" placeholder="Last name" icon="person" autocomplete="family-name" value=form.last_name.value error=form.last_name.errors.0 required=True %}
+      </div>
 
-      {% include "accounts/partials/input_field.html" with name="first_name" type="text" placeholder="First name" icon="person" autocomplete="given-name" %}
+      {% include "accounts/partials/input_field.html" with name="email" type="email" label="Email address" placeholder="name@example.com" icon="email" autocomplete="email" value=form.email.value error=form.email.errors.0 required=True %}
 
-      {% include "accounts/partials/input_field.html" with name="last_name" type="text" placeholder="Last name" icon="person" autocomplete="family-name" %}
+      {% include "accounts/partials/input_field.html" with name="password1" type="password" label="Password" placeholder="Create a strong password" icon="password" autocomplete="new-password" show_toggle=True error=form.password1.errors.0 required=True %}
 
-      {% include "accounts/partials/input_field.html" with name="password1" type="password" placeholder="Password" icon="password" autocomplete="new-password" show_toggle=True %}
+      {% include "accounts/partials/input_field.html" with name="password2" type="password" label="Confirm password" placeholder="Re-enter your password" icon="password" autocomplete="new-password" show_toggle=True error=form.password2.errors.0 required=True %}
 
-      {% include "accounts/partials/input_field.html" with name="password2" type="password" placeholder="Confirm password" icon="password" autocomplete="new-password" show_toggle=True %}
+      <ul class="auth-password-rules" data-password-rules data-password-primary="#id_password1" data-password-confirm="#id_password2">
+        <li class="auth-password-rule" data-rule="length">8+ characters</li>
+        <li class="auth-password-rule" data-rule="numeric">Not all numbers</li>
+        <li class="auth-password-rule" data-rule="match">Passwords match</li>
+      </ul>
 
       <label class="auth-checkbox">
         <input type="checkbox" name="terms" required class="auth-checkbox__input"{% if form.terms.value or request.session.terms_accepted %} checked{% endif %}>
         <span class="auth-checkbox__box" aria-hidden="true"></span>
         <span class="auth-checkbox__label">
-          Agree with the
+          I agree to the
           <a href="{% url 'accounts:terms' %}" class="auth-link">Terms &amp; Conditions</a>
         </span>
       </label>
       {% if form.terms.errors %}
-        <p class="auth-error" role="alert">{{ form.terms.errors.0 }}</p>
+        <p class="input-field__error" role="alert">{{ form.terms.errors.0 }}</p>
       {% endif %}
 
       <button type="submit" class="btn btn--primary btn--full">
-        Sign up
+        Create Account
       </button>
+
+      <p class="auth-notice">
+        New accounts require administrator approval before you can sign in.
+      </p>
     </form>
 
     <div class="auth-card__footer">
-    <span class="auth-card__footer-text">
-        Already have an account?
-    </span>
-
-    <a href="{% url 'accounts:login' %}" class="auth-link">
-        Log In
-    </a>
-</div>
+      <span class="auth-card__footer-text">Already have an account?</span>
+      <a href="{% url 'accounts:login' %}" class="auth-link">Log In</a>
     </div>
+  </div>
 </div>
+{% endblock %}
+
+{% block page_js %}
+  <script src="{% static 'accounts/js/auth.js' %}" defer></script>
 {% endblock %}

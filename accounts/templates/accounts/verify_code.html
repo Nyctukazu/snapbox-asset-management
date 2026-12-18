@@ -2,79 +2,73 @@
 {% load static %}
 
 {% block title %}Verification Code{% endblock %}
+{% block body_class %}auth-body{% endblock %}
 
 {% block page_css %}
   <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
 {% endblock %}
 
 {% block header %}{% endblock %}
+{% block menu_drawer %}{% endblock %}
+{% block bottom_nav %}{% endblock %}
 {% block footer %}{% endblock %}
 
 {% block content %}
 <div class="auth-page">
-  {% include "accounts/partials/auth_brand.html" %}
+  {% include "accounts/partials/auth_brand.html" with brand_mode="reset" %}
 
   <div class="auth-card">
+    <ol class="auth-stepper" aria-label="Password reset progress">
+      <li class="auth-stepper__item is-done">
+        <span class="auth-stepper__bar"></span>
+        <span class="auth-stepper__label">1. Email</span>
+      </li>
+      <li class="auth-stepper__item is-active">
+        <span class="auth-stepper__bar"></span>
+        <span class="auth-stepper__label">2. Verify</span>
+      </li>
+      <li class="auth-stepper__item">
+        <span class="auth-stepper__bar"></span>
+        <span class="auth-stepper__label">3. Reset</span>
+      </li>
+    </ol>
+
     <div class="auth-card__header">
-      <h1 class="auth-card__title">Verification Code</h1>
-      <p class="auth-card__subtitle">We sent a 6-digit code to your email</p>
+      <h1 class="auth-card__title">Check your email</h1>
+      <p class="auth-card__subtitle">Enter the 6-digit verification code we sent to your email address.</p>
     </div>
 
     {% if error %}
       <p class="auth-error" role="alert">{{ error }}</p>
     {% endif %}
 
-    <form method="post" class="auth-form" id="verify-form">
+    <form method="post" class="auth-form" id="verify-form" novalidate>
       {% csrf_token %}
 
       <div class="code-inputs" data-code-inputs>
-        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit1" autocomplete="one-time-code" required>
-        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit2" required>
-        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit3" required>
-        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit4" required>
-        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit5" required>
-        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit6" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit1" autocomplete="one-time-code" aria-label="Digit 1" required autofocus>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit2" aria-label="Digit 2" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit3" aria-label="Digit 3" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit4" aria-label="Digit 4" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit5" aria-label="Digit 5" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit6" aria-label="Digit 6" required>
       </div>
 
-      {# Hidden field that will hold the full 6-digit code #}
       <input type="hidden" name="code" id="full-code">
 
       <button type="submit" class="btn btn--primary btn--full">
-        Verify Account
+        Verify Code
       </button>
     </form>
+
+    <div class="auth-card__footer auth-card__footer--split">
+      <a href="{% url 'accounts:password_reset' %}" class="auth-link">Request a new code</a>
+      <a href="{% url 'accounts:login' %}" class="auth-link">Back to Log In</a>
+    </div>
   </div>
 </div>
 {% endblock %}
 
 {% block page_js %}
-<script>
-  // Auto-advance between code inputs + assemble full code
-  (function () {
-    const inputs = document.querySelectorAll('[data-code-inputs] .code-input');
-    const fullCode = document.getElementById('full-code');
-
-    inputs.forEach((input, idx) => {
-      input.addEventListener('input', (e) => {
-        const value = e.target.value.replace(/\D/g, '');
-        e.target.value = value.slice(0, 1);
-
-        if (value && idx < inputs.length - 1) {
-          inputs[idx + 1].focus();
-        }
-        updateFullCode();
-      });
-
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Backspace' && !e.target.value && idx > 0) {
-          inputs[idx - 1].focus();
-        }
-      });
-    });
-
-    function updateFullCode() {
-      fullCode.value = Array.from(inputs).map(i => i.value).join('');
-    }
-  })();
-</script>
+  <script src="{% static 'accounts/js/auth.js' %}" defer></script>
 {% endblock %}
