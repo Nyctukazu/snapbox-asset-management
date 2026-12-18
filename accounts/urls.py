@@ -10,6 +10,7 @@ from .views import (
     admin_enter,
     admin_exit,
     admin_verify,
+    profile_update,
 )
 
 app_name = "accounts"
@@ -17,6 +18,7 @@ app_name = "accounts"
 urlpatterns = [
     path("login/", SnapBoxLoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
+    path("profile/update/", profile_update, name="profile_update"),
     path("admin/enter/", admin_enter, name="admin_enter"),
     path("admin/verify/", admin_verify, name="admin_verify"),
     path("admin/exit/", admin_exit, name="admin_exit"),

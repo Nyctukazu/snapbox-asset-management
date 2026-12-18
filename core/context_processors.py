@@ -1,6 +1,7 @@
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.urls import reverse
 
+from accounts.models import Role
 from assets.models import Asset
 
 
@@ -37,4 +38,49 @@ def notifications_context(request):
     return {
         "notifications": items,
         "unread_notifications": len(items),
+    }
+
+
+def menu_context(request):
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
+        return {
+            "menu_user_roles": [],
+            "menu_primary_role": "",
+            "can_manage_locations": False,
+            "menu_locations": [],
+        }
+
+    roles = list(user.roles.all())
+    if user.is_viewer_only or not roles:
+        roles = [{"name": "Viewer", "slug": "viewer"}]
+    first = roles[0]
+    primary_role = first.name if hasattr(first, "name") else first["name"]
+
+    can_manage_locations = (
+        user.is_active
+        and not user.is_viewer_only
+        and (user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER))
+    )
+
+    location_rows = (
+        Asset.objects.filter(is_archived=False)
+        .values("location")
+        .annotate(count=Count("pk"))
+        .order_by("-count", "location")
+    )
+    menu_locations = [
+        {
+            "name": (r["location"] or "").strip() or "Unassigned location",
+            "count": r["count"],
+            "search": ((r["location"] or "").strip() or "unassigned location").lower(),
+        }
+        for r in location_rows
+    ]
+
+    return {
+        "menu_user_roles": roles,
+        "menu_primary_role": primary_role,
+        "can_manage_locations": can_manage_locations,
+        "menu_locations": menu_locations,
     }

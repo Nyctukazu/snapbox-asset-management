@@ -88,6 +88,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 "core.menu.menu_sections",
                 "core.context_processors.notifications_context",
+                "core.context_processors.menu_context",
             ],
         },
     },

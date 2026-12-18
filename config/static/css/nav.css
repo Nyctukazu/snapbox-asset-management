@@ -350,7 +350,7 @@ html.menu-sidebar-expanded .nav-menu-btn {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 18px 18px 14px;
+  padding: 18px 18px 28px;
   scrollbar-width: none;
 }
 .user-menu__scroll::-webkit-scrollbar {
@@ -790,6 +790,11 @@ html.menu-sidebar-expanded .nav-menu-btn {
 }
 
 /* ---------- Inline Account, Work Tools & Support Panels ---------- */
+html.inline-panel-open,
+html.inline-panel-open body {
+  overflow: hidden;
+  height: 100dvh;
+}
 .inline-settings-panel {
   position: fixed;
   top: 80px;
@@ -798,6 +803,7 @@ html.menu-sidebar-expanded .nav-menu-btn {
   left: 78px;
   z-index: 30;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: #f6d5b8;
   color: #34374b;
   padding: clamp(24px, 3.5vw, 44px) clamp(18px, 3vw, 36px) 56px;

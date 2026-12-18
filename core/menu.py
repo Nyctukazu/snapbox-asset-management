@@ -8,9 +8,10 @@ SECTIONS = [
         {"icon": "bell",     "title": "Notifications",       "desc": "Choose which alerts and reminders you receive", "url": "accounts:notifications"},
     ]},
     {"title": "Work tools", "items": [
-        {"icon": "edit",     "title": "Manage Labels",    "desc": "Browse, filter and export QR labels as a printable PDF", "url": "labels:list"},
-        {"icon": "export",   "title": "Export Reports",   "desc": "Download dashboard data or asset information as Excel", "url": "reports:index"},
-        {"icon": "location", "title": "Manage Locations", "desc": "Add, rename or delete rooms like Yadah Room or Storage Room 1", "url": "locations:list"},
+        {"icon": "edit",       "title": "Manage Labels",     "desc": "Browse, filter and export QR labels as a printable PDF", "url": "assets:labels"},
+        {"icon": "export",     "title": "Export Reports",    "desc": "Download dashboard data or asset information as Excel", "url": "reports:index"},
+        {"icon": "location",   "title": "Manage Locations",  "desc": "Browse rooms and storage areas across inventory", "url": "locations:list"},
+        {"icon": "categories", "title": "Manage Categories", "desc": "Add, edit or organize asset categories", "url": "categories:list"},
     ]},
     {"title": "Support", "items": [
         {"icon": "about",   "title": "About Us",       "desc": "Learn what SnapBox does and how to contact us", "url": "core:about"},
