@@ -171,3 +171,125 @@ document.addEventListener("click", (event) => {
   });
   link.classList.add("is-active");
 });
+
+/* ---------- SnapBox Splash Dissolve & >200ms Slow-Request Loader ---------- */
+(function () {
+  "use strict";
+
+  const loader = document.getElementById("sb-loader");
+  if (!loader) return;
+
+  let delayTimer = null;
+  let fadeTimer = null;
+  let failsafeTimer = null;
+
+  function clearTimers() {
+    if (delayTimer) {
+      window.clearTimeout(delayTimer);
+      delayTimer = null;
+    }
+    if (fadeTimer) {
+      window.clearTimeout(fadeTimer);
+      fadeTimer = null;
+    }
+    if (failsafeTimer) {
+      window.clearTimeout(failsafeTimer);
+      failsafeTimer = null;
+    }
+  }
+
+  function hideLoader() {
+    clearTimers();
+    document.documentElement.classList.remove("snapbox-splash-active");
+    loader.classList.remove("is-visible", "is-fading");
+    loader.hidden = true;
+  }
+
+  function scheduleShow() {
+    clearTimers();
+    delayTimer = window.setTimeout(() => {
+      loader.hidden = false;
+      loader.classList.remove("is-fading");
+      loader.classList.add("is-visible");
+      failsafeTimer = window.setTimeout(hideLoader, 10000);
+    }, 200);
+  }
+
+  // One-time non-blocking session splash dissolve (0ms delay on page render)
+  if (document.documentElement.classList.contains("snapbox-splash-active")) {
+    try {
+      sessionStorage.setItem("snapbox.splash.seen", "1");
+    } catch (error) {
+      // Ignore storage failures in private mode
+    }
+    loader.hidden = false;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        document.documentElement.classList.remove("snapbox-splash-active");
+        loader.classList.add("is-fading");
+        fadeTimer = window.setTimeout(hideLoader, 380);
+      });
+    });
+  }
+
+  // Show only for slow HTMX requests (>200ms)
+  document.addEventListener("htmx:beforeRequest", scheduleShow);
+  document.addEventListener("htmx:afterRequest", hideLoader);
+  document.addEventListener("htmx:responseError", hideLoader);
+  document.addEventListener("htmx:sendError", hideLoader);
+  document.addEventListener("htmx:abort", hideLoader);
+
+  // Show only for slow full-page form submissions (>200ms)
+  document.addEventListener("submit", (e) => {
+    if (e.defaultPrevented) return;
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if (form.target === "_blank" || form.hasAttribute("data-no-loader")) return;
+    if (form.hasAttribute("hx-get") || form.hasAttribute("hx-post")) return;
+    scheduleShow();
+  });
+
+  // Show only for slow same-origin link navigations (>200ms)
+  document.addEventListener("click", (e) => {
+    if (
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey
+    ) {
+      return;
+    }
+    const link = e.target.closest("a[href]");
+    if (!link) return;
+    if (
+      link.target === "_blank" ||
+      link.hasAttribute("download") ||
+      link.hasAttribute("data-inline-panel-target") ||
+      link.hasAttribute("data-no-loader") ||
+      link.hasAttribute("hx-get") ||
+      link.hasAttribute("hx-post")
+    ) {
+      return;
+    }
+    const rawHref = link.getAttribute("href") || "";
+    if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:")) {
+      return;
+    }
+    let url;
+    try {
+      url = new URL(link.href, window.location.origin);
+    } catch (error) {
+      return;
+    }
+    if (url.origin !== window.location.origin) return;
+    if (url.searchParams.get("export") === "csv" || url.pathname.indexOf("/labels/pdf") !== -1) {
+      return;
+    }
+    scheduleShow();
+  });
+
+  // Clear immediately when returning via browser Back/Forward cache
+  window.addEventListener("pageshow", hideLoader);
+})();

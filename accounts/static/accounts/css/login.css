@@ -9,12 +9,23 @@
   display: none !important;
 }
 
+html:has(body.auth-body) {
+  background: var(--surface);
+  overscroll-behavior: none;
+}
+
 body.auth-body {
   margin: 0;
   background: var(--surface);
   color: var(--text);
   min-height: 100dvh;
   overflow-x: hidden;
+  overscroll-behavior: none;
+}
+
+body.auth-body main {
+  margin: 0;
+  padding: 0;
 }
 
 body.auth-body .app-layout {
@@ -664,26 +675,39 @@ body.auth-body .app-layout {
 
 /* ---------- Desktop Split-Screen Layout (>= 900px) ---------- */
 @media (min-width: 900px) {
+  body.auth-body {
+    --auth-split-left: clamp(380px, 46vw, 680px);
+  }
+
   .auth-page {
-    display: grid;
-    grid-template-columns: minmax(380px, 46%) minmax(460px, 54%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
     min-height: 100dvh;
-    padding: 0;
-    align-items: stretch;
+    padding: 0 0 0 var(--auth-split-left);
   }
 
   .auth-brand {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--auth-split-left);
+    height: 100dvh;
     max-width: none;
-    height: 100%;
+    z-index: 2;
   }
 
   .auth-brand__panel {
+    width: 100%;
     height: 100%;
-    min-height: 100dvh;
+    min-height: 100%;
     border-radius: 0;
-    padding: clamp(2.5rem, 5vw, 4.5rem);
+    padding: clamp(2rem, 4.5vw, 4.5rem);
     justify-content: center;
     gap: 2.25rem;
+    overflow: hidden;
   }
 
   .auth-brand__logo-tile {
@@ -767,14 +791,12 @@ body.auth-body .app-layout {
   .auth-card {
     max-width: 29rem;
     width: 100%;
-    margin: 0;
+    margin: auto 0;
     padding: 2.5rem 2.25rem;
     background: transparent;
     border: none;
     border-radius: 0;
     box-shadow: none;
-    justify-self: center;
-    align-self: center;
   }
 
   .auth-card--tall {

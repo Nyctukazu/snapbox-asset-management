@@ -13,6 +13,12 @@
       if (localStorage.getItem("snapbox.sidebar.expanded") === "true") {
         document.documentElement.classList.add("menu-sidebar-expanded");
       }
+      if (
+        !sessionStorage.getItem("snapbox.splash.seen") &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        document.documentElement.classList.add("snapbox-splash-active");
+      }
     } catch (error) {
       console.error("Unable to restore the navigation sidebar state.", error);
     }
@@ -30,6 +36,12 @@
 
 {# CHANGED: has-topnav is now the default #}
 <body class="{% block body_class %}has-topnav{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <div class="sb-loader" id="sb-loader" role="status" aria-live="polite" aria-label="Loading SnapBox" hidden>
+    <div class="sb-loader__card">
+      <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="sb-loader__logo" width="72" height="72" decoding="async">
+      <span class="sb-loader__wordmark">SNAPBOX</span>
+    </div>
+  </div>
 
   {# CHANGED: desktop header replaces the placeholder .app-header #}
   {% block header %}
