@@ -356,41 +356,43 @@ body.auth-body .app-layout {
 
 .pw-eye__body {
   transform-origin: 12px 12px;
+  opacity: 0.86;
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
 .pw-eye__pupil {
   transform-origin: 12px 12px;
+  transform: scale(0.85);
   transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
 .pw-eye__slash-mask {
   stroke: var(--pw-eye-bg, #fffdfb);
   stroke-dasharray: 26;
-  stroke-dashoffset: 26;
-  opacity: 0;
+  stroke-dashoffset: 0;
+  opacity: 1;
   transition: stroke-dashoffset 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, stroke 0.15s ease;
 }
 
 .pw-eye__slash {
   stroke-dasharray: 26;
-  stroke-dashoffset: 26;
-  opacity: 0;
+  stroke-dashoffset: 0;
+  opacity: 1;
   transition: stroke-dashoffset 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
 }
 
 .input-field__toggle[aria-pressed="true"] .pw-eye__slash-mask,
 .input-field__toggle[aria-pressed="true"] .pw-eye__slash {
-  stroke-dashoffset: 0;
-  opacity: 1;
+  stroke-dashoffset: 26;
+  opacity: 0;
 }
 
 .input-field__toggle[aria-pressed="true"] .pw-eye__body {
-  opacity: 0.86;
+  opacity: 1;
 }
 
 .input-field__toggle[aria-pressed="true"] .pw-eye__pupil {
-  transform: scale(0.85);
+  transform: scale(1);
 }
 
 .input-field__toggle.is-blinking .pw-eye__body {
