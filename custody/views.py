@@ -1,6 +1,7 @@
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from django.core.exceptions import PermissionDenied
@@ -8,11 +9,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from urllib.parse import urlencode
 from accounts.models import Role
+from integrity.services import log_activity
 from .forms import HolderCreateForm, HolderForm
 from django.shortcuts import render, get_object_or_404, redirect
 
 
 from .models import Holder
+from .services import can_view_holder_contact
 
 
 FILTERS = [
@@ -129,6 +132,7 @@ def custodian(request):
         page = 1
 
     preview_mode = sample_mode()
+    show_contact = can_view_holder_contact(request.user)
     if preview_mode:
         summary_records = sample_records(request)
         summary_total = len(summary_records)
@@ -189,12 +193,15 @@ def custodian(request):
             records = [c for c in records if c["ministry"] == ministry]
         if query:
             terms = query.casefold().split()
+            search_keys = (
+                ("name", "email", "ministry", "phone")
+                if show_contact
+                else ("name", "ministry")
+            )
             records = [
                 c for c in records
                 if all(
-                    term in " ".join(str(c.get(key, "")) for key in (
-                        "name", "email", "ministry", "phone",
-                    )).casefold()
+                    term in " ".join(str(c.get(key, "")) for key in search_keys).casefold()
                     for term in terms
                 )
             ]
@@ -212,6 +219,8 @@ def custodian(request):
         total = len(records)
 
         custodians = records[:page * PAGE_SIZE]
+        if not show_contact:
+            custodians = [{**c, "email": "", "phone": ""} for c in custodians]
 
     else:
 
@@ -240,13 +249,18 @@ def custodian(request):
             queryset = queryset.filter(ministry=ministry)
         if query:
             for term in query.split():
-                queryset = queryset.filter(
+                term_filter = (
                     Q(first_name__icontains=term)
                     | Q(last_name__icontains=term)
-                    | Q(email__icontains=term)
                     | Q(ministry__icontains=term)
-                    | Q(contact_number__icontains=term)
                 )
+                if show_contact:
+                    term_filter = (
+                        term_filter
+                        | Q(email__icontains=term)
+                        | Q(contact_number__icontains=term)
+                    )
+                queryset = queryset.filter(term_filter)
         ordering = {
             "name_asc": ("first_name", "last_name", "pk"),
             "name_desc": ("-first_name", "-last_name", "-pk"),
@@ -273,7 +287,11 @@ def custodian(request):
                 + holder.last_name[:1]
             ).upper()
 
-            holder.phone = holder.contact_number
+            if show_contact:
+                holder.phone = holder.contact_number
+            else:
+                holder.email = ""
+                holder.phone = ""
 
     selected_id = request.GET.get("selected", "")
     selected_custodian = next(
@@ -355,6 +373,7 @@ def custodian(request):
         "summary_holding": summary_holding,
         "summary_assigned": summary_assigned,
         "preview_mode": preview_mode,
+        "can_view_contact": show_contact,
         "can_add": can_edit_holder(request),
         "next_page": (
             page + 1
@@ -393,6 +412,7 @@ def custodian_detail(request, pk):
         active_tab = "current"
 
     preview_mode = sample_mode()
+    show_contact = can_view_holder_contact(request.user)
 
     if preview_mode:
 
@@ -407,6 +427,10 @@ def custodian_detail(request, pk):
 
         if holder is None:
             raise Http404("Custodian not found")
+
+        if not show_contact:
+            holder["email"] = ""
+            holder["phone"] = ""
 
         current_assets = []
 
@@ -449,7 +473,11 @@ def custodian_detail(request, pk):
             + holder.last_name[:1]
         ).upper()
 
-        holder.phone = holder.contact_number
+        if show_contact:
+            holder.phone = holder.contact_number
+        else:
+            holder.email = ""
+            holder.phone = ""
 
         assignments = (
             holder.assignments
@@ -497,6 +525,7 @@ def custodian_detail(request, pk):
     context = {
         "active_nav": "custodian",
         "holder": holder,
+        "can_view_contact": show_contact,
         "can_edit": can_edit_holder(request),
         "sample_edit": sample_mode(),
         "active_tab": active_tab,
@@ -533,6 +562,12 @@ def can_edit_holder(request):
     return user.is_authenticated and user.is_active and not user.is_viewer_only and (
         sample_mode() or user.has_role(Role.ASSIGNMENT_OFFICER)
     )
+
+
+def _custody_acting_role(user):
+    roles = user._role_cache()
+    by_name = {role.name: role for role in roles}
+    return by_name.get(Role.ASSIGNMENT_OFFICER) or by_name.get(Role.SUPER_ADMIN)
 
 
 def sample_records(request):
@@ -576,7 +611,16 @@ def custodian_add(request):
             })
             request.session["custodian_sample_additions"] = additions
         else:
-            holder = form.save()
+            with transaction.atomic():
+                holder = form.save()
+                log_activity(
+                    action="holder.create",
+                    entity="holder",
+                    entity_id=holder.pk,
+                    user=request.user,
+                    role=_custody_acting_role(request.user),
+                    details={},
+                )
             pk = holder.pk
         return redirect("custody:custodian_detail", pk=pk)
 
@@ -617,7 +661,16 @@ def custodian_edit(request, pk):
                 email=data["email"], phone=data["contact_number"], ministry=data["ministry"])
             request.session["custodian_sample_edits"] = edits
         else:
-            holder.save(update_fields=["first_name", "last_name", "email", "contact_number", "ministry"])
+            with transaction.atomic():
+                holder.save(update_fields=["first_name", "last_name", "email", "contact_number", "ministry"])
+                log_activity(
+                    action="holder.update",
+                    entity="holder",
+                    entity_id=holder.pk,
+                    user=request.user,
+                    role=_custody_acting_role(request.user),
+                    details={},
+                )
         return redirect("custody:custodian_detail", pk=pk)
     return render(request, "custody/custodian_edit.html", {
         "form": form, "holder_pk": pk,

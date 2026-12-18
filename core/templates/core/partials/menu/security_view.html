@@ -4,7 +4,7 @@
   <h2 class="subview-page__section">Login and recovery</h2>
   <ul class="subview-page__card">
     <li class="subview-page__row">
-      <a href="{{ change_password_url|default:'#' }}" class="subview-page__link">
+      <a href="{% url 'accounts:security' %}" class="subview-page__link">
         <span class="subview-page__icon" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 0 1-15.3 6.4L3 16"></path>
@@ -31,7 +31,7 @@
   <h2 class="subview-page__section">Security controls</h2>
   <ul class="subview-page__card">
     <li class="subview-page__row">
-      <a href="{{ active_sessions_url|default:'#' }}" class="subview-page__link">
+      <a href="{% url 'accounts:security' %}" class="subview-page__link">
         <span class="subview-page__icon" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="12" rx="2"></rect>

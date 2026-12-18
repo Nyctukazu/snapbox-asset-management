@@ -66,7 +66,11 @@
               {% else %}
               <a class="btn-pill btn-pill--outline" href="{{ item.secondary_href }}">{{ item.secondary_label }}</a>
               {% endif %}
+              {% if item.primary_href %}
+              <a class="btn-pill btn-pill--accent" href="{{ item.primary_href }}">{{ item.primary_label }}</a>
+              {% else %}
               <button type="button" class="btn-pill btn-pill--accent" data-attention-action="{{ item.primary_action }}">{{ item.primary_label }}</button>
+              {% endif %}
             </div>
           </div>
           <a class="attention-item__chev" href="{{ item.href }}" aria-label="{{ item.title }}">
@@ -77,7 +81,7 @@
         {% endfor %}
       </div>
 
-      <p class="attention-empty" data-attention-empty hidden>All flagged items have been handled.</p>
+      <p class="attention-empty" data-attention-empty{% if needs_attention.items %} hidden{% endif %}>All flagged items have been handled.</p>
 
       <a class="card-footer-link" href="{{ needs_attention.view_all_href }}">
         <span>View all anomalies</span>
@@ -141,6 +145,8 @@
           </div>
         </article>
         {% if not forloop.last %}<hr class="card-divider" data-activity-divider>{% endif %}
+        {% empty %}
+        <p class="attention-empty">No recent activity recorded yet.</p>
         {% endfor %}
       </div>
     </section>

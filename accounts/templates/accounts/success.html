@@ -25,8 +25,12 @@
 
     <h1 class="auth-card__title">{{ title|default:"Success" }}</h1>
     <p class="auth-card__subtitle">
-      {{ message|default:"This page will redirect to the homepage" }}
+      {{ message|default:"Your request succeeded." }}
     </p>
+
+    <a href="{% url 'accounts:login' %}" class="btn btn--primary btn--full">
+      Back to Log In
+    </a>
   </div>
 </div>
 {% endblock %}

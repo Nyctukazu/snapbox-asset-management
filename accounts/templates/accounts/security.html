@@ -1,0 +1,59 @@
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block title %}Password &amp; Security{% endblock %}
+
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  <div class="auth-card auth-card--tall">
+    <div class="auth-card__header">
+      <h1 class="auth-card__title">Password &amp; Security</h1>
+      <p class="auth-card__subtitle">Update your password or sign out other sessions</p>
+    </div>
+
+    {% for message in messages %}
+      <p class="auth-card__message" role="status">{{ message }}</p>
+    {% endfor %}
+
+    {% if form.non_field_errors %}
+      <p class="auth-error" role="alert">{{ form.non_field_errors.0 }}</p>
+    {% endif %}
+
+    <form method="post" class="auth-form" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="change_password">
+
+      {% include "accounts/partials/input_field.html" with name="old_password" type="password" placeholder="Current password" icon="password" autocomplete="current-password" show_toggle=True %}
+      {% if form.old_password.errors %}
+        <p class="auth-error" role="alert">{{ form.old_password.errors.0 }}</p>
+      {% endif %}
+
+      {% include "accounts/partials/input_field.html" with name="new_password1" type="password" placeholder="New password" icon="password" autocomplete="new-password" show_toggle=True %}
+      {% if form.new_password1.errors %}
+        <p class="auth-error" role="alert">{{ form.new_password1.errors.0 }}</p>
+      {% endif %}
+
+      {% include "accounts/partials/input_field.html" with name="new_password2" type="password" placeholder="Confirm new password" icon="password" autocomplete="new-password" show_toggle=True %}
+      {% if form.new_password2.errors %}
+        <p class="auth-error" role="alert">{{ form.new_password2.errors.0 }}</p>
+      {% endif %}
+
+      <button type="submit" class="btn btn--primary btn--full">Update Password</button>
+    </form>
+
+    <form method="post" class="auth-form" style="margin-top: 1rem;">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="revoke_sessions">
+      <button type="submit" class="btn btn--ghost btn--full">Sign out all other sessions</button>
+    </form>
+
+    <div class="auth-card__footer">
+      <a href="{% url 'core:menu' %}" class="auth-link">Back to Menu</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

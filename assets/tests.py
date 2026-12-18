@@ -3,12 +3,18 @@ from tempfile import TemporaryDirectory
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
 from accounts.models import Role, UserRole
+from core.context_processors import build_user_notifications
+from custody.models import Assignment, Holder
+from integrity.models import ActivityLog
 from .models import Asset, Category
+from .services import AssetAlreadyExistsError, create_asset_for_label, link_label_to_asset
 
 
 class AssetInventoryTests(TestCase):
@@ -188,6 +194,267 @@ class AssetInventoryTests(TestCase):
             self.client.session["asset_sample_additions"][0]["name"],
             "Sample Camera",
         )
+
+    def test_asset_create_rejects_invalid_and_reserved_unit_numbers(self):
+        for bad_code in ("CAM/01", "CAM?1", "CAM#1", "CAM 01", "add", "ADD"):
+            resp = self.client.post(
+                reverse("assets:asset_create"),
+                {
+                    "name": "Bad Asset",
+                    "unit_number": bad_code,
+                    "category": str(self.category.pk),
+                    "status": "available",
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertTrue(resp.context["form"].errors.get("unit_number"))
+            self.assertFalse(Asset.objects.filter(unit_number__iexact=bad_code).exists())
+
+    def test_label_services_reject_invalid_unit_numbers(self):
+        existing = Asset.objects.create(
+            name="Existing",
+            unit_number="AUTO-1111111111",
+            category=self.category,
+            status="available",
+        )
+        for bad_code in ("CAM/01", "add"):
+            with self.assertRaises(ValueError):
+                create_asset_for_label(
+                    unit_number=bad_code,
+                    name="Bad",
+                    category_id=self.category.pk,
+                )
+            with self.assertRaises(ValueError):
+                link_label_to_asset(asset_id=existing.pk, label_code=bad_code)
+
+    def test_notifications_handle_legacy_invalid_unit_number_without_500(self):
+        Asset.objects.create(
+            name="Legacy Bad",
+            unit_number="BAD/01",
+            category=self.category,
+            status="available",
+            condition="needs_repair",
+        )
+        req = RequestFactory().get("/")
+        req.user = self.user
+        req.session = {}
+        items = build_user_notifications(req)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["url"], reverse("assets:inventory"))
+
+    def test_active_unit_number_is_case_insensitively_unique_in_db(self):
+        Asset.objects.create(
+            name="Primary",
+            unit_number="CAM-001",
+            category=self.category,
+            status="available",
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Asset.objects.create(
+                    name="Duplicate",
+                    unit_number="cam-001",
+                    category=self.category,
+                    status="available",
+                )
+        # Archived duplicate and blank/null unit_numbers are allowed
+        Asset.objects.create(
+            name="Archived",
+            unit_number="cam-001",
+            category=self.category,
+            is_archived=True,
+        )
+        Asset.objects.create(name="Blank1", unit_number="", category=self.category)
+        Asset.objects.create(name="Blank2", unit_number=None, category=self.category)
+
+    def test_create_asset_for_label_converts_integrity_error(self):
+        Asset.objects.create(
+            name="Taken",
+            unit_number="MNL-00010",
+            category=self.category,
+            status="available",
+        )
+        with self.assertRaises(AssetAlreadyExistsError):
+            create_asset_for_label(
+                unit_number="mnl-00010",
+                name="Duplicate",
+                category_id=self.category.pk,
+            )
+
+    def test_asset_custody_shows_staff_name_instead_of_email(self):
+        officer = get_user_model().objects.create_user(
+            email="staff-secret@example.com",
+            password="test-password",
+            first_name="Assignment",
+            last_name="Officer",
+        )
+        holder = Holder.objects.create(
+            first_name="Elena",
+            last_name="Reyes",
+            ministry="Media",
+            contact_number="09170001111",
+            email="elena@example.com",
+        )
+        asset = Asset.objects.create(
+            name="Main Camera",
+            unit_number="CAM-010",
+            category=self.category,
+            status="checked_out",
+        )
+        Assignment.objects.create(
+            asset=asset,
+            holder=holder,
+            assigned_by=officer,
+            assignment_type="standard",
+        )
+        resp = self.client.get(reverse("assets:asset_detail", args=[asset.unit_number]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Assignment Officer")
+        self.assertNotContains(resp, "staff-secret@example.com")
+
+    def test_asset_photo_endpoint_requires_login_and_serves_private_image(self):
+        image_bytes = BytesIO()
+        Image.new("RGB", (2, 2), color="blue").save(image_bytes, format="PNG")
+        image = SimpleUploadedFile(
+            "photo.png",
+            image_bytes.getvalue(),
+            content_type="image/png",
+        )
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                asset = Asset.objects.create(
+                    name="Photo Asset",
+                    unit_number="PHO-001",
+                    category=self.category,
+                    status="available",
+                    photo=image,
+                )
+                photo_url = reverse("assets:asset_photo", args=[asset.unit_number])
+                detail_resp = self.client.get(
+                    reverse("assets:asset_detail", args=[asset.unit_number])
+                )
+                self.assertContains(detail_resp, photo_url)
+                self.assertNotContains(detail_resp, "/media/")
+
+                ok_resp = self.client.get(photo_url)
+                self.assertEqual(ok_resp.status_code, 200)
+                self.assertEqual(ok_resp["Cache-Control"], "private, max-age=300")
+                self.assertEqual(ok_resp["X-Content-Type-Options"], "nosniff")
+                self.assertTrue(ok_resp["Content-Type"].startswith("image/"))
+                self.assertEqual(b"".join(ok_resp.streaming_content), image_bytes.getvalue())
+                for closer in ok_resp._resource_closers:
+                    closer()
+
+                self.client.logout()
+                anon_resp = self.client.get(photo_url)
+                self.assertRedirects(
+                    anon_resp,
+                    f"{reverse('accounts:login')}?next={photo_url}",
+                )
+
+    def test_asset_edit_updates_name_up_to_100_chars_and_model_separately(self):
+        asset = Asset.objects.create(
+            name="Old Name",
+            model="Old Model",
+            unit_number="EDT-001",
+            category=self.category,
+            status="available",
+            condition="good",
+        )
+        long_name = "S" * 80 + " Studio Rig"
+        resp = self.client.post(
+            reverse("assets:asset_edit", args=[asset.unit_number]),
+            {
+                "name": long_name,
+                "model": "Sony FX6",
+                "category": str(self.category.pk),
+                "condition": "fair",
+            },
+        )
+        self.assertRedirects(
+            resp,
+            f"{reverse('assets:asset_detail', args=[asset.unit_number])}?tab=custody",
+        )
+        asset.refresh_from_db()
+        self.assertEqual(asset.name, long_name)
+        self.assertEqual(asset.model, "Sony FX6")
+        self.assertEqual(asset.condition, "fair")
+        detail_resp = self.client.get(
+            reverse("assets:asset_detail", args=[asset.unit_number])
+        )
+        self.assertContains(detail_resp, long_name)
+
+    def test_verify_button_visibility_matches_role_permissions(self):
+        asset = Asset.objects.create(
+            name="Studio Mic",
+            unit_number="VIS-001",
+            category=self.category,
+            status="available",
+            condition="good",
+        )
+        detail_url = reverse("assets:asset_detail", args=[asset.unit_number])
+        verify_url = reverse("operations:asset_verify", args=[asset.unit_number])
+        report_url = reverse("operations:asset_report_problem", args=[asset.unit_number])
+
+        # Inventory Manager sees both Verify and Report problem
+        im_resp = self.client.get(detail_url)
+        self.assertContains(im_resp, verify_url)
+        self.assertContains(im_resp, report_url)
+
+        # Assignment Officer sees Report problem, NOT Verify (avoiding 403)
+        ao = get_user_model().objects.create_user(
+            email="ao-vis@example.com",
+            password="test-password",
+            first_name="Assign",
+            last_name="Officer",
+        )
+        ao_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
+        UserRole.objects.create(user=ao, role=ao_role)
+        self.client.force_login(ao)
+        ao_resp = self.client.get(detail_url)
+        self.assertNotContains(ao_resp, verify_url)
+        self.assertContains(ao_resp, report_url)
+
+    def test_web_asset_and_category_mutations_log_hash_chained_activity(self):
+        # 1. Category create
+        self.client.post(
+            reverse("assets:asset_create"),
+            {"add_category": "1", "name": "Lighting", "description": "LEDs"},
+        )
+        cat = Category.objects.get(name="Lighting")
+        self.assertTrue(
+            ActivityLog.objects.filter(action="category.create", entity="category", entity_id=cat.pk).exists()
+        )
+
+        # 2. Asset create
+        self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "name": "Aputure 120D",
+                "unit_number": "LGT-001",
+                "category": str(cat.pk),
+                "status": "available",
+            },
+        )
+        asset = Asset.objects.get(unit_number="LGT-001")
+        self.assertTrue(
+            ActivityLog.objects.filter(action="asset.register", entity="asset", entity_id=asset.pk).exists()
+        )
+
+        # 3. Asset edit
+        self.client.post(
+            reverse("assets:asset_edit", args=[asset.unit_number]),
+            {
+                "name": "Aputure 120D II",
+                "model": "120D II",
+                "category": str(cat.pk),
+                "condition": "good",
+            },
+        )
+        self.assertTrue(
+            ActivityLog.objects.filter(action="asset.update", entity="asset", entity_id=asset.pk).exists()
+        )
+        self.assertIsNone(ActivityLog.verify_chain())
 
 
 class QRLabelPrintAndHmacTests(TestCase):

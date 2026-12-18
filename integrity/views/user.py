@@ -2,6 +2,9 @@ import csv
 from datetime import date, timedelta
 
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
@@ -9,18 +12,36 @@ from django.views.decorators.http import require_http_methods
 
 from assets.models import Asset
 from custody.models import Holder
-from integrity.models import ActivityLog
+from custody.services import can_view_holder_contact
+from integrity.models import ActivityLog, ActivityReview
+from integrity.services import (
+    can_export_activity,
+    can_view_account_activity,
+    can_view_activity,
+    log_activity,
+)
 
 
 ACTION_LABELS = {
     "auth.login": ("Log in", "Account"),
+    "auth.login_failed": ("Failed login attempt", "Account"),
     "auth.logout": ("Log out", "Account"),
+    "auth.password_reset": ("Password reset", "Account"),
+    "auth.password_change": ("Password changed", "Account"),
+    "admin_mode.enter": ("Entered Admin Mode", "Account"),
+    "admin_mode.exit": ("Exited Admin Mode", "Account"),
+    "account.profile.update": ("Updated profile", "Account"),
+    "category.create": ("Created a category", "Asset"),
+    "asset.register": ("Registered a new asset", "Asset"),
     "asset.create": ("Encoded a new asset", "Asset"),
     "asset.update": ("Updated asset", "Asset"),
     "asset.audit": ("Audited asset", "Audit"),
     "holder.create": ("Added a new custodian", "Custodian"),
+    "holder.update": ("Updated custodian", "Custodian"),
     "custody.checkout": ("Checked out an asset", "Checkout"),
     "custody.checkin": ("Returned an asset", "Check-in"),
+    "activity.review": ("Marked alert reviewed", "Audit"),
+    "activity.unreview": ("Restored critical alert", "Audit"),
 }
 
 
@@ -73,20 +94,27 @@ def _asset_card_data(asset):
     }
 
 
-def _holder_card_data(holder, *, show_email=False):
+def _holder_card_data(holder, *, show_email=False, show_contact=False):
     full_name = f"{holder.first_name} {holder.last_name}".strip()
-    contact = holder.email if show_email else holder.contact_number
-    parts = [p for p in (holder.ministry, contact) if p]
-    if show_email:
-        parts = [p for p in (holder.email, holder.ministry) if p]
+    if show_contact:
+        contact = holder.email if show_email else holder.contact_number
+        parts = [p for p in (holder.ministry, contact) if p]
+        if show_email:
+            parts = [p for p in (holder.email, holder.ministry) if p]
+        email = holder.email
+        contact_number = holder.contact_number
+    else:
+        parts = [holder.ministry] if holder.ministry else []
+        email = ""
+        contact_number = ""
     return {
         "id": holder.pk,
         "name": full_name,
         "initials": _initials(full_name),
         "subtitle": " · ".join(parts),
         "ministry": holder.ministry,
-        "email": holder.email,
-        "contact_number": holder.contact_number,
+        "email": email,
+        "contact_number": contact_number,
     }
 
 
@@ -129,11 +157,15 @@ def _build_week_days(selected_date):
     return _build_date_window(selected_date)
 
 
-def _build_real_events(selected_date=None):
-    qs = ActivityLog.objects.select_related("user", "role")
-    if selected_date is not None:
-        qs = qs.filter(logged_at__date=selected_date)
-    logs = list(qs.order_by("-logged_at", "-id")[:100])
+def _activity_acting_role(user):
+    roles = user._role_cache()
+    for role in roles:
+        if role.is_admin:
+            return role
+    return roles[0] if roles else None
+
+
+def _serialize_real_logs(logs, *, show_contact=False, burst_ids=None):
     if not logs:
         return []
 
@@ -160,21 +192,26 @@ def _build_real_events(selected_date=None):
     holders_by_id = {
         h.pk: h for h in Holder.objects.filter(pk__in=holder_ids)
     }
+    reviewed_pks = set(
+        ActivityReview.objects.filter(
+            activity_log_id__in=[log.pk for log in logs]
+        ).values_list("activity_log_id", flat=True)
+    )
 
-    # Pre-check rapid audit bursts (3+ condition/audit logs within 2 minutes by same user)
-    audit_logs = [
-        l for l in logs if l.action in ("asset.audit", "asset.condition", "asset.update")
-    ]
-    burst_ids = set()
-    for log in audit_logs:
-        window = [
-            other for other in audit_logs
-            if other.user_id == log.user_id
-            and abs((other.logged_at - log.logged_at).total_seconds()) <= 120
+    if burst_ids is None:
+        audit_logs = [
+            l for l in logs if l.action in ("asset.audit", "asset.condition", "asset.update")
         ]
-        if len(window) >= 3:
-            for item in window:
-                burst_ids.add(item.pk)
+        burst_ids = set()
+        for log in audit_logs:
+            window = [
+                other for other in audit_logs
+                if other.user_id == log.user_id
+                and abs((other.logged_at - log.logged_at).total_seconds()) <= 120
+            ]
+            if len(window) >= 3:
+                for item in window:
+                    burst_ids.add(item.pk)
 
     events = []
     for log in reversed(logs):
@@ -184,7 +221,7 @@ def _build_real_events(selected_date=None):
         ampm = local_dt.strftime("%p")
 
         actor_name = (
-            log.user.full_name or log.user.email
+            log.user.full_name or "Staff"
             if log.user_id
             else f"Holder #{log.holder_id}"
         )
@@ -201,7 +238,11 @@ def _build_real_events(selected_date=None):
         h_id = details.get("holder_id") or (log.entity_id if log.entity == "holder" else log.holder_id)
         if h_id and h_id in holders_by_id:
             linked_people.append(
-                _holder_card_data(holders_by_id[h_id], show_email=(log.action == "holder.create"))
+                _holder_card_data(
+                    holders_by_id[h_id],
+                    show_email=(log.action == "holder.create"),
+                    show_contact=show_contact,
+                )
             )
 
         a_ids = list(details.get("asset_ids", []))
@@ -242,6 +283,7 @@ def _build_real_events(selected_date=None):
         events.append({
             "id": str(log.pk),
             "is_real": True,
+            "is_reviewed": log.pk in reviewed_pks,
             "time_str": time_str,
             "ampm": ampm,
             "full_timestamp": local_dt.strftime("%b %d, %Y · %I:%M %p"),
@@ -263,7 +305,24 @@ def _build_real_events(selected_date=None):
     return events
 
 
-def _demo_assets_and_people():
+def _build_real_events(
+    selected_date=None,
+    *,
+    include_account_events=False,
+    show_contact=False,
+):
+    qs = ActivityLog.objects.select_related("user", "role")
+    if not include_account_events:
+        qs = qs.exclude(
+            Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
+        )
+    if selected_date is not None:
+        qs = qs.filter(logged_at__date=selected_date)
+    logs = list(qs.order_by("-logged_at", "-id")[:100])
+    return _serialize_real_logs(logs, show_contact=show_contact)
+
+
+def _demo_assets_and_people(show_contact=False):
     samsung_a53 = {
         "id": "sam-00012",
         "name": "Samsung A53",
@@ -281,14 +340,14 @@ def _demo_assets_and_people():
         "id": "flora-sakura",
         "name": "Flora Mayumi Sakura",
         "initials": "FS",
-        "subtitle": "floramsakura@gmail.com · Media Ministry",
+        "subtitle": "floramsakura@gmail.com · Media Ministry" if show_contact else "Media Ministry",
         "ministry": "Media Ministry",
-        "email": "floramsakura@gmail.com",
-        "contact_number": "0917 123 4567",
+        "email": "floramsakura@gmail.com" if show_contact else "",
+        "contact_number": "0917 123 4567" if show_contact else "",
     }
     flora_phone = {
         **flora_email,
-        "subtitle": "Media Ministry · 0917 123 4567",
+        "subtitle": "Media Ministry · 0917 123 4567" if show_contact else "Media Ministry",
     }
     hp_camera = {
         "id": "sam-00531",
@@ -328,8 +387,8 @@ def _demo_assets_and_people():
     }
 
 
-def _demo_today_events():
-    d = _demo_assets_and_people()
+def _demo_today_events(show_contact=False):
+    d = _demo_assets_and_people(show_contact=show_contact)
     return [
         {
             "id": "demo-1",
@@ -454,8 +513,8 @@ def _demo_today_events():
     ]
 
 
-def _demo_prev_day_events():
-    d = _demo_assets_and_people()
+def _demo_prev_day_events(show_contact=False):
+    d = _demo_assets_and_people(show_contact=show_contact)
     yesterday = timezone.localdate() - timedelta(days=1)
     day_label = f"{yesterday.strftime('%b')} {yesterday.day}"
     return [
@@ -502,8 +561,8 @@ def _demo_prev_day_events():
     ]
 
 
-def _demo_two_days_ago_events():
-    d = _demo_assets_and_people()
+def _demo_two_days_ago_events(show_contact=False):
+    d = _demo_assets_and_people(show_contact=show_contact)
     two_days_ago = timezone.localdate() - timedelta(days=2)
     day_label = f"{two_days_ago.strftime('%b')} {two_days_ago.day}"
     return [
@@ -530,23 +589,27 @@ def _demo_two_days_ago_events():
     ]
 
 
-def _build_demo_events(selected_date=None):
+def _build_demo_events(selected_date=None, *, show_contact=False):
     """Fallback timeline matching the Figma Activity wireframe when ActivityLog is empty."""
     today = timezone.localdate()
     target = selected_date or today
     offset = (target - today).days
     if offset == 0:
-        return _demo_today_events()
+        return _demo_today_events(show_contact=show_contact)
     if offset == -1:
-        return _demo_prev_day_events()
+        return _demo_prev_day_events(show_contact=show_contact)
     if offset == -2:
-        return _demo_two_days_ago_events()
+        return _demo_two_days_ago_events(show_contact=show_contact)
     return []
 
 
-def _get_all_demo_events_by_id():
+def _get_all_demo_events_by_id(*, show_contact=False):
     events = {}
-    for ev in _demo_today_events() + _demo_prev_day_events() + _demo_two_days_ago_events():
+    for ev in (
+        _demo_today_events(show_contact=show_contact)
+        + _demo_prev_day_events(show_contact=show_contact)
+        + _demo_two_days_ago_events(show_contact=show_contact)
+    ):
         events[ev["id"]] = ev
     return events
 
@@ -586,21 +649,30 @@ def _matches_filter(event, filter_mode):
 def _get_activity_context(request, selected_date=None):
     today = timezone.localdate()
     selected_date = selected_date or _parse_selected_date(request.GET.get("date"))
+    include_account_events = can_view_account_activity(request.user)
+    can_export = can_export_activity(request.user)
+    show_contact = can_view_holder_contact(request.user)
+
     has_real_logs = ActivityLog.objects.exists()
     using_demo = not has_real_logs
-    all_events = (
-        _build_demo_events(selected_date)
-        if using_demo
-        else _build_real_events(selected_date)
-    )
-
-    reviewed_ids = set(request.session.get("activity_reviewed_ids", []))
-    for ev in all_events:
-        ev["is_reviewed"] = ev["id"] in reviewed_ids
+    if using_demo:
+        all_events = _build_demo_events(selected_date, show_contact=show_contact)
+        if not include_account_events:
+            all_events = [ev for ev in all_events if (ev["tag"] or "").lower() != "account"]
+        reviewed_ids = set(request.session.get("activity_reviewed_ids", []))
+        for ev in all_events:
+            ev["is_reviewed"] = ev["id"] in reviewed_ids
+    else:
+        all_events = _build_real_events(
+            selected_date,
+            include_account_events=include_account_events,
+            show_contact=show_contact,
+        )
 
     q = (request.GET.get("q") or "").strip()
     filter_mode = (request.GET.get("filter") or "all").strip().lower()
-    if filter_mode not in ("all", "critical", "assets", "accounts"):
+    allowed_filters = ("all", "critical", "assets", "accounts") if include_account_events else ("all", "critical", "assets")
+    if filter_mode not in allowed_filters:
         filter_mode = "all"
 
     critical_events = [
@@ -648,7 +720,19 @@ def _get_activity_context(request, selected_date=None):
         "nav_user_name": display_name,
         "nav_user_initials": _initials(user.full_name or display_name),
         "nav_user_role": role_label,
+        "can_view_account_activity": include_account_events,
+        "can_export_activity": can_export,
     }
+
+
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value):
+    text = "" if value is None else str(value)
+    if text.startswith(_CSV_FORMULA_PREFIXES) or text.lstrip().startswith(("=", "+", "-", "@")):
+        return f"'{text}"
+    return text
 
 
 def _export_activity_csv(context):
@@ -656,26 +740,32 @@ def _export_activity_csv(context):
     response["Content-Disposition"] = (
         f'attachment; filename="activity-{context["selected_date_iso"]}.csv"'
     )
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "no-store"
     writer = csv.writer(response)
     writer.writerow(["Timestamp", "Title", "Tag", "Actor", "Role", "Critical", "Description"])
     for ev in context["events"]:
         writer.writerow([
-            ev["full_timestamp"],
-            ev["title"],
-            ev["tag"],
-            ev["actor_name"],
-            ev["role_name"],
-            "Yes" if ev["is_critical"] else "No",
-            ev["description"],
+            _sanitize_csv_cell(ev["full_timestamp"]),
+            _sanitize_csv_cell(ev["title"]),
+            _sanitize_csv_cell(ev["tag"]),
+            _sanitize_csv_cell(ev["actor_name"]),
+            _sanitize_csv_cell(ev["role_name"]),
+            _sanitize_csv_cell("Yes" if ev["is_critical"] else "No"),
+            _sanitize_csv_cell(ev["description"]),
         ])
     return response
 
 
 @login_required
 def activity(request):
-    context = _get_activity_context(request)
+    if not can_view_activity(request.user):
+        raise PermissionDenied("You do not have permission to view the activity log.")
     if request.GET.get("export") == "csv":
-        return _export_activity_csv(context)
+        if not can_export_activity(request.user):
+            raise PermissionDenied("Only administrators can export the activity log.")
+        return _export_activity_csv(_get_activity_context(request))
+    context = _get_activity_context(request)
     if request.headers.get("HX-Request") == "true":
         if request.GET.get("swap_week") == "1":
             return render(request, "integrity/partials/date_and_feed.html", context)
@@ -686,18 +776,86 @@ def activity(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def activity_review(request, event_id):
+    if not can_view_activity(request.user):
+        raise PermissionDenied("You do not have permission to review activity logs.")
     raw_date = request.POST.get("date") or request.GET.get("date")
     selected_date = _parse_selected_date(raw_date)
+    include_account_events = can_view_account_activity(request.user)
+    show_contact = can_view_holder_contact(request.user)
 
     has_real_logs = ActivityLog.objects.exists()
     if has_real_logs:
-        real_events = _build_real_events(selected_date)
-        event = next((ev for ev in real_events if ev["id"] == event_id), None)
-        if event is None:
-            all_real = _build_real_events()
-            event = next((ev for ev in all_real if ev["id"] == event_id), None)
-    else:
-        event = _get_all_demo_events_by_id().get(event_id)
+        try:
+            log_pk = int(event_id)
+        except (TypeError, ValueError) as exc:
+            raise Http404("Activity event not found.") from exc
+        qs = ActivityLog.objects.select_related("user", "role")
+        if not include_account_events:
+            qs = qs.exclude(
+                Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
+            )
+        log_obj = qs.filter(pk=log_pk).first()
+        if log_obj is None:
+            raise Http404("Activity event not found.")
+
+        burst_ids = set()
+        if log_obj.action in ("asset.audit", "asset.condition", "asset.update"):
+            nearby_count = ActivityLog.objects.filter(
+                user_id=log_obj.user_id,
+                action__in=("asset.audit", "asset.condition", "asset.update"),
+                logged_at__range=(
+                    log_obj.logged_at - timedelta(seconds=120),
+                    log_obj.logged_at + timedelta(seconds=120),
+                ),
+            ).count()
+            if nearby_count >= 3:
+                burst_ids.add(log_obj.pk)
+
+        event = _serialize_real_logs([log_obj], show_contact=show_contact, burst_ids=burst_ids)[0]
+
+        if request.method == "POST":
+            action_type = request.POST.get("action", "review")
+            with transaction.atomic():
+                if action_type == "unreview":
+                    deleted, _ = ActivityReview.objects.filter(activity_log=log_obj).delete()
+                    if deleted:
+                        log_activity(
+                            action="activity.unreview",
+                            entity="activity_log",
+                            entity_id=log_obj.pk,
+                            user=request.user,
+                            role=_activity_acting_role(request.user),
+                            details={},
+                        )
+                    event["is_reviewed"] = False
+                else:
+                    ActivityReview.objects.update_or_create(
+                        activity_log=log_obj,
+                        defaults={"reviewed_by": request.user, "reviewed_at": timezone.now()},
+                    )
+                    log_activity(
+                        action="activity.review",
+                        entity="activity_log",
+                        entity_id=log_obj.pk,
+                        user=request.user,
+                        role=_activity_acting_role(request.user),
+                        details={},
+                    )
+                    event["is_reviewed"] = True
+
+            context = _get_activity_context(request, selected_date=selected_date)
+            if request.headers.get("HX-Request") == "true":
+                return render(request, "integrity/partials/activity_feed.html", context)
+
+        return render(
+            request,
+            "integrity/partials/review_modal.html",
+            {"event": event, "selected_date_iso": selected_date.isoformat()},
+        )
+
+    event = _get_all_demo_events_by_id(show_contact=show_contact).get(event_id)
+    if event is not None and not include_account_events and (event["tag"] or "").lower() == "account":
+        event = None
 
     if event is None:
         raise Http404("Activity event not found.")

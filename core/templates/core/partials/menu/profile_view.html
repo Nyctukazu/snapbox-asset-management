@@ -1,7 +1,7 @@
 <section class="profile-page" id="manageProfileView" aria-label="Manage Profile" hidden>
   {% include "core/partials/menu/subview_topbar.html" with title="Manage Profile" %}
 
-  <form method="post" enctype="multipart/form-data" class="profile-page__form" id="profileForm">
+  <form method="post" action="{% url 'accounts:profile' %}" enctype="multipart/form-data" class="profile-page__form" id="profileForm">
     {% csrf_token %}
 
     <div class="profile-page__photo-row">
@@ -61,6 +61,7 @@
         name="email"
         class="profile-page__input"
         value="{{ user.email }}"
+        readonly
       >
     </div>
 

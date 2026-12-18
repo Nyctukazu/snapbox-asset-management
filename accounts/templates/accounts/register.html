@@ -24,6 +24,10 @@
     <form method="post" class="auth-form" novalidate>
       {% csrf_token %}
 
+      {% if form.non_field_errors %}
+        <p class="auth-error" role="alert">{{ form.non_field_errors.0 }}</p>
+      {% endif %}
+
       {% include "accounts/partials/input_field.html" with name="email" type="email" placeholder="Email" icon="email" autocomplete="email" %}
 
       {% include "accounts/partials/input_field.html" with name="first_name" type="text" placeholder="First name" icon="person" autocomplete="given-name" %}
@@ -35,13 +39,16 @@
       {% include "accounts/partials/input_field.html" with name="password2" type="password" placeholder="Confirm password" icon="password" autocomplete="new-password" show_toggle=True %}
 
       <label class="auth-checkbox">
-        <input type="checkbox" name="terms" required class="auth-checkbox__input">
+        <input type="checkbox" name="terms" required class="auth-checkbox__input"{% if form.terms.value or request.session.terms_accepted %} checked{% endif %}>
         <span class="auth-checkbox__box" aria-hidden="true"></span>
         <span class="auth-checkbox__label">
           Agree with the
           <a href="{% url 'accounts:terms' %}" class="auth-link">Terms &amp; Conditions</a>
         </span>
       </label>
+      {% if form.terms.errors %}
+        <p class="auth-error" role="alert">{{ form.terms.errors.0 }}</p>
+      {% endif %}
 
       <button type="submit" class="btn btn--primary btn--full">
         Sign up

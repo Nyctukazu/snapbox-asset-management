@@ -8,7 +8,7 @@ SECTIONS = [
         {"icon": "bell",     "title": "Notifications",       "desc": "Choose which alerts and reminders you receive", "url": "accounts:notifications"},
     ]},
     {"title": "Work tools", "items": [
-        {"icon": "edit",     "title": "Manage Labels",    "desc": "Browse, filter and export QR labels as a printable PDF", "url": "labels:list"},
+        {"icon": "edit",     "title": "Manage Labels",    "desc": "Browse, filter and export QR labels as a printable PDF", "url": "assets:labels"},
         {"icon": "export",   "title": "Export Reports",   "desc": "Download dashboard data or asset information as Excel", "url": "reports:index"},
         {"icon": "location", "title": "Manage Locations", "desc": "Add, rename or delete rooms like Yadah Room or Storage Room 1", "url": "locations:list"},
     ]},

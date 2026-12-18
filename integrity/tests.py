@@ -6,8 +6,10 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import Role, UserRole
 from assets.models import Asset, Category
 from custody.models import Holder
+from integrity.models import ActivityLog, ActivityReview
 from integrity.services import log_activity
 
 User = get_user_model()
@@ -21,6 +23,13 @@ class ActivityViewTests(TestCase):
             first_name="Cruz",
             last_name="Santos",
         )
+        admin_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN,
+            defaults={"is_admin": True},
+        )
+        admin_role.is_admin = True
+        admin_role.save(update_fields=["is_admin"])
+        UserRole.objects.create(user=self.user, role=admin_role)
         self.url = reverse("integrity:activity")
 
     def test_requires_login(self):
@@ -175,3 +184,229 @@ class ActivityViewTests(TestCase):
         self.assertEqual(csv_resp.status_code, 200)
         self.assertEqual(csv_resp["Content-Type"], "text/csv")
         self.assertIn("Timestamp,Title,Tag,Actor,Role,Critical,Description", csv_resp.content.decode("utf-8"))
+
+    def test_viewer_and_no_role_cannot_view_or_export_activity(self):
+        viewer = User.objects.create_user(
+            email="viewer-act@example.com",
+            password="test-password-123",
+            first_name="View",
+            last_name="Only",
+            is_viewer_only=True,
+        )
+        plain = User.objects.create_user(
+            email="plain-act@example.com",
+            password="test-password-123",
+            first_name="Plain",
+            last_name="User",
+        )
+        for account in (viewer, plain):
+            self.client.force_login(account)
+            self.assertEqual(self.client.get(self.url).status_code, 403)
+            self.assertEqual(self.client.get(self.url, {"export": "csv"}).status_code, 403)
+            self.assertEqual(
+                self.client.get(reverse("integrity:activity_review", args=["demo-4"])).status_code,
+                403,
+            )
+
+    def test_inventory_manager_cannot_see_account_logs_export_or_holder_pii(self):
+        im = User.objects.create_user(
+            email="im-act@example.com",
+            password="test-password-123",
+            first_name="Inv",
+            last_name="Mgr",
+        )
+        im_role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        UserRole.objects.create(user=im, role=im_role)
+
+        category = Category.objects.create(name="Cameras")
+        asset = Asset.objects.create(
+            unit_number="CAM-002",
+            category=category,
+            model="Canon R6",
+            status="checked_out",
+            condition="good",
+        )
+        holder = Holder.objects.create(
+            first_name="Elena",
+            last_name="Reyes",
+            ministry="Media Ministry",
+            contact_number="09170001111",
+            email="elena@example.com",
+        )
+        account_log = log_activity(
+            user=self.user,
+            action="account.ban",
+            entity="account",
+            entity_id=im.pk,
+            details={"reason": "Confidential ban reason"},
+        )
+        log_activity(
+            user=self.user,
+            action="custody.checkout",
+            entity="asset",
+            entity_id=asset.pk,
+            details={"holder_id": holder.pk},
+        )
+
+        self.client.force_login(im)
+        today_iso = timezone.localdate().isoformat()
+        resp = self.client.get(self.url, {"date": today_iso})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Canon R6")
+        self.assertContains(resp, "Elena Reyes")
+        self.assertContains(resp, "Media Ministry")
+        self.assertNotContains(resp, "Account ban")
+        self.assertNotContains(resp, "09170001111")
+        self.assertNotContains(resp, "elena@example.com")
+        self.assertNotContains(resp, "Export activity")
+
+        # Cannot access account log review or export CSV
+        self.assertEqual(
+            self.client.get(reverse("integrity:activity_review", args=[str(account_log.pk)])).status_code,
+            404,
+        )
+        self.assertEqual(self.client.get(self.url, {"export": "csv"}).status_code, 403)
+
+    def test_assignment_officer_sees_holder_contact_but_not_account_logs_or_export(self):
+        ao = User.objects.create_user(
+            email="ao-act@example.com",
+            password="test-password-123",
+            first_name="Assign",
+            last_name="Officer",
+        )
+        ao_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
+        UserRole.objects.create(user=ao, role=ao_role)
+
+        category = Category.objects.create(name="Cameras")
+        asset = Asset.objects.create(
+            unit_number="CAM-003",
+            category=category,
+            model="Nikon Z6",
+            status="checked_out",
+            condition="good",
+        )
+        holder = Holder.objects.create(
+            first_name="Elena",
+            last_name="Reyes",
+            ministry="Media Ministry",
+            contact_number="09170001111",
+            email="elena@example.com",
+        )
+        log_activity(
+            user=self.user,
+            action="account.approve",
+            entity="account",
+            entity_id=ao.pk,
+            details={"email": ao.email},
+        )
+        log_activity(
+            user=self.user,
+            action="custody.checkout",
+            entity="asset",
+            entity_id=asset.pk,
+            details={"holder_id": holder.pk},
+        )
+
+        self.client.force_login(ao)
+        today_iso = timezone.localdate().isoformat()
+        resp = self.client.get(self.url, {"date": today_iso})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "09170001111")
+        self.assertNotContains(resp, "Account approve")
+        self.assertEqual(self.client.get(self.url, {"export": "csv"}).status_code, 403)
+
+    def test_csv_export_neutralizes_spreadsheet_formula_injection(self):
+        payloads = [
+            '=HYPERLINK("http://evil.example","Click")',
+            "+1+1",
+            "-2+3",
+            "@SUM(A1)",
+            " =CMD|'/C calc'!A0",
+        ]
+        category = Category.objects.create(name="Mixers")
+        asset = Asset.objects.create(
+            unit_number="MIX-001",
+            category=category,
+            model="X32",
+        )
+        for idx, formula in enumerate(payloads):
+            actor = User.objects.create_user(
+                email=f"formula-{idx}@example.com",
+                password="test-password-123",
+                first_name=formula,
+                last_name="Actor",
+            )
+            log_activity(
+                user=actor,
+                action="asset.verify",
+                entity="asset",
+                entity_id=asset.pk,
+                details={"description": formula},
+            )
+
+        self.client.force_login(self.user)
+        today_iso = timezone.localdate().isoformat()
+        resp = self.client.get(self.url, {"date": today_iso, "export": "csv"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["X-Content-Type-Options"], "nosniff")
+        body = resp.content.decode("utf-8")
+        import csv
+        import io
+        rows = list(csv.reader(io.StringIO(body)))[1:]
+        self.assertEqual(len(rows), len(payloads))
+        for row, formula in zip(rows, payloads):
+            self.assertTrue(row[3].startswith("'"), f"Expected sanitized actor cell, got {row[3]!r}")
+            self.assertEqual(row[6], f"'{formula}")
+
+    def test_real_activity_review_persists_in_db_across_admins_and_beyond_100_logs(self):
+        category = Category.objects.create(name="Audio")
+        asset = Asset.objects.create(
+            unit_number="AUD-001",
+            category=category,
+            model="Shure SM58",
+        )
+        old_time = datetime(2026, 12, 10, 6, 15, tzinfo=dt_timezone.utc)
+        with patch("integrity.models.timezone.now", return_value=old_time):
+            old_log = log_activity(
+                user=self.user,
+                action="custody.checkout",
+                entity="asset",
+                entity_id=asset.pk,
+            )
+
+        # Create 105 newer logs so old_log falls outside the latest-100 slice
+        for idx in range(105):
+            log_activity(
+                user=self.user,
+                action="asset.verify",
+                entity="asset",
+                entity_id=asset.pk,
+                details={"seq": idx},
+            )
+
+        self.client.force_login(self.user)
+        review_url = reverse("integrity:activity_review", args=[str(old_log.pk)])
+        resp = self.client.post(
+            review_url,
+            {"action": "review", "date": "2026-12-10"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(ActivityReview.objects.filter(activity_log=old_log).exists())
+        self.assertTrue(
+            ActivityLog.objects.filter(action="activity.review", entity_id=old_log.pk).exists()
+        )
+
+        # A different admin session sees the persisted review state (0 unreviewed critical on that date)
+        other_admin = User.objects.create_user(
+            email="other-admin@example.com",
+            password="test-password-123",
+            first_name="Other",
+            last_name="Admin",
+        )
+        super_role = Role.objects.get(name=Role.SUPER_ADMIN)
+        UserRole.objects.create(user=other_admin, role=super_role)
+        self.client.force_login(other_admin)
+        feed_resp = self.client.get(self.url, {"date": "2026-12-10"})
+        self.assertEqual(feed_resp.status_code, 200)
+        self.assertEqual(feed_resp.context["critical_count"], 0)

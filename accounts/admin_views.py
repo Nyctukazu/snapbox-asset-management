@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 
 from django.conf import settings
@@ -59,6 +60,32 @@ def _can_manage_roles(user):
 
 def _can_view_user_control(user):
     return _can_manage_accounts(user) or _can_manage_roles(user)
+
+
+def _has_admin_role(account):
+    return account.is_superadmin or any(r.is_admin for r in account._role_cache())
+
+
+def _can_act_on_account(actor, target):
+    if not _can_manage_accounts(actor):
+        return False
+    if target.pk == actor.pk:
+        return False
+    if _has_admin_role(target) and not actor.is_superadmin:
+        return False
+    return True
+
+
+def _can_edit_target_roles(actor, target):
+    if not _can_manage_roles(actor):
+        return False
+    if target.pk == actor.pk:
+        return False
+    if target.is_viewer_only or target.account_status == User.STATUS_PENDING:
+        return False
+    if target.is_superadmin and not actor.is_superadmin:
+        return False
+    return True
 
 
 def _acting_role(user, allowed_roles):
@@ -222,8 +249,7 @@ def _request_age(created_at, now=None):
 
 def _role_options(request, account):
     assigned = set(account.roles.all())
-    can_manage_roles = _can_manage_roles(request.user)
-    is_self = account.pk == request.user.pk
+    can_edit_target = _can_edit_target_roles(request.user, account)
     available_roles = {
         role.name: role
         for role in Role.objects.filter(name__in=MANAGED_ROLE_NAMES)
@@ -235,7 +261,7 @@ def _role_options(request, account):
             role = available_roles.get(role_name)
             if role is None:
                 continue
-            can_toggle = can_manage_roles and not is_self
+            can_toggle = can_edit_target
             if role_name == Role.SUPER_ADMIN and not request.user.is_superadmin:
                 can_toggle = False
             group_options.append(
@@ -256,6 +282,14 @@ def _save_roles(request, account):
     if account.pk == request.user.pk:
         messages.error(request, "You cannot change your own account roles here.")
         return
+    if account.is_superadmin and not request.user.is_superadmin:
+        raise PermissionDenied("Only a Super Admin can modify a Super Admin's roles.")
+    if account.account_status == User.STATUS_PENDING:
+        messages.error(request, "Approve a pending account before assigning roles.")
+        return
+    if account.is_viewer_only:
+        messages.error(request, "Viewer-only accounts cannot be assigned roles.")
+        return
 
     try:
         submitted_ids = [int(role_id) for role_id in request.POST.getlist("role_ids")]
@@ -272,6 +306,11 @@ def _save_roles(request, account):
     current_roles = list(
         account.roles.filter(name__in=MANAGED_ROLE_NAMES)
     )
+    if not request.user.is_superadmin and any(
+        role.name == Role.SUPER_ADMIN and role not in current_roles
+        for role in selected_roles
+    ):
+        raise PermissionDenied("Only a Super Admin can assign the Super Admin role.")
     desired_roles = {role.pk: role for role in selected_roles}
     if not request.user.is_superadmin:
         current_super_admin = next(
@@ -333,6 +372,10 @@ def _handle_account_action(request, account):
         if account.pk == request.user.pk:
             messages.error(request, "You cannot perform this action on your own account.")
             return redirect("accounts:admin_user_detail", user_id=account.pk)
+        if _has_admin_role(account) and not request.user.is_superadmin:
+            raise PermissionDenied(
+                "Only a Super Admin can perform account actions on administrator accounts."
+            )
 
     if action == "approve":
         if account.account_status != User.STATUS_PENDING:
@@ -347,7 +390,7 @@ def _handle_account_action(request, account):
                 request,
                 account,
                 "account.approve",
-                {"email": account.email},
+                {},
                 ACCOUNT_ADMIN_ROLES,
             )
         messages.success(request, "Account approved. The user can now sign in.")
@@ -366,7 +409,7 @@ def _handle_account_action(request, account):
                 request,
                 account,
                 "account.reject",
-                {"email": account.email},
+                {},
                 ACCOUNT_ADMIN_ROLES,
             )
         messages.success(request, "Account request rejected.")
@@ -386,13 +429,14 @@ def _handle_account_action(request, account):
         with transaction.atomic():
             account.account_status = User.STATUS_BANNED
             account.is_active = False
+            account.ban_reason = reason
             account.session_version = uuid.uuid4()
-            account.save(update_fields=["account_status", "is_active", "session_version"])
+            account.save(update_fields=["account_status", "is_active", "ban_reason", "session_version"])
             _log_account_action(
                 request,
                 account,
                 "account.ban",
-                {"reason": reason},
+                {"reason_hash": hashlib.sha256(reason.encode("utf-8")).hexdigest()[:16]},
                 ACCOUNT_ADMIN_ROLES,
             )
         messages.success(request, "Account banned and its sessions invalidated.")
@@ -405,13 +449,14 @@ def _handle_account_action(request, account):
         with transaction.atomic():
             account.account_status = User.STATUS_ACTIVE
             account.is_active = True
+            account.ban_reason = ""
             account.session_version = uuid.uuid4()
-            account.save(update_fields=["account_status", "is_active", "session_version"])
+            account.save(update_fields=["account_status", "is_active", "ban_reason", "session_version"])
             _log_account_action(
                 request,
                 account,
                 "account.activate",
-                {"email": account.email},
+                {},
                 ACCOUNT_ADMIN_ROLES,
             )
         messages.success(request, "Account reactivated.")
@@ -470,7 +515,9 @@ def admin_user_detail(request, user_id):
         "role_groups": _role_options(request, account) if not is_pending else [],
         "can_manage_accounts": _can_manage_accounts(request.user),
         "can_manage_roles": _can_manage_roles(request.user),
-        "can_edit_roles": _can_manage_roles(request.user) and not is_self and not is_pending,
+        "can_edit_roles": _can_edit_target_roles(request.user, account) and not is_pending,
+        "can_act_on_account": _can_act_on_account(request.user, account),
+        "target_is_protected_admin": _has_admin_role(account) and not request.user.is_superadmin,
         "active_session_count": _active_session_count(account),
         "recent_activity": recent_activity,
         "activity_href": reverse("integrity:activity"),

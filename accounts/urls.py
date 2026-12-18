@@ -1,31 +1,45 @@
-from django.contrib.auth.views import LogoutView
+from django.contrib.auth.decorators import login_not_required
 from django.urls import path
 from django.views.generic import TemplateView
 
 from .admin_views import admin_user_detail, admin_users
 from .views import (
     SnapBoxLoginView,
+    SnapBoxLogoutView,
     SnapBoxRegisterView,
     accept_terms,
     admin_enter,
     admin_exit,
     admin_verify,
+    password_reset_confirm,
+    password_reset_request,
+    password_reset_success,
+    password_reset_verify,
+    profile_view,
+    security_view,
 )
 
 app_name = "accounts"
 
 urlpatterns = [
     path("login/", SnapBoxLoginView.as_view(), name="login"),
-    path("logout/", LogoutView.as_view(), name="logout"),
+    path("logout/", SnapBoxLogoutView.as_view(), name="logout"),
     path("admin/enter/", admin_enter, name="admin_enter"),
     path("admin/verify/", admin_verify, name="admin_verify"),
     path("admin/exit/", admin_exit, name="admin_exit"),
     path("admin/users/", admin_users, name="admin_users"),
     path("admin/users/<int:user_id>/", admin_user_detail, name="admin_user_detail"),
     path("register/", SnapBoxRegisterView.as_view(), name="register"),
-    path("terms/", TemplateView.as_view(template_name="accounts/terms.html"), name="terms"),
+    path(
+        "terms/",
+        login_not_required(TemplateView.as_view(template_name="accounts/terms.html")),
+        name="terms",
+    ),
     path("accept-terms/", accept_terms, name="accept_terms"),
-    path("verify/", TemplateView.as_view(template_name="accounts/verify_code.html"), name="verify"),
-    path("reset-password/", TemplateView.as_view(template_name="accounts/reset_password.html"), name="password_reset"),
-    path("success/", TemplateView.as_view(template_name="accounts/success.html"), name="success"),
+    path("verify/", password_reset_verify, name="verify"),
+    path("reset-password/", password_reset_request, name="password_reset"),
+    path("reset-password/confirm/", password_reset_confirm, name="password_reset_confirm"),
+    path("success/", password_reset_success, name="success"),
+    path("profile/", profile_view, name="profile"),
+    path("security/", security_view, name="security"),
 ]

@@ -173,3 +173,25 @@ class ActivityLog(models.Model):
                 return row.id
             expected_prev = row.entry_hash
         return None
+
+
+class ActivityReview(models.Model):
+    """Persistent review marker for critical ActivityLog events."""
+
+    activity_log = models.OneToOneField(
+        ActivityLog,
+        on_delete=models.PROTECT,
+        related_name="review",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="activity_reviews",
+    )
+    reviewed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "activity_reviews"
+
+    def __str__(self):
+        return f"Review for ActivityLog #{self.activity_log_id}"
