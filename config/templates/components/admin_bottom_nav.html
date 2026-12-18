@@ -19,9 +19,20 @@
     {% endif %}{% endfor %}{% endif %}
   </a>
 
-  <a class="admin-bottom-nav__scan" href="{% url 'assets:inventory' %}" aria-label="Open asset inventory">
+  <button
+    type="button"
+    class="admin-bottom-nav__scan"
+    data-open-scanner
+    data-scanner-mode="view"
+    data-scanner-workflow="single"
+    data-scanner-readonly="true"
+    aria-label="Scan asset QR code (read-only)"
+    aria-haspopup="dialog"
+    aria-controls="scanner-overlay"
+    aria-expanded="false"
+  >
     {% include "core/partials/icon.html" with name="qr" size=30 %}
-  </a>
+  </button>
 
   <a
     class="admin-bottom-nav__item{% if active_nav == 'admin_activity' %} is-active{% endif %}"

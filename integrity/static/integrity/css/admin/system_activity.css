@@ -4,6 +4,10 @@
    - Mobile / touch: @media (hover: none) and (pointer: coarse)
    - Desktop / pointer: @media (hover: hover) and (pointer: fine) */
 
+body {
+  background: var(--bg);
+}
+
 .has-shell--admin .menu-drawer {
   display: none;
 }

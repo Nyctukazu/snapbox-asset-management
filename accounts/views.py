@@ -17,6 +17,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.forms.utils import ErrorDict
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils.crypto import constant_time_compare, salted_hmac
@@ -48,6 +49,9 @@ from .admin_mode import (
     ADMIN_TRUSTED_BROWSER_COOKIE,
     ADMIN_TRUSTED_BROWSER_SALT,
     ADMIN_TRUSTED_BROWSER_TTL,
+    end_admin_session,
+    get_active_admin_session,
+    start_admin_session,
 )
 from .forms import EmailLoginForm, ProfileUpdateForm, RegisterForm
 from .models import Role, User, UserSession
@@ -273,15 +277,7 @@ def _clear_admin_challenge(request):
 
 def _clear_admin_auth(request):
     _clear_admin_challenge(request)
-    for key in (
-        ADMIN_MODE_EXPIRES,
-        ADMIN_LAST_ACTIVITY,
-    ):
-        request.session.pop(key, None)
-    if request.session.session_key:
-        UserSession.objects.filter(session_key=request.session.session_key).update(
-            admin_mode_expires_at=None
-        )
+    end_admin_session(request)
 
 
 def _trusted_browser_is_valid(request):
@@ -312,17 +308,7 @@ def _trusted_browser_is_valid(request):
 
 
 def _unlock_admin_mode(request):
-    now_dt = timezone.now()
-    now = now_dt.timestamp()
-    request.session[ADMIN_LAST_ACTIVITY] = now
-    request.session[ADMIN_MODE_EXPIRES] = (
-        now + ADMIN_MODE_TTL.total_seconds()
-    )
-    track_user_session(
-        request,
-        request.user,
-        admin_mode_expires_at=now_dt + ADMIN_MODE_TTL,
-    )
+    start_admin_session(request, request.user)
     _clear_admin_challenge(request)
     log_activity(
         action="admin_mode.enter",
@@ -515,7 +501,11 @@ def admin_verify(request):
 @login_required
 @require_http_methods(["POST"])
 def admin_exit(request):
-    if ADMIN_MODE_EXPIRES in request.session or ADMIN_LAST_ACTIVITY in request.session:
+    if (
+        ADMIN_MODE_EXPIRES in request.session
+        or ADMIN_LAST_ACTIVITY in request.session
+        or get_active_admin_session(request, hydrate_from_session=False) is not None
+    ):
         log_activity(
             action="admin_mode.exit",
             entity="account",
@@ -526,6 +516,37 @@ def admin_exit(request):
         )
     _clear_admin_auth(request)
     return redirect("core:home")
+
+
+@login_required
+@require_http_methods(["GET"])
+def admin_session_status(request):
+    """Return authoritative backend AdminSession countdown without resetting expires_at."""
+    admin_session = get_active_admin_session(request)
+    if admin_session is None:
+        resp = JsonResponse(
+            {
+                "active": False,
+                "remaining_seconds": 0,
+                "formatted": "00:00",
+                "redirect_url": reverse("accounts:admin_enter"),
+            }
+        )
+        resp["Cache-Control"] = "no-store"
+        return resp
+
+    now_dt = timezone.now()
+    resp = JsonResponse(
+        {
+            "active": True,
+            "remaining_seconds": admin_session.remaining_seconds(now_dt),
+            "formatted": admin_session.format_remaining(now_dt),
+            "expires_at": timezone.localtime(admin_session.expires_at).isoformat(),
+            "server_now": timezone.localtime(now_dt).isoformat(),
+        }
+    )
+    resp["Cache-Control"] = "no-store"
+    return resp
 
 
 @login_not_required

@@ -5,7 +5,7 @@ from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.dispatch import receiver
 from django.utils import timezone
 
-from .models import UserSession
+from .models import AdminSession, UserSession
 
 
 def track_user_session(request, user, *, admin_mode_expires_at=None, clear_admin_mode=False):
@@ -48,4 +48,9 @@ def _on_user_logged_in(sender, request, user, **kwargs):
 @receiver(user_logged_out)
 def _on_user_logged_out(sender, request, user, **kwargs):
     if request is not None and getattr(request, "session", None) and request.session.session_key:
-        UserSession.objects.filter(session_key=request.session.session_key).delete()
+        session_key = request.session.session_key
+        AdminSession.objects.filter(session_key=session_key, is_active=True).update(
+            is_active=False,
+            ended_at=timezone.now(),
+        )
+        UserSession.objects.filter(session_key=session_key).delete()

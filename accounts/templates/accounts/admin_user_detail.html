@@ -4,7 +4,7 @@
 {% block title %}{{ account.full_name|default:account.email }}{% endblock %}
 {% block body_class %}has-shell has-shell--admin admin-user-shell{% endblock %}
 {% block page_css %}
-  <link rel="stylesheet" href="{% static 'accounts/css/admin_users.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/css/admin_users.css' %}?v=2">
 {% endblock %}
 {% block menu_drawer %}{% endblock %}
 
@@ -31,10 +31,11 @@
           <span class="admin-user-status admin-user-status--pending"><img src="{% static 'core/img/admin/icon-clock.svg' %}" alt="">Pending</span>
           <span>Asked {{ account.request_age }}</span>
         {% else %}
-          <span class="admin-user-status admin-user-status--{{ account.account_status }}">
-            {% if account.account_status == "active" %}<img src="{% static 'core/img/admin/icon-check-pass.svg' %}" alt="">{% endif %}
-            {{ account.get_account_status_display }}
+          <span class="admin-user-status admin-user-status--{{ account.display_status|default:account.account_status }}">
+            {% if account.display_status == "active" %}<img src="{% static 'core/img/admin/icon-check-pass.svg' %}" alt="">{% endif %}
+            {{ account.display_status_label|default:account.get_account_status_display }}
           </span>
+          {% if account.is_online %}<span>Online now</span>{% elif account.last_seen_at %}<span>Seen {{ account.last_seen_at|timesince }} ago</span>{% endif %}
           {% if account.account_status == "active" %}<span>Since {{ account.created_at|date:"M Y" }}</span>{% endif %}
         {% endif %}
       </div>

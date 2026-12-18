@@ -12,7 +12,14 @@
   const currentLabelIcon = $("#scanner-mode-current-icon");
   const currentLabelName = $("#scanner-mode-current-name");
   const modeHandle = $("#scanner-mode-handle");
+  const readonlyBanner = $("#scanner-readonly-banner");
+  const workflowToggle = $("#scanner-workflow-toggle");
+  const batchSlot = $("#scanner-batch-slot");
   const modes = Array.from(modeOptions.querySelectorAll("[data-mode-option]"));
+
+  function isReadOnly() {
+    return overlay.dataset.scannerReadonly === "true" || document.documentElement.dataset.theme === "admin";
+  }
 
   let scannerOpener = null;
   let previousOverflow = "";
@@ -42,6 +49,7 @@
   }
 
   function updateMode(index, silent) {
+    if (isReadOnly()) index = 0;
     activeModeIndex = Math.max(0, Math.min(modes.length - 1, index));
     const selected = modes[activeModeIndex];
     const modeKey = selected.dataset.modeOption;
@@ -101,6 +109,7 @@
   }
 
   function selectMode(index) {
+    if (isReadOnly()) return;
     showModeOptions();
     updateMode(index, false);
     scheduleModeOptionsFade();
@@ -130,14 +139,37 @@
     const closeButton = $(".scanner-sheet__handle", overlay);
     if (closeButton) closeButton.focus();
 
-    const requestedMode = opener && opener.dataset ? opener.dataset.scannerMode : null;
-    const requestedWorkflow = opener && opener.dataset ? opener.dataset.scannerWorkflow : null;
+    const readOnly = Boolean(
+      (opener && opener.dataset && opener.dataset.scannerReadonly === "true") ||
+      document.documentElement.dataset.theme === "admin"
+    );
+    overlay.dataset.scannerReadonly = readOnly ? "true" : "false";
+    overlay.classList.toggle("is-readonly", readOnly);
+    if (readonlyBanner) readonlyBanner.hidden = !readOnly;
+    if (workflowToggle) workflowToggle.hidden = readOnly;
+    if (batchSlot) batchSlot.hidden = readOnly;
+    if (modeSelector) {
+      modeSelector.hidden = readOnly;
+      modeSelector.inert = readOnly;
+    }
+
+    const requestedMode = readOnly
+      ? "view"
+      : opener && opener.dataset
+        ? opener.dataset.scannerMode
+        : null;
+    const requestedWorkflow = readOnly
+      ? "single"
+      : opener && opener.dataset
+        ? opener.dataset.scannerWorkflow
+        : null;
     updateMode(modeIndexByKey(requestedMode), true);
     showCurrentModeLabel();
 
     emit("snapbox:scanner:open", {
       mode: modeSelector.dataset.mode,
       workflow: requestedWorkflow || overlay.dataset.scanWorkflow || "single",
+      readOnly,
       opener: opener || null,
     });
   }
@@ -169,6 +201,7 @@
   }
 
   overlay.addEventListener("snapbox:scanner:set-mode", function (event) {
+    if (isReadOnly()) return;
     const modeKey = event.detail && event.detail.mode;
     if (!modeKey) return;
     updateMode(modeIndexByKey(modeKey), false);
@@ -188,13 +221,14 @@
       return;
     }
     const modeOption = target.closest("[data-mode-option]");
-    if (modeOption && modeOptions.contains(modeOption)) {
+    if (modeOption && modeOptions.contains(modeOption) && !isReadOnly()) {
       selectMode(modes.indexOf(modeOption));
       modeSlider.focus();
     }
   });
 
   modeSlider.addEventListener("pointerdown", function (event) {
+    if (isReadOnly()) return;
     event.preventDefault();
     draggingMode = true;
     showModeOptions();
@@ -220,6 +254,7 @@
   });
 
   modeSlider.addEventListener("wheel", function (event) {
+    if (isReadOnly()) return;
     event.preventDefault();
     showModeOptions();
     updateMode(activeModeIndex + (event.deltaY > 0 ? 1 : -1), false);
@@ -227,6 +262,7 @@
   }, { passive: false });
 
   modeSlider.addEventListener("keydown", function (event) {
+    if (isReadOnly()) return;
     let nextIndex = activeModeIndex;
     if (event.key === "ArrowDown" || event.key === "ArrowRight" || event.key === "PageDown") {
       nextIndex += 1;

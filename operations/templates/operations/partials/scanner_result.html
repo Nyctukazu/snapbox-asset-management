@@ -13,6 +13,8 @@
           Conflict (409)
         {% elif error == "custody_state_conflict" %}
           Custody Mismatch
+        {% elif error == "admin_readonly" %}
+          View Only (403)
         {% elif error == "permission_denied" %}
           Role Restricted (403)
         {% elif resolution_state == "invalid_qr" or error == "unrecognized_qr" %}
@@ -233,7 +235,7 @@
       </form>
     {% else %}
       <div class="scanner-feedback__actions">
-        {% if can_encode %}
+        {% if can_encode and not read_only %}
           <button type="button"
                   class="scanner-action-btn scanner-action-btn--primary"
                   data-scanner-switch-mode="encode">

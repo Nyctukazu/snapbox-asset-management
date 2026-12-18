@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 
@@ -219,6 +220,7 @@ class User(AbstractBaseUser):
         self.user_roles.all().delete()
         self.idempotency_keys.all().delete()
         self.tracked_sessions.all().delete()
+        self.admin_sessions.all().delete()
 
 
 class UserRole(models.Model):
@@ -273,3 +275,48 @@ class UserSession(models.Model):
 
     def __str__(self):
         return f"Session {self.session_key[:8]} for user #{self.user_id}"
+
+
+class AdminSession(models.Model):
+    """Authoritative backend session record for the 15-minute Admin Mode timer."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="admin_sessions",
+    )
+    session_key = models.CharField(max_length=40, unique=True)
+    session_version = models.UUIDField()
+    started_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField(db_index=True)
+    last_activity_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        db_table = "admin_sessions"
+        indexes = [
+            models.Index(
+                fields=["user", "is_active", "expires_at"],
+                name="idx_adminsess_user_exp",
+            ),
+        ]
+
+    def __str__(self):
+        return f"AdminSession {self.session_key[:8]} for user #{self.user_id}"
+
+    def is_expired(self, now=None) -> bool:
+        if not self.is_active or self.ended_at is not None:
+            return True
+        return (now or timezone.now()) >= self.expires_at
+
+    def remaining_seconds(self, now=None) -> int:
+        ref = now or timezone.now()
+        if self.is_expired(ref):
+            return 0
+        return max(0, int((self.expires_at - ref).total_seconds()))
+
+    def format_remaining(self, now=None) -> str:
+        secs_total = self.remaining_seconds(now)
+        mins, secs = divmod(secs_total, 60)
+        return f"{mins:02d}:{secs:02d}"

@@ -1,5 +1,5 @@
 import csv
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -320,7 +320,13 @@ def _build_real_events(
             Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
         )
     if selected_date is not None:
-        qs = qs.filter(logged_at__date=selected_date)
+        tz = timezone.get_current_timezone()
+        day_start = timezone.make_aware(datetime.combine(selected_date, datetime.min.time()), tz)
+        day_end = timezone.make_aware(
+            datetime.combine(selected_date + timedelta(days=1), datetime.min.time()),
+            tz,
+        )
+        qs = qs.filter(logged_at__gte=day_start, logged_at__lt=day_end)
     logs = list(qs.order_by("-logged_at", "-id")[:100])
     return _serialize_real_logs(logs, show_contact=show_contact)
 

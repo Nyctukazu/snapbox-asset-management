@@ -91,7 +91,7 @@ class ActivityViewTests(TestCase):
             contact_number="09170001111",
             email="elena@example.com",
         )
-        off_hours = datetime(2026, 12, 10, 6, 15, tzinfo=dt_timezone.utc)
+        off_hours = timezone.make_aware(datetime(2026, 12, 10, 6, 15))
         with patch("integrity.models.timezone.now", return_value=off_hours):
             log_activity(
                 user=self.user,
@@ -385,7 +385,7 @@ class ActivityViewTests(TestCase):
             category=category,
             model="Shure SM58",
         )
-        old_time = datetime(2026, 12, 10, 6, 15, tzinfo=dt_timezone.utc)
+        old_time = timezone.make_aware(datetime(2026, 12, 10, 6, 15))
         with patch("integrity.models.timezone.now", return_value=old_time):
             old_log = log_activity(
                 user=self.user,
@@ -608,7 +608,7 @@ class AdminSystemActivityViewTests(TestCase):
         )
 
         # 3 failed admin sign-ins within 10 minutes -> High anomaly
-        base_dt = datetime(2026, 12, 14, 8, 10, tzinfo=dt_timezone.utc)
+        base_dt = timezone.make_aware(datetime(2026, 12, 14, 8, 10))
         for minute_offset in (0, 1, 2):
             with patch(
                 "integrity.models.timezone.now",
@@ -625,7 +625,7 @@ class AdminSystemActivityViewTests(TestCase):
         # Self-assigned asset within 10 minutes by Ahron -> Medium anomaly
         with patch(
             "integrity.models.timezone.now",
-            return_value=datetime(2026, 12, 14, 8, 34, tzinfo=dt_timezone.utc),
+            return_value=timezone.make_aware(datetime(2026, 12, 14, 8, 34)),
         ):
             log_activity(
                 user=self.staff_ahron,
@@ -635,7 +635,7 @@ class AdminSystemActivityViewTests(TestCase):
             )
         with patch(
             "integrity.models.timezone.now",
-            return_value=datetime(2026, 12, 14, 8, 36, tzinfo=dt_timezone.utc),
+            return_value=timezone.make_aware(datetime(2026, 12, 14, 8, 36)),
         ):
             self_assign_log = log_activity(
                 user=self.staff_ahron,
@@ -648,7 +648,7 @@ class AdminSystemActivityViewTests(TestCase):
         # Normal account approval + checkout by Laurence Cruz
         with patch(
             "integrity.models.timezone.now",
-            return_value=datetime(2026, 12, 14, 9, 0, tzinfo=dt_timezone.utc),
+            return_value=timezone.make_aware(datetime(2026, 12, 14, 9, 0)),
         ):
             log_activity(
                 user=self.admin,
@@ -658,7 +658,7 @@ class AdminSystemActivityViewTests(TestCase):
             )
         with patch(
             "integrity.models.timezone.now",
-            return_value=datetime(2026, 12, 13, 12, 21, tzinfo=dt_timezone.utc),
+            return_value=timezone.make_aware(datetime(2026, 12, 13, 12, 21)),
         ):
             log_activity(
                 user=self.staff_laurence,
@@ -747,3 +747,38 @@ class AdminSystemActivityViewTests(TestCase):
         self.assertEqual(reopen_post.status_code, 302)
         self.assertFalse(ActivityReview.objects.filter(activity_log=failed_log).exists())
         self.assertIsNotNone(self_assign_log)
+
+    def test_activity_views_display_manila_time_and_day_boundaries(self):
+        # 2026-12-14 17:30 UTC == 2026-12-15 01:30 AM Asia/Manila (UTC+8)
+        utc_moment = datetime(2026, 12, 14, 17, 30, tzinfo=dt_timezone.utc)
+        category = Category.objects.create(name="Audio")
+        asset = Asset.objects.create(
+            unit_number="MAN-001",
+            category=category,
+            model="Manila Mic",
+        )
+        with patch("integrity.models.timezone.now", return_value=utc_moment):
+            log_activity(
+                user=self.staff_ahron,
+                action="asset.register",
+                entity="asset",
+                entity_id=asset.pk,
+            )
+
+        # Staff user sees it on 2026-12-15 at 1:30 AM, not on 2026-12-14
+        self.client.force_login(self.staff_ahron)
+        user_url = reverse("integrity:activity")
+        resp_dec15 = self.client.get(user_url, {"date": "2026-12-15"})
+        self.assertEqual(resp_dec15.status_code, 200)
+        self.assertContains(resp_dec15, "Manila Mic")
+        self.assertContains(resp_dec15, "1:30")
+        resp_dec14 = self.client.get(user_url, {"date": "2026-12-14"})
+        self.assertNotContains(resp_dec14, "Manila Mic")
+
+        # Admin system activity also renders 1:30 AM under Tuesday, December 15
+        self._enter_admin_mode()
+        sys_resp = self.client.get(self.url, {"date": "2026-12-15"})
+        self.assertEqual(sys_resp.status_code, 200)
+        self.assertContains(sys_resp, "Tuesday, December 15")
+        self.assertContains(sys_resp, "1:30 AM")
+        self.assertContains(sys_resp, "MAN-001")

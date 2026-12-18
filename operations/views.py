@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
+from accounts.admin_mode import get_active_admin_session
 from accounts.models import Role
 from assets.models import Asset
 from assets.services import list_categories, search_linkable_assets, verify_asset
@@ -103,13 +104,25 @@ def _scan_response(request, *, status_code, payload, template_name, is_replay=Fa
     return response
 
 
+def _is_admin_readonly_request(request, data=None):
+    if request.headers.get("X-Admin-Readonly") == "true":
+        return True
+    if data and str(data.get("read_only") or "").strip().lower() in ("1", "true", "yes"):
+        return True
+    return get_active_admin_session(request, hydrate_from_session=False) is not None
+
+
+ADMIN_READONLY_MESSAGE = "Admin mode is read-only. You can look up assets but not change them."
+
+
 @login_required
 @require_POST
 def scanner_resolve(request):
     """Read-only QR / manual resolution returning linked, unlinked, invalid_signature, or not_found."""
     try:
         data = _parse_request_payload(request)
-        mode = data.get("mode", "view")
+        read_only = _is_admin_readonly_request(request, data)
+        mode = "view" if read_only else data.get("mode", "view")
         raw_payload = data.get("raw_payload") or data.get("code") or data.get("q") or ""
         explicit_sig = data.get("sig")
         input_source = (data.get("input_source") or "manual").strip().lower()
@@ -132,6 +145,11 @@ def scanner_resolve(request):
         )
 
     extra_context = {}
+    if read_only:
+        result["can_encode"] = False
+        result["read_only"] = True
+        extra_context["read_only"] = True
+
     if not _wants_json(request):
         if result.get("mode") == "check-out" and not result.get("custody_mismatch"):
             extra_context["holders"] = Holder.objects.all()
@@ -156,6 +174,12 @@ def scanner_action(request):
     idem_key = request.headers.get("Idempotency-Key")
     try:
         data = _parse_request_payload(request)
+        if _is_admin_readonly_request(request, data):
+            raise ScanOperationError(
+                ADMIN_READONLY_MESSAGE,
+                status_code=403,
+                code="admin_readonly",
+            )
         status_code, payload, is_replay = execute_single_scan_action(
             user=request.user,
             idempotency_key_raw=idem_key,
@@ -191,6 +215,12 @@ def scanner_batch(request):
     idem_key = request.headers.get("Idempotency-Key")
     try:
         data = _parse_request_payload(request)
+        if _is_admin_readonly_request(request, data):
+            raise ScanOperationError(
+                ADMIN_READONLY_MESSAGE,
+                status_code=403,
+                code="admin_readonly",
+            )
         status_code, payload, is_replay = execute_batch_scan_action(
             user=request.user,
             idempotency_key_raw=idem_key,

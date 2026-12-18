@@ -1,3 +1,4 @@
+from datetime import timedelta
 import hashlib
 import uuid
 
@@ -5,7 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import CharField, Count, Q, Value
+from django.db.models import CharField, Exists, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Concat, Lower
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 from integrity.models import ActivityLog
 from integrity.services import log_activity
 
+from .admin_mode import end_admin_session
 from .decorators import admin_mode_required
 from .models import Role, User, UserSession
 
@@ -31,6 +33,7 @@ SORT_OPTIONS = (
     ("recent", "Recently added"),
     ("oldest", "Oldest first"),
 )
+ONLINE_WINDOW = timedelta(minutes=5)
 ROLE_GROUPS = (
     ("User roles", (
         (Role.INVENTORY_MANAGER, "Register and edit assets"),
@@ -104,6 +107,49 @@ def _log_account_action(request, account, action, details, allowed_roles):
     )
 
 
+def _online_sessions_subquery(now):
+    return UserSession.objects.filter(
+        user=OuterRef("pk"),
+        session_version=OuterRef("session_version"),
+        expires_at__gt=now,
+        last_seen_at__gte=now - ONLINE_WINDOW,
+    )
+
+
+def _latest_seen_subquery():
+    return (
+        UserSession.objects.filter(
+            user=OuterRef("pk"),
+            session_version=OuterRef("session_version"),
+        )
+        .order_by("-last_seen_at")
+        .values("last_seen_at")[:1]
+    )
+
+
+def _attach_presence(account, *, is_online, latest_seen_at=None):
+    online = bool(
+        is_online
+        and account.account_status == User.STATUS_ACTIVE
+        and account.is_active
+    )
+    if account.account_status == User.STATUS_PENDING:
+        display_status, display_label = User.STATUS_PENDING, "Pending"
+    elif account.account_status == User.STATUS_BANNED:
+        display_status, display_label = User.STATUS_BANNED, "Banned"
+    elif online:
+        display_status, display_label = User.STATUS_ACTIVE, "Active"
+    else:
+        display_status, display_label = User.STATUS_INACTIVE, "Inactive"
+
+    candidates = [ts for ts in (latest_seen_at, account.last_login) if ts is not None]
+    account.is_online = online
+    account.display_status = display_status
+    account.display_status_label = display_label
+    account.last_seen_at = max(candidates) if candidates else None
+    return account
+
+
 def _user_list(request):
     query = request.GET.get("q", "").strip()[:100]
     status = request.GET.get("status", "all")
@@ -113,13 +159,39 @@ def _user_list(request):
     if sort not in dict(SORT_OPTIONS):
         sort = "name_asc"
 
+    now = timezone.now()
+    online_subquery = _online_sessions_subquery(now)
+    latest_seen_subquery = _latest_seen_subquery()
+
+    base_users = User.objects.annotate(
+        is_online=Exists(online_subquery),
+        latest_seen_at=Subquery(latest_seen_subquery),
+    )
+    status_counts = {
+        User.STATUS_PENDING: base_users.filter(account_status=User.STATUS_PENDING).count(),
+        User.STATUS_BANNED: base_users.filter(account_status=User.STATUS_BANNED).count(),
+        User.STATUS_ACTIVE: base_users.filter(
+            account_status=User.STATUS_ACTIVE,
+            is_active=True,
+            is_online=True,
+        ).count(),
+        User.STATUS_INACTIVE: base_users.filter(
+            Q(account_status=User.STATUS_INACTIVE)
+            | Q(account_status=User.STATUS_ACTIVE, is_active=False)
+            | Q(account_status=User.STATUS_ACTIVE, is_online=False)
+        ).count(),
+    }
+    total_count = base_users.count()
+
     users = User.objects.prefetch_related("roles").annotate(
         _full_name=Concat(
             "first_name",
             Value(" "),
             "last_name",
             output_field=CharField(),
-        )
+        ),
+        is_online=Exists(online_subquery),
+        latest_seen_at=Subquery(latest_seen_subquery),
     )
     if query:
         users = users.filter(
@@ -135,23 +207,33 @@ def _user_list(request):
     else:
         users = users.order_by("created_at", "pk")
 
-    status_counts = {
-        row["account_status"]: row["total"]
-        for row in User.objects.values("account_status").annotate(total=Count("pk"))
-    }
-    total_count = sum(status_counts.values())
-
     pending_users = []
     if status in ("all", User.STATUS_PENDING):
         pending_users = list(users.filter(account_status=User.STATUS_PENDING))
-        now = timezone.now()
         for account in pending_users:
             account.request_age = _request_age(account.created_at, now)
+            _attach_presence(
+                account,
+                is_online=account.is_online,
+                latest_seen_at=account.latest_seen_at,
+            )
 
     if status == "all":
         accounts = users.exclude(account_status=User.STATUS_PENDING)
     elif status == User.STATUS_PENDING:
         accounts = users.none()
+    elif status == User.STATUS_ACTIVE:
+        accounts = users.filter(
+            account_status=User.STATUS_ACTIVE,
+            is_active=True,
+            is_online=True,
+        )
+    elif status == User.STATUS_INACTIVE:
+        accounts = users.filter(
+            Q(account_status=User.STATUS_INACTIVE)
+            | Q(account_status=User.STATUS_ACTIVE, is_active=False)
+            | Q(account_status=User.STATUS_ACTIVE, is_online=False)
+        )
     else:
         accounts = users.filter(account_status=status)
 
@@ -162,6 +244,12 @@ def _user_list(request):
         display_limit = 4
     display_limit = min(100, max(4, display_limit))
     account_users = list(accounts[:display_limit])
+    for account in account_users:
+        _attach_presence(
+            account,
+            is_online=account.is_online,
+            latest_seen_at=account.latest_seen_at,
+        )
 
     return {
         "active_nav": "admin_users",
@@ -334,6 +422,7 @@ def _save_roles(request, account):
         UserSession.objects.filter(user=account).exclude(
             session_version=account.session_version
         ).delete()
+        end_admin_session(user=account)
         _log_account_action(
             request,
             account,
@@ -393,6 +482,7 @@ def _handle_account_action(request, account):
             account.session_version = uuid.uuid4()
             account.save(update_fields=["account_status", "is_active", "session_version"])
             UserSession.objects.filter(user=account).delete()
+            end_admin_session(user=account)
             _log_account_action(
                 request,
                 account,
@@ -421,6 +511,7 @@ def _handle_account_action(request, account):
             account.session_version = uuid.uuid4()
             account.save(update_fields=["account_status", "is_active", "ban_reason", "session_version"])
             UserSession.objects.filter(user=account).delete()
+            end_admin_session(user=account)
             _log_account_action(
                 request,
                 account,
@@ -456,6 +547,7 @@ def _handle_account_action(request, account):
             account.session_version = uuid.uuid4()
             account.save(update_fields=["session_version"])
             UserSession.objects.filter(user=account).delete()
+            end_admin_session(user=account)
             _log_account_action(
                 request,
                 account,
@@ -487,6 +579,22 @@ def admin_user_detail(request, user_id):
     is_pending = account.account_status == User.STATUS_PENDING
     if is_pending:
         account.request_age = _request_age(account.created_at)
+
+    now = timezone.now()
+    user_sessions = UserSession.objects.filter(
+        user=account,
+        session_version=account.session_version,
+    )
+    is_online = user_sessions.filter(
+        expires_at__gt=now,
+        last_seen_at__gte=now - ONLINE_WINDOW,
+    ).exists()
+    latest_seen_at = (
+        user_sessions.order_by("-last_seen_at")
+        .values_list("last_seen_at", flat=True)
+        .first()
+    )
+    _attach_presence(account, is_online=is_online, latest_seen_at=latest_seen_at)
     recent_logs = (
         ActivityLog.objects.filter(
             Q(user=account) | Q(entity="account", entity_id=account.pk)
@@ -510,6 +618,6 @@ def admin_user_detail(request, user_id):
         "target_is_protected_admin": _has_admin_role(account) and not request.user.is_superadmin,
         "active_session_count": _active_session_count(account),
         "recent_activity": recent_activity,
-        "activity_href": reverse("integrity:activity"),
+        "activity_href": reverse("integrity:admin_system_activity"),
     }
     return render(request, "accounts/admin_user_detail.html", context)

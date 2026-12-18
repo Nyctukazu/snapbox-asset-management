@@ -17,16 +17,24 @@
         </span>
         <span class="admin-user-card__meta">Asked {{ account.request_age }}</span>
       {% else %}
-        <span class="admin-user-status admin-user-status--{{ account.account_status }}">
-          {% if account.account_status == "active" %}
+        <span class="admin-user-status admin-user-status--{{ account.display_status|default:account.account_status }}">
+          {% if account.display_status == "active" %}
             <img src="{% static 'core/img/admin/icon-check-pass.svg' %}" alt="">
-          {% elif account.account_status == "banned" %}
+          {% elif account.display_status == "banned" %}
             {% include "core/partials/icon.html" with name="ban" size=12 %}
           {% endif %}
-          {{ account.get_account_status_display }}
+          {{ account.display_status_label|default:account.get_account_status_display }}
         </span>
         <span class="admin-user-card__meta">
-          {% if account.last_login %}Seen {{ account.last_login|timesince }} ago{% else %}Never signed in{% endif %}
+          {% if account.is_online %}
+            Online now
+          {% elif account.last_seen_at %}
+            Seen {{ account.last_seen_at|timesince }} ago
+          {% elif account.last_login %}
+            Seen {{ account.last_login|timesince }} ago
+          {% else %}
+            Never signed in
+          {% endif %}
         </span>
         {% if account.roles.all %}
           <span class="admin-user-card__roles">

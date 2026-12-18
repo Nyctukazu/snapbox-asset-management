@@ -10,7 +10,7 @@ from django.utils.timesince import timesince
 
 from accounts.admin_mode import ADMIN_MODE_EXPIRES
 from accounts.decorators import admin_mode_required
-from accounts.models import Role, User, UserSession
+from accounts.models import AdminSession, Role, User, UserSession
 from assets.models import Asset
 from integrity.models import ActivityLog
 
@@ -51,9 +51,10 @@ def _format_remaining(expires_ts):
 
 
 def _active_admin_session_count(now):
-    count = UserSession.objects.filter(
+    count = AdminSession.objects.filter(
+        is_active=True,
+        ended_at__isnull=True,
         expires_at__gt=now,
-        admin_mode_expires_at__gt=now,
         session_version=F("user__session_version"),
     ).count()
     return max(1, count)
@@ -91,11 +92,17 @@ def _recent_activity_meta(log):
 @admin_mode_required
 def dashboard(request):
     now = timezone.now()
-    expires_ts = request.session[ADMIN_MODE_EXPIRES]
-    expires_iso = datetime.fromtimestamp(
-        expires_ts,
-        tz=timezone.get_current_timezone(),
-    ).isoformat()
+    admin_session = getattr(request, "admin_session", None)
+    if admin_session is not None:
+        expires_iso = timezone.localtime(admin_session.expires_at).isoformat()
+        timeout_label = admin_session.format_remaining(now)
+    else:
+        expires_ts = request.session.get(ADMIN_MODE_EXPIRES, now.timestamp())
+        expires_iso = datetime.fromtimestamp(
+            expires_ts,
+            tz=timezone.get_current_timezone(),
+        ).isoformat()
+        timeout_label = _format_remaining(expires_ts)
 
     users_qs = User.objects.all()
     active_users_qs = users_qs.filter(account_status=User.STATUS_ACTIVE, is_active=True)
@@ -310,7 +317,7 @@ def dashboard(request):
                 "key": "admin_sessions",
                 "value": admin_sessions_count,
                 "label": "Admin sessions",
-                "meta": f"Timeout in {_format_remaining(expires_ts)}",
+                "meta": f"Timeout in {timeout_label}",
                 "meta_tone": "muted",
                 "sparkline": "core/img/admin/sparkline-admin-sessions.svg",
                 "href": "#",

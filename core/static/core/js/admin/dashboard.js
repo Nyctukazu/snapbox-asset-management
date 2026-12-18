@@ -26,30 +26,6 @@
     }
   }
 
-  /* ---------- Admin session countdown ---------- */
-  var sessionBox = document.querySelector(".admin-session[data-expires-at]");
-  if (sessionBox) {
-    var expiresIso = sessionBox.getAttribute("data-expires-at");
-    var expiresMs = expiresIso ? Date.parse(expiresIso) : NaN;
-    var headerTimer = sessionBox.querySelector(".admin-session__timer");
-    var kpiTimeout = document.querySelector("[data-admin-timeout]");
-
-    if (!Number.isNaN(expiresMs)) {
-      var updateCountdown = function () {
-        var diffSec = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
-        var mins = String(Math.floor(diffSec / 60)).padStart(2, "0");
-        var secs = String(diffSec % 60).padStart(2, "0");
-        var formatted = mins + ":" + secs;
-
-        if (headerTimer) headerTimer.textContent = formatted;
-        if (kpiTimeout) kpiTimeout.textContent = "Timeout in " + formatted;
-      };
-
-      updateCountdown();
-      window.setInterval(updateCountdown, 1000);
-    }
-  }
-
   /* ---------- Recent activity filter chips ---------- */
   var filterBtns = document.querySelectorAll("[data-activity-filter]");
   var activityList = document.querySelector("[data-activity-list]");

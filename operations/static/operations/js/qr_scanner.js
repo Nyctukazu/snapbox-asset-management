@@ -112,7 +112,15 @@
     return "";
   }
 
+  function isReadOnly() {
+    return (
+      overlay.dataset.scannerReadonly === "true" ||
+      document.documentElement.dataset.theme === "admin"
+    );
+  }
+
   function currentMode() {
+    if (isReadOnly()) return "view";
     return (modeSelector && modeSelector.dataset.mode) || "view";
   }
 
@@ -768,14 +776,22 @@
       formData.set("mode", currentMode());
       formData.set("workflow", "single");
       formData.set("input_source", inputSource || lastInputSource || "qr");
+      if (isReadOnly()) {
+        formData.set("read_only", "true");
+      }
+
+      const headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "HX-Request": "true",
+        "X-CSRFToken": getCsrfToken(),
+      };
+      if (isReadOnly()) {
+        headers["X-Admin-Readonly"] = "true";
+      }
 
       const response = await fetch(RESOLVE_URL, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          "HX-Request": "true",
-          "X-CSRFToken": getCsrfToken(),
-        },
+        headers,
         body: formData.toString(),
         credentials: "same-origin",
       });
@@ -820,6 +836,14 @@
 
   async function submitSingleActionForm(form) {
     if (!resultSlot) return;
+    if (isReadOnly()) {
+      showRejectionCard(
+        "View Only",
+        "Admin mode is read-only. You can look up assets but not change them."
+      );
+      setStatus("Admin mode is read-only.", "warning", 3000);
+      return;
+    }
     const submitBtn = form.querySelector('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
 
@@ -1104,6 +1128,14 @@
   }
 
   async function submitBatch() {
+    if (isReadOnly()) {
+      showRejectionCard(
+        "View Only",
+        "Admin mode is read-only. You can look up assets but not change them."
+      );
+      setStatus("Admin mode is read-only.", "warning", 3000);
+      return;
+    }
     if (batchQueue.size === 0) return;
     const mode = currentMode();
     const els = getBatchElements();
@@ -1207,15 +1239,21 @@
   /* ---------- Workflow & Mode Sync ---------- */
 
   function setWorkflow(nextWorkflow) {
-    workflow = nextWorkflow === "batch" ? "batch" : "single";
+    const readOnly = isReadOnly();
+    workflow = !readOnly && nextWorkflow === "batch" ? "batch" : "single";
     overlay.dataset.scanWorkflow = workflow;
 
     if (workflowToggle) {
+      workflowToggle.hidden = readOnly;
       workflowToggle.querySelectorAll("[data-workflow-option]").forEach((btn) => {
         const active = btn.dataset.workflowOption === workflow;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-pressed", String(active));
       });
+    }
+
+    if (batchSlot) {
+      batchSlot.hidden = readOnly;
     }
 
     const { panel } = getBatchElements();

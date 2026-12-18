@@ -8,7 +8,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from accounts.admin_mode import ADMIN_MODE_EXPIRES
 from accounts.decorators import admin_mode_required
 from accounts.models import User
 from assets.models import Asset
@@ -48,16 +47,6 @@ ACTION_OPTIONS = (
 )
 
 _ACTION_LABELS = dict(ACTION_OPTIONS)
-
-
-def _admin_expires_iso(request):
-    expires_ts = request.session.get(ADMIN_MODE_EXPIRES)
-    if not expires_ts:
-        return ""
-    return datetime.fromtimestamp(
-        expires_ts,
-        tz=timezone.get_current_timezone(),
-    ).isoformat()
 
 
 def _admin_acting_role(user):
@@ -840,7 +829,6 @@ def system_activity(request):
 
     context = {
         "active_nav": "admin_activity",
-        "admin_expires_at": _admin_expires_iso(request),
         "selected_date": selected_date,
         "selected_date_iso": selected_date.isoformat(),
         "selected_date_heading": _format_day_heading(selected_date),
@@ -999,7 +987,6 @@ def anomaly_detail(request, log_id):
 
     context = {
         "active_nav": "admin_activity",
-        "admin_expires_at": _admin_expires_iso(request),
         "event": event,
         "anomaly": anomaly_meta,
         "what_happened_rows": what_happened_rows,

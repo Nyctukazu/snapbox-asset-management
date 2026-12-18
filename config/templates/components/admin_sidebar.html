@@ -8,6 +8,17 @@
         {% include "core/partials/icon.html" with name="users" size=22 %}<span>User control</span></a></li>
       <li><a class="menu__link{% if active_nav == 'admin_activity' %} is-active{% endif %}" href="{% url 'integrity:admin_system_activity' %}"{% if active_nav == 'admin_activity' %} aria-current="page"{% endif %}>
         {% include "core/partials/icon.html" with name="activity" size=22 %}<span>System activities</span></a></li>
+      <li><button
+        type="button"
+        class="menu__link"
+        data-open-scanner
+        data-scanner-mode="view"
+        data-scanner-workflow="single"
+        data-scanner-readonly="true"
+        aria-haspopup="dialog"
+        aria-controls="scanner-overlay"
+        aria-expanded="false"
+      >{% include "core/partials/icon.html" with name="qr" size=22 %}<span>Scan asset</span></button></li>
     </ul>
   </nav>
 </aside>

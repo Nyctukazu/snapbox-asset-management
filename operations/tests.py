@@ -950,3 +950,96 @@ class OperationsScannerTests(TestCase):
         )
         self.assertEqual(b_mismatch.status_code, 409)
         self.assertEqual(b_mismatch.json()["error"], "idempotency_conflict")
+
+    def test_admin_mode_scanner_is_strictly_read_only_in_ui_and_backend(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from accounts.admin_mode import ADMIN_LAST_ACTIVITY, ADMIN_MODE_EXPIRES, ADMIN_MODE_TTL
+
+        admin = User.objects.create_user(
+            email="superadmin-scan@example.com",
+            password="test-password-123",
+            first_name="Super",
+            last_name="Admin",
+        )
+        super_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN,
+            defaults={"is_admin": True},
+        )
+        super_role.is_admin = True
+        super_role.save(update_fields=["is_admin"])
+        UserRole.objects.create(user=admin, role=super_role)
+
+        self.client.force_login(admin)
+        session = self.client.session
+        now = timezone.now()
+        session[ADMIN_LAST_ACTIVITY] = now.timestamp()
+        session[ADMIN_MODE_EXPIRES] = (now + ADMIN_MODE_TTL).timestamp()
+        session.save()
+
+        # Dashboard renders read-only scanner triggers and the read-only notice
+        dash_resp = self.client.get(reverse("core:admin_dashboard"))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, 'data-open-scanner')
+        self.assertContains(dash_resp, 'data-scanner-mode="view"')
+        self.assertContains(dash_resp, 'data-scanner-readonly="true"')
+        self.assertContains(
+            dash_resp,
+            "Admin mode is read-only. You can look up assets but not change them.",
+        )
+
+        # Even if client tampers with mode="encode" or "check-out", resolve forces view-only
+        signed_asset = build_qr_payload("MNL-00001", label_kind="asset")
+        res_encode = self._post_json(
+            self.resolve_url,
+            {"mode": "encode", "raw_payload": signed_asset},
+        )
+        self.assertEqual(res_encode.status_code, 200)
+        encode_data = res_encode.json()
+        self.assertEqual(encode_data["mode"], "view")
+        self.assertTrue(encode_data["read_only"])
+        self.assertFalse(encode_data["can_encode"])
+
+        # Unlinked label in Admin Mode does NOT show "Encode this label" in HTML partial
+        blank_qr = build_qr_payload("MNL-00010", label_kind="batch")
+        unlinked_html = self.client.post(
+            self.resolve_url,
+            {"mode": "encode", "raw_payload": blank_qr},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(unlinked_html.status_code, 200)
+        self.assertNotContains(unlinked_html, "Encode this label")
+
+        # Write actions are strictly rejected with 403 admin_readonly and no mutations
+        before_logs = ActivityLog.objects.count()
+        action_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": signed_asset,
+                "expected_version": 1,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(action_resp.status_code, 403)
+        self.assertEqual(action_resp.json()["error"], "admin_readonly")
+        self.assertEqual(
+            action_resp.json()["message"],
+            "Admin mode is read-only. You can look up assets but not change them.",
+        )
+
+        batch_resp = self._post_json(
+            self.batch_url,
+            {
+                "mode": "verify",
+                "items": [{"raw_payload": signed_asset, "expected_version": 1}],
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(batch_resp.status_code, 403)
+        self.assertEqual(batch_resp.json()["error"], "admin_readonly")
+
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.status, "available")
+        self.assertEqual(ActivityLog.objects.count(), before_logs)

@@ -24,7 +24,7 @@ from .admin_mode import (
     ADMIN_TRUSTED_BROWSER_COOKIE,
 )
 from .forms import RegisterForm
-from .models import Role, User, UserRole, UserSession
+from .models import AdminSession, Role, User, UserRole, UserSession
 
 
 @override_settings(
@@ -180,36 +180,71 @@ class AdminModeTests(TestCase):
         trust_cookie = self.client.cookies[ADMIN_TRUSTED_BROWSER_COOKIE].value
         self.client.get(reverse("core:admin_dashboard"))
 
-        session = self.client.session
-        previous_activity = session[ADMIN_LAST_ACTIVITY]
-        session[ADMIN_LAST_ACTIVITY] = (
-            timezone.now() - timedelta(minutes=1)
-        ).timestamp()
-        session.save()
-
-        response = self.client.get(reverse("core:admin_dashboard"))
-
-        self.assertEqual(response.status_code, 200)
-        session = self.client.session
-        self.assertGreater(session[ADMIN_LAST_ACTIVITY], previous_activity)
+        admin_session = AdminSession.objects.get(user=self.user, is_active=True)
+        initial_expires_at = admin_session.expires_at
         self.assertAlmostEqual(
-            session[ADMIN_MODE_EXPIRES] - session[ADMIN_LAST_ACTIVITY],
+            (admin_session.expires_at - admin_session.started_at).total_seconds(),
             ADMIN_MODE_TTL.total_seconds(),
+            delta=2,
         )
 
-        session[ADMIN_LAST_ACTIVITY] = (
-            timezone.now() - ADMIN_MODE_TTL - timedelta(seconds=1)
-        ).timestamp()
-        session.save()
-        response = self.client.get(reverse("core:admin_dashboard"))
+        # Navigating between admin pages updates last_activity_at without resetting expires_at
+        for target_url in (
+            reverse("accounts:admin_users"),
+            reverse("integrity:admin_system_activity"),
+            reverse("core:admin_dashboard"),
+        ):
+            resp = self.client.get(target_url)
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'data-status-url="/accounts/admin/session-status/"')
+            self.assertContains(resp, "admin_session.js")
 
+        admin_session.refresh_from_db()
+        self.assertEqual(admin_session.expires_at, initial_expires_at)
+
+        # Once backend expires_at passes, admin pages lock and deactivate AdminSession
+        expired_time = timezone.now() - timedelta(seconds=1)
+        admin_session.expires_at = expired_time
+        admin_session.save(update_fields=["expires_at"])
+
+        response = self.client.get(reverse("core:admin_dashboard"))
         self.assertRedirects(response, reverse("accounts:admin_enter"))
+        admin_session.refresh_from_db()
+        self.assertFalse(admin_session.is_active)
+        self.assertIsNotNone(admin_session.ended_at)
         self.assertNotIn(ADMIN_LAST_ACTIVITY, self.client.session)
         self.assertNotIn(ADMIN_MODE_EXPIRES, self.client.session)
         self.assertEqual(
             self.client.cookies[ADMIN_TRUSTED_BROWSER_COOKIE].value,
             trust_cookie,
         )
+
+    def test_admin_session_status_endpoint_tracks_backend_timer_and_expiry(self):
+        self._trust_current_browser()
+        admin_session = AdminSession.objects.get(user=self.user, is_active=True)
+        initial_expires = admin_session.expires_at
+
+        status_url = reverse("accounts:admin_session_status")
+        resp = self.client.get(status_url)
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        self.assertTrue(payload["active"])
+        self.assertGreater(payload["remaining_seconds"], 0)
+        self.assertRegex(payload["formatted"], r"^\d{2}:\d{2}$")
+
+        # Polling status must not reset or extend expires_at
+        admin_session.refresh_from_db()
+        self.assertEqual(admin_session.expires_at, initial_expires)
+
+        # Expired backend AdminSession reports active=False and redirect_url
+        admin_session.expires_at = timezone.now() - timedelta(seconds=5)
+        admin_session.save(update_fields=["expires_at"])
+        expired_resp = self.client.get(status_url)
+        self.assertEqual(expired_resp.status_code, 200)
+        expired_payload = expired_resp.json()
+        self.assertFalse(expired_payload["active"])
+        self.assertEqual(expired_payload["remaining_seconds"], 0)
+        self.assertEqual(expired_payload["redirect_url"], reverse("accounts:admin_enter"))
 
     def test_admin_dashboard_requires_verified_admin_mode(self):
         response = self.client.get(reverse("core:admin_dashboard"))
@@ -304,7 +339,25 @@ class UserControlTests(TestCase):
         )
 
     def test_user_list_filters_by_status_search_and_sort(self):
+        now = timezone.now()
         match = self._create_user("ana@example.com", "Ana")
+        UserSession.objects.create(
+            user=match,
+            session_key="online-session-ana",
+            session_version=match.session_version,
+            expires_at=now + timedelta(hours=1),
+            last_seen_at=now,
+        )
+        offline = self._create_user("ana.offline@example.com", "Ana Offline")
+        stale_session = UserSession.objects.create(
+            user=offline,
+            session_key="stale-session-ana",
+            session_version=offline.session_version,
+            expires_at=now + timedelta(hours=1),
+        )
+        UserSession.objects.filter(pk=stale_session.pk).update(
+            last_seen_at=now - timedelta(minutes=10)
+        )
         pending = self._create_user(
             "ana.pending@example.com",
             "Ana",
@@ -319,7 +372,44 @@ class UserControlTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["account_users"], [match])
         self.assertEqual(response.context["sort_label"], "Recently added")
+        self.assertContains(response, "Online now")
         self.assertNotContains(response, pending.email)
+        self.assertNotContains(response, offline.email)
+
+        inactive_resp = self.client.get(
+            reverse("accounts:admin_users"),
+            {"status": "inactive", "q": "ana"},
+        )
+        self.assertEqual(inactive_resp.status_code, 200)
+        self.assertEqual(inactive_resp.context["account_users"], [offline])
+        self.assertContains(inactive_resp, "Inactive")
+        # Offline account remains permitted to sign in DB-wise
+        offline.refresh_from_db()
+        self.assertTrue(offline.is_active)
+        self.assertEqual(offline.account_status, User.STATUS_ACTIVE)
+
+    def test_presence_middleware_marks_logged_in_user_active_and_offline_inactive(self):
+        staff = self._create_user("staff-live@example.com", "Staff Live")
+        staff_client = Client()
+        staff_client.force_login(staff)
+        # Visiting any authenticated route refreshes UserSession.last_seen_at via middleware
+        staff_client.get(reverse("core:home"))
+
+        resp = self.client.get(reverse("accounts:admin_users"), {"status": "active", "q": "staff-live"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["account_users"], [staff])
+
+        # Detail view reflects Active + Online now without showing "Reactivate account"
+        detail_resp = self.client.get(reverse("accounts:admin_user_detail", args=[staff.pk]))
+        self.assertContains(detail_resp, "Online now")
+        self.assertNotContains(detail_resp, "Reactivate account")
+
+        # Logging out clears the live session, shifting the account back to Inactive
+        staff_client.post(reverse("accounts:logout"))
+        inactive_resp = self.client.get(
+            reverse("accounts:admin_users"), {"status": "inactive", "q": "staff-live"}
+        )
+        self.assertEqual(inactive_resp.context["account_users"], [staff])
 
     def test_load_more_limit_reaches_last_partial_batch(self):
         for index in range(6):

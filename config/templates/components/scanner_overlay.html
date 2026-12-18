@@ -4,6 +4,7 @@
      aria-hidden="true"
      hidden
      data-scan-workflow="single"
+     data-scanner-readonly="false"
      data-resolve-url="{% url 'operations:scanner_resolve' %}"
      data-action-url="{% url 'operations:scanner_action' %}"
      data-batch-url="{% url 'operations:scanner_batch' %}"
@@ -34,6 +35,11 @@
           Batch
         </button>
       </div>
+    </div>
+
+    <div class="scanner-readonly-banner" id="scanner-readonly-banner" role="note" hidden>
+      <span class="scanner-readonly-banner__badge">View only</span>
+      <p class="scanner-readonly-banner__text">Admin mode is read-only. You can look up assets but not change them.</p>
     </div>
 
     <div class="scanner-viewfinder" id="scanner-viewfinder" data-camera-state="idle">
