@@ -41,13 +41,14 @@
 .scanner-overlay.is-open .scanner-sheet { transform: translateY(0); }
 .scanner-sheet__handle-wrap {
   display: flex;
-  flex: 0 0 10px;
+  flex: 0 0 auto;
   justify-content: center;
+  margin-top: -10px;
 }
 .scanner-sheet__handle {
   display: grid;
-  width: 64px;
-  height: 10px;
+  min-width: 64px;
+  min-height: 44px;
   padding: 0;
   place-items: center;
   border: 0;
@@ -61,12 +62,48 @@
   border-radius: 3px;
   background: var(--surface);
 }
+.scanner-sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 .scanner-sheet__title {
   margin: 0;
   color: var(--surface);
   font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
+}
+.scanner-workflow-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(255 248 243 / 0.14);
+  gap: 4px;
+}
+.scanner-workflow-toggle__btn {
+  min-width: 68px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.scanner-workflow-toggle__btn.is-active {
+  background: var(--accent);
+  color: var(--surface);
+}
+.scanner-workflow-toggle__btn:focus-visible {
+  outline: 3px solid var(--button-hover);
+  outline-offset: 2px;
 }
 .scanner-viewfinder {
   position: relative;
@@ -152,15 +189,32 @@
   bottom: 14px;
   left: 76px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 12px;
+  border: 1px solid rgb(255 248 243 / 0.25);
   border-radius: 14px;
   background: var(--text);
   color: var(--surface);
   font-size: 12px;
+  font-weight: 600;
   line-height: 1.35;
   text-align: center;
 }
+.scanner-camera-status[data-status-level="error"] {
+  border-color: #ff9c9c;
+}
+.scanner-camera-status[data-status-level="warning"] {
+  border-color: #ffd180;
+}
+.scanner-camera-status[data-status-level="success"] {
+  border-color: #9be7b0;
+}
 .scanner-camera-status[hidden] { display: none; }
+.scanner-viewfinder[data-camera-state="paused"] .scanner-viewfinder__line,
+.scanner-viewfinder[data-camera-state="error"] .scanner-viewfinder__line,
+.scanner-viewfinder[data-camera-state="idle"] .scanner-viewfinder__line {
+  animation-play-state: paused;
+  opacity: 0.35;
+}
 .scanner-mode {
   position: absolute;
   z-index: 5;

@@ -1,18 +1,363 @@
-"""The only integrity function other apps should import.
+"""The only integrity module other apps should import.
 
-    from integrity.services import log_activity
+    from integrity.services import (
+        log_activity,
+        parse_idempotency_key,
+        claim_idempotency_key,
+        store_idempotency_response,
+        build_qr_payload,
+        compute_qr_hmac,
+        parse_qr_payload,
+        verify_qr_payload,
+    )
 
-Call it inside the same transaction as the change it describes, so that if the
-change rolls back, the log entry rolls back with it:
-
-    with transaction.atomic():
-        asset.save()
-        log_activity(user=request.user, role=acting_role,
-                     action='asset.update', entity='asset', entity_id=asset.pk,
-                     details={'fields': ['location']})
+Call activity/idempotency helpers inside the same transaction as the change
+they describe, so that if the change rolls back, the log entry and idempotency
+record roll back with it.
 """
 
-from .models import ActivityLog
+from dataclasses import dataclass
+import json
+from urllib.parse import parse_qs, urlparse
+import uuid
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils.crypto import constant_time_compare, salted_hmac
+
+from .models import ActivityLog, IdempotencyKey
+
+QR_TOKEN_VERSION = "SBX1"
+QR_HMAC_SALT = "snapbox.operations.qr.v1"
+QR_SIG_COMPACT_LEN = 16  # 64-bit uppercase hex -> fits QR Version 3 (29x29) at EC Level H
+QR_SIG_LEGACY_LEN = 32
+QR_KIND_BATCH = "B"      # Pre-printed unused/batch sticker
+QR_KIND_ASSET = "A"      # Deployed asset sticker
+
+_KIND_TO_TAG = {
+    "batch": QR_KIND_BATCH,
+    "unused": QR_KIND_BATCH,
+    "b": QR_KIND_BATCH,
+    "asset": QR_KIND_ASSET,
+    "used": QR_KIND_ASSET,
+    "a": QR_KIND_ASSET,
+}
+_TAG_TO_KIND = {
+    QR_KIND_BATCH: "batch",
+    QR_KIND_ASSET: "asset",
+}
+
+
+@dataclass(frozen=True)
+class ParsedQRPayload:
+    code: str
+    signature: str | None
+    source: str  # "qr" | "manual"
+    raw: str
+    token_version: str | None = None
+    label_kind: str | None = None  # "batch" | "asset" | None
+
+
+def _qr_hmac_secret():
+    return getattr(settings, "QR_HMAC_SECRET", None) or settings.SECRET_KEY
+
+
+def _normalize_qr_code(identifier: str) -> str:
+    return (identifier or "").strip().upper()
+
+
+def _normalize_label_kind_tag(label_kind: str | None) -> str | None:
+    if label_kind is None or str(label_kind).strip() == "":
+        return None
+    key = str(label_kind).strip().lower()
+    if key not in _KIND_TO_TAG:
+        raise ValueError(f"Unsupported QR label kind: '{label_kind}'.")
+    return _KIND_TO_TAG[key]
+
+
+def compute_qr_hmac(
+    identifier: str,
+    *,
+    label_kind: str | None = None,
+    length: int = QR_SIG_COMPACT_LEN,
+) -> str:
+    """Compute a deterministic uppercase HMAC-SHA256 hex digest for a QR label.
+
+    Using uppercase hex with colon separators keeps the payload strictly within
+    ISO/IEC 18004 QR Alphanumeric mode so 30mm x 40mm labels stay at QR Version 3
+    (29x29 modules) even at High (H, 30%) error correction.
+    """
+    normalized = _normalize_qr_code(identifier)
+    if not normalized:
+        raise ValueError("Cannot sign an empty QR identifier.")
+    kind_tag = _normalize_label_kind_tag(label_kind)
+    if kind_tag:
+        message = f"{QR_TOKEN_VERSION}:{kind_tag}:{normalized}"
+    else:
+        message = f"{QR_TOKEN_VERSION}:{normalized}"
+    digest = salted_hmac(
+        QR_HMAC_SALT,
+        message,
+        secret=_qr_hmac_secret(),
+        algorithm="sha256",
+    ).hexdigest().upper()
+    if length is None or length >= len(digest):
+        return digest
+    return digest[:length]
+
+
+def build_qr_payload(
+    identifier: str,
+    *,
+    label_kind: str | None = "batch",
+    sig_length: int = QR_SIG_COMPACT_LEN,
+) -> str:
+    """Build a compact HMAC-signed QR payload for 30mm x 40mm labels.
+
+    Formats:
+    - Pre-printed unused/batch label: ``SBX1:B:MNL-00001:<16-HEX>`` (33 chars)
+    - Deployed asset label:           ``SBX1:A:MNL-00001:<16-HEX>`` (33 chars)
+    - Legacy/unspecified kind:        ``SBX1:MNL-00001:<16-HEX>``   (31 chars)
+    """
+    normalized = _normalize_qr_code(identifier)
+    kind_tag = _normalize_label_kind_tag(label_kind)
+    sig = compute_qr_hmac(normalized, label_kind=kind_tag, length=sig_length)
+    if kind_tag:
+        return f"{QR_TOKEN_VERSION}:{kind_tag}:{normalized}:{sig}"
+    return f"{QR_TOKEN_VERSION}:{normalized}:{sig}"
+
+
+def parse_qr_payload(
+    raw_value: str | None,
+    *,
+    explicit_sig: str | None = None,
+) -> ParsedQRPayload:
+    """Parse a raw QR text string or unsigned manual asset ID without trusting it."""
+    raw = (raw_value or "").strip()
+    fallback_sig = (explicit_sig or "").strip() or None
+
+    if not raw:
+        return ParsedQRPayload(code="", signature=fallback_sig, source="manual", raw="")
+
+    upper_raw = raw.upper()
+
+    # 1. Compact colon format: SBX1:B:<CODE>:<SIG>, SBX1:A:<CODE>:<SIG>, or SBX1:<CODE>:<SIG>
+    if upper_raw.startswith(f"{QR_TOKEN_VERSION}:"):
+        parts = raw.split(":")
+        if len(parts) == 4 and parts[1].strip().upper() in _TAG_TO_KIND:
+            kind_tag = parts[1].strip().upper()
+            return ParsedQRPayload(
+                code=parts[2].strip(),
+                signature=parts[3].strip() or fallback_sig,
+                source="qr",
+                raw=raw,
+                token_version=parts[0].strip().upper(),
+                label_kind=_TAG_TO_KIND[kind_tag],
+            )
+        if len(parts) == 3:
+            return ParsedQRPayload(
+                code=parts[1].strip(),
+                signature=parts[2].strip() or fallback_sig,
+                source="qr",
+                raw=raw,
+                token_version=parts[0].strip().upper(),
+                label_kind=None,
+            )
+        return ParsedQRPayload(
+            code=parts[1].strip() if len(parts) > 1 else "",
+            signature=None,
+            source="qr",
+            raw=raw,
+            token_version=parts[0].strip().upper(),
+        )
+
+    # 2. Legacy pipe-delimited format: SBX1|<CODE>|<SIG>
+    if upper_raw.startswith(f"{QR_TOKEN_VERSION}|"):
+        parts = raw.split("|")
+        if len(parts) == 3:
+            return ParsedQRPayload(
+                code=parts[1].strip(),
+                signature=parts[2].strip() or fallback_sig,
+                source="qr",
+                raw=raw,
+                token_version=parts[0].strip().upper(),
+                label_kind=None,
+            )
+        return ParsedQRPayload(
+            code=parts[1].strip() if len(parts) > 1 else "",
+            signature=None,
+            source="qr",
+            raw=raw,
+            token_version=parts[0].strip().upper(),
+        )
+
+    # 3. URL format: https://.../operations/scan/?code=MNL-00001&sig=...&kind=B
+    if "://" in raw:
+        parsed_url = urlparse(raw)
+        params = parse_qs(parsed_url.query)
+        code = (
+            (params.get("code") or params.get("label") or params.get("asset") or [""])[0]
+            .strip()
+        )
+        sig = (params.get("sig") or params.get("hmac") or [""])[0].strip() or fallback_sig
+        raw_kind = (params.get("kind") or [""])[0].strip().lower()
+        kind_tag = _KIND_TO_TAG.get(raw_kind)
+        if not code and parsed_url.path:
+            segments = [seg for seg in parsed_url.path.split("/") if seg]
+            if segments:
+                code = segments[-1].strip()
+        return ParsedQRPayload(
+            code=code,
+            signature=sig,
+            source="qr" if sig else "manual",
+            raw=raw,
+            token_version=QR_TOKEN_VERSION if sig else None,
+            label_kind=_TAG_TO_KIND.get(kind_tag) if kind_tag else None,
+        )
+
+    # 4. JSON format: {"code": "MNL-00001", "sig": "...", "kind": "B"}
+    if raw.startswith("{") and raw.endswith("}"):
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            code = str(data.get("code") or data.get("label") or "").strip()
+            sig = str(data.get("sig") or data.get("hmac") or "").strip() or fallback_sig
+            raw_kind = str(data.get("kind") or "").strip().lower()
+            kind_tag = _KIND_TO_TAG.get(raw_kind)
+            return ParsedQRPayload(
+                code=code,
+                signature=sig,
+                source="qr" if sig else "manual",
+                raw=raw,
+                token_version=str(data.get("v") or QR_TOKEN_VERSION) if sig else None,
+                label_kind=_TAG_TO_KIND.get(kind_tag) if kind_tag else None,
+            )
+
+    # 5. Plain manual code (e.g. MNL-00001) with optional explicit signature
+    return ParsedQRPayload(
+        code=raw,
+        signature=fallback_sig,
+        source="qr" if fallback_sig else "manual",
+        raw=raw,
+        token_version=QR_TOKEN_VERSION if fallback_sig else None,
+        label_kind=None,
+    )
+
+
+def verify_qr_payload(
+    parsed_or_raw: ParsedQRPayload | str | None,
+    *,
+    explicit_sig: str | None = None,
+    expected_identifiers: list[str] | tuple[str, ...] | None = None,
+) -> tuple[bool, str]:
+    """Verify the HMAC-SHA256 signature on a QR payload in constant time.
+
+    Returns ``(is_valid, reason)`` where ``reason`` is one of:
+    - ``"verified"``
+    - ``"missing_code"``
+    - ``"missing_hmac"``
+    - ``"identifier_mismatch"``
+    - ``"invalid_hmac"``
+    """
+    parsed = (
+        parsed_or_raw
+        if isinstance(parsed_or_raw, ParsedQRPayload)
+        else parse_qr_payload(parsed_or_raw, explicit_sig=explicit_sig)
+    )
+    code = _normalize_qr_code(parsed.code)
+    if not code:
+        return False, "missing_code"
+
+    if not parsed.signature:
+        return False, "missing_hmac"
+
+    if expected_identifiers is not None:
+        normalized_expected = {_normalize_qr_code(item) for item in expected_identifiers if item}
+        if code not in normalized_expected:
+            return False, "identifier_mismatch"
+
+    provided = parsed.signature.strip().upper()
+    full_expected = compute_qr_hmac(code, label_kind=parsed.label_kind, length=64)
+    allowed_lengths = (QR_SIG_COMPACT_LEN, QR_SIG_LEGACY_LEN, 64)
+
+    for sig_len in allowed_lengths:
+        if len(provided) == sig_len and constant_time_compare(provided, full_expected[:sig_len]):
+            return True, "verified"
+    return False, "invalid_hmac"
+
+
+class InvalidIdempotencyKeyError(ValueError):
+    """Raised when a required Idempotency-Key header is missing or not a UUID."""
+
+
+class IdempotencyConflictError(Exception):
+    """Raised when an existing Idempotency-Key is reused for a different action."""
+
+
+def parse_idempotency_key(raw_key):
+    """Validate and parse a client-supplied Idempotency-Key string as a UUID."""
+    if not raw_key or not isinstance(raw_key, str):
+        raise InvalidIdempotencyKeyError("A valid UUID Idempotency-Key header is required.")
+    try:
+        return uuid.UUID(raw_key.strip())
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise InvalidIdempotencyKeyError("Idempotency-Key must be a valid UUID.") from exc
+
+
+def claim_idempotency_key(*, key, action, user=None, holder_id=None):
+    """Claim an idempotency key inside an active ``transaction.atomic()`` block.
+
+    Returns ``(record, is_replay)``:
+    - If the key already exists for the same actor, returns ``(record, True)``
+      (or raises ``IdempotencyConflictError`` if ``action`` does not match).
+    - Otherwise creates the record and returns ``(record, False)``.
+    """
+    if (user is None) == (holder_id is None):
+        raise ValueError("Provide exactly one of user or holder_id.")
+
+    if not isinstance(key, uuid.UUID):
+        key = parse_idempotency_key(str(key))
+
+    lookup = {"key": key}
+    if user is not None:
+        lookup["user"] = user
+    else:
+        lookup["holder_id"] = holder_id
+
+    existing = IdempotencyKey.objects.select_for_update().filter(**lookup).first()
+    if existing is not None:
+        if existing.action != action:
+            raise IdempotencyConflictError(
+                "Idempotency-Key was already used for a different action."
+            )
+        return existing, True
+
+    try:
+        with transaction.atomic():
+            record = IdempotencyKey.objects.create(
+                key=key,
+                user=user,
+                holder_id=holder_id,
+                action=action,
+            )
+            return record, False
+    except IntegrityError:
+        existing = IdempotencyKey.objects.select_for_update().get(**lookup)
+        if existing.action != action:
+            raise IdempotencyConflictError(
+                "Idempotency-Key was already used for a different action."
+            )
+        return existing, True
+
+
+def store_idempotency_response(record, *, status_code, body):
+    """Persist the JSON-safe response payload on a claimed IdempotencyKey."""
+    record.response_status = status_code
+    record.response_body = json.loads(json.dumps(body, default=str))
+    record.save(update_fields=["response_status", "response_body"])
+    return record
 
 
 def log_activity(*, action, entity, entity_id, user=None, role=None,

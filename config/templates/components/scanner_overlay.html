@@ -1,5 +1,14 @@
 {% load static %}
-<div class="scanner-overlay" id="scanner-overlay" aria-hidden="true" hidden>
+<div class="scanner-overlay"
+     id="scanner-overlay"
+     aria-hidden="true"
+     hidden
+     data-scan-workflow="single"
+     data-resolve-url="{% url 'operations:scanner_resolve' %}"
+     data-action-url="{% url 'operations:scanner_action' %}"
+     data-batch-url="{% url 'operations:scanner_batch' %}"
+     data-holders-url="{% url 'operations:scanner_holders' %}"
+     data-zxing-src="{% static 'operations/js/vendor/zxing-browser.min.js' %}">
   <div class="scanner-overlay__backdrop" data-close-scanner aria-hidden="true"></div>
   <section class="scanner-sheet" role="dialog" aria-modal="true" aria-labelledby="scanner-sheet-title" tabindex="-1">
     <div class="scanner-sheet__handle-wrap">
@@ -8,7 +17,24 @@
       </button>
     </div>
 
-    <h2 class="scanner-sheet__title" id="scanner-sheet-title">Scan an asset label</h2>
+    <div class="scanner-sheet__header">
+      <h2 class="scanner-sheet__title" id="scanner-sheet-title">Scan an asset label</h2>
+      <div class="scanner-workflow-toggle" id="scanner-workflow-toggle" role="group" aria-label="Scan workflow">
+        <button type="button"
+                class="scanner-workflow-toggle__btn is-active"
+                data-workflow-option="single"
+                aria-pressed="true">
+          Single
+        </button>
+        <button type="button"
+                class="scanner-workflow-toggle__btn"
+                data-workflow-option="batch"
+                aria-pressed="false">
+          Batch
+        </button>
+      </div>
+    </div>
+
     <div class="scanner-viewfinder" id="scanner-viewfinder" data-camera-state="idle">
       <img class="scanner-viewfinder__camera" src="{% static 'img/scanner/camera.png' %}" alt="">
       <video class="scanner-viewfinder__video" id="scanner-camera" autoplay muted playsinline aria-hidden="true"></video>
@@ -76,12 +102,50 @@
           </button>
         </div>
       </div>
-      <p class="scanner-camera-status" id="scanner-camera-status" role="status" aria-live="polite" hidden></p>
+      <p class="scanner-camera-status" id="scanner-camera-status" role="status" aria-live="polite" data-status-level="info" hidden></p>
     </div>
+
+    <div class="scanner-camera-controls" id="scanner-camera-controls">
+      <label class="scanner-camera-select-wrap" id="scanner-camera-select-wrap" hidden>
+        <span class="sr-only">Camera device</span>
+        <select class="scanner-camera-select" id="scanner-camera-select" aria-label="Select camera"></select>
+      </label>
+      <button type="button"
+              class="scanner-control-btn"
+              id="scanner-pause-button"
+              aria-pressed="false"
+              disabled>
+        Pause scan
+      </button>
+      <button type="button"
+              class="scanner-control-btn scanner-control-btn--accent"
+              id="scanner-retry-button"
+              hidden>
+        Retry camera
+      </button>
+    </div>
+
+    {# Single-scan HTMX/Fetch result & confirmation slot #}
+    <div class="scanner-result-slot" id="scanner-result-slot" aria-live="polite"></div>
+
+    {# Reusable batch-scan review slot #}
+    <div class="scanner-batch-slot" id="scanner-batch-slot">
+      {% include "operations/partials/scanner_batch_review.html" %}
+    </div>
+
     <div class="scanner-sheet__divider" aria-hidden="true"><span>or type the ID</span></div>
-    <form class="scanner-sheet__lookup" method="get" action="{% url 'assets:inventory' %}" role="search">
-      <input id="scanner-asset-id" type="text" name="q" placeholder="SAM-00123 or 00123" aria-label="Asset ID" autocomplete="off">
-      <button type="submit">Look up</button>
+    <form class="scanner-sheet__lookup"
+          id="scanner-lookup-form"
+          method="get"
+          action="{% url 'assets:inventory' %}"
+          role="search">
+      <input id="scanner-asset-id"
+             type="text"
+             name="q"
+             placeholder="MNL-00001 or SAM-00123"
+             aria-label="Asset ID"
+             autocomplete="off">
+      <button type="submit" id="scanner-lookup-submit">Look up</button>
     </form>
   </section>
 </div>

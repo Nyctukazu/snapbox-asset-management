@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="{% static 'css/shell.css' %}">
   <link rel="stylesheet" href="{% static 'css/nav.css' %}">   {# NEW: classmate's header CSS, loaded after shell.css #}
   <link rel="stylesheet" href="{% static 'css/scanner.css' %}">
+  <link rel="stylesheet" href="{% static 'operations/css/scanner_operations.css' %}">
   {% block page_css %}{% endblock %}
 </head>
 
@@ -57,6 +58,7 @@
   <script src="{% static 'js/htmx.min.js' %}"></script>
   <script src="{% static 'js/nav.js' %}"></script>   {# NEW: drawer + notification popover logic #}
   <script src="{% static 'js/scanner.js' %}"></script>
+  <script src="{% static 'operations/js/qr_scanner.js' %}" defer></script>
   {% block page_js %}{% endblock %}
 </body>
 </html>

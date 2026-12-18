@@ -1,53 +1,37 @@
+import json
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import F
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from accounts.models import Role
 from assets.models import Asset
+from assets.services import verify_asset
 from custody.models import Assignment, Holder
+from custody.services import CustodyStateError, checkin_asset, checkout_asset
 from integrity.services import log_activity
 
 from .forms import CheckinForm, CheckoutForm, ReportProblemForm, VerifyForm
 from .models import RepairLog
-
-
-def can_checkout_checkin(user):
-    return (
-        user.is_authenticated
-        and user.is_active
-        and not user.is_viewer_only
-        and (user.is_superadmin or user.has_role(Role.ASSIGNMENT_OFFICER))
-    )
-
-
-def can_verify_asset(user):
-    return (
-        user.is_authenticated
-        and user.is_active
-        and not user.is_viewer_only
-        and (user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER))
-    )
+from .services import (
+    ScanOperationError,
+    acting_role as _acting_role,
+    can_checkout_checkin,
+    can_verify_asset,
+    execute_batch_scan_action,
+    execute_single_scan_action,
+    resolve_scan_request,
+)
 
 
 def can_report_problem(user):
     return can_verify_asset(user)
-
-
-def _acting_role(user, *preferred_names):
-    roles = user._role_cache()
-    by_name = {role.name: role for role in roles}
-    for name in preferred_names:
-        if name in by_name:
-            return by_name[name]
-    if Role.SUPER_ADMIN in by_name:
-        return by_name[Role.SUPER_ADMIN]
-    return roles[0] if roles else None
 
 
 def _get_asset(code):
@@ -56,6 +40,185 @@ def _get_asset(code):
         unit_number=code,
         is_archived=False,
     )
+
+
+def _parse_request_payload(request):
+    content_type = (request.content_type or "").lower()
+    if "application/json" in content_type:
+        raw_body = request.body.decode("utf-8") if request.body else "{}"
+        try:
+            data = json.loads(raw_body)
+        except ValueError as exc:
+            raise ScanOperationError(
+                "Malformed JSON request body.",
+                status_code=400,
+                code="invalid_json",
+            ) from exc
+        if not isinstance(data, dict):
+            raise ScanOperationError(
+                "JSON payload must be an object.",
+                status_code=400,
+                code="invalid_json",
+            )
+        return data
+
+    data = request.POST.dict()
+    if "items" in data and isinstance(data["items"], str):
+        try:
+            data["items"] = json.loads(data["items"])
+        except ValueError as exc:
+            raise ScanOperationError(
+                "Batch items field must be valid JSON.",
+                status_code=400,
+                code="invalid_json",
+            ) from exc
+    return data
+
+
+def _wants_json(request):
+    if request.headers.get("HX-Request") == "true":
+        return False
+    accept = (request.headers.get("Accept") or "").lower()
+    content_type = (request.content_type or "").lower()
+    return "application/json" in accept or "application/json" in content_type
+
+
+def _scan_response(request, *, status_code, payload, template_name, is_replay=False, extra_context=None):
+    if _wants_json(request):
+        response = JsonResponse(payload, status=status_code)
+    else:
+        context = dict(payload)
+        if extra_context:
+            context.update(extra_context)
+        response = render(request, template_name, context, status=status_code)
+    if is_replay:
+        response["X-Idempotent-Replay"] = "true"
+    return response
+
+
+@login_required
+@require_POST
+def scanner_resolve(request):
+    """Read-only QR / manual asset resolution for single-scan and batch-scan UI."""
+    try:
+        data = _parse_request_payload(request)
+        mode = data.get("mode", "view")
+        raw_payload = data.get("raw_payload") or data.get("code") or data.get("q") or ""
+        explicit_sig = data.get("sig")
+        result = resolve_scan_request(
+            user=request.user,
+            mode=mode,
+            raw_payload=raw_payload,
+            explicit_sig=explicit_sig,
+        )
+    except ScanOperationError as exc:
+        return _scan_response(
+            request,
+            status_code=exc.status_code,
+            payload=exc.to_dict(),
+            template_name="operations/partials/scanner_result.html",
+            extra_context={"status_level": "warning" if exc.status_code == 404 else "error"},
+        )
+
+    extra_context = {}
+    if result.get("mode") == "check-out" and not _wants_json(request):
+        extra_context["holders"] = Holder.objects.all()
+
+    return _scan_response(
+        request,
+        status_code=200,
+        payload=result,
+        template_name="operations/partials/scanner_result.html",
+        extra_context=extra_context,
+    )
+
+
+@login_required
+@require_POST
+def scanner_action(request):
+    """Execute a single-scan write action with Idempotency-Key, HMAC gate, OCC, and ActivityLog."""
+    idem_key = request.headers.get("Idempotency-Key")
+    try:
+        data = _parse_request_payload(request)
+        status_code, payload, is_replay = execute_single_scan_action(
+            user=request.user,
+            idempotency_key_raw=idem_key,
+            mode=data.get("mode"),
+            raw_payload=data.get("raw_payload") or data.get("code"),
+            explicit_sig=data.get("sig"),
+            expected_version=data.get("expected_version", data.get("version")),
+            params=data,
+        )
+    except ScanOperationError as exc:
+        return _scan_response(
+            request,
+            status_code=exc.status_code,
+            payload=exc.to_dict(),
+            template_name="operations/partials/scanner_result.html",
+            extra_context={"status_level": "warning" if exc.status_code == 409 else "error"},
+        )
+
+    return _scan_response(
+        request,
+        status_code=status_code,
+        payload=payload,
+        template_name="operations/partials/scanner_result.html",
+        is_replay=is_replay,
+        extra_context={"completed": True},
+    )
+
+
+@login_required
+@require_POST
+def scanner_batch(request):
+    """Execute an atomic batch-scan commit with Idempotency-Key, per-item HMAC gate, and OCC."""
+    idem_key = request.headers.get("Idempotency-Key")
+    try:
+        data = _parse_request_payload(request)
+        status_code, payload, is_replay = execute_batch_scan_action(
+            user=request.user,
+            idempotency_key_raw=idem_key,
+            mode=data.get("mode"),
+            items=data.get("items"),
+            params=data,
+        )
+    except ScanOperationError as exc:
+        return _scan_response(
+            request,
+            status_code=exc.status_code,
+            payload=exc.to_dict(),
+            template_name="operations/partials/scanner_batch_review.html",
+            extra_context={"show_batch": True},
+        )
+
+    return _scan_response(
+        request,
+        status_code=status_code,
+        payload=payload,
+        template_name="operations/partials/scanner_batch_review.html",
+        is_replay=is_replay,
+        extra_context={"show_batch": True},
+    )
+
+
+@login_required
+@require_GET
+def scanner_holders(request):
+    """Return custodian options for Check-out mode inside the scanner overlay."""
+    if not can_checkout_checkin(request.user):
+        return JsonResponse(
+            {"ok": False, "error": "permission_denied", "holders": []},
+            status=403,
+        )
+    holders = [
+        {
+            "id": holder.pk,
+            "name": f"{holder.first_name} {holder.last_name}".strip(),
+            "ministry": holder.ministry,
+        }
+        for holder in Holder.objects.all()
+    ]
+    return JsonResponse({"ok": True, "holders": holders})
 
 
 @login_required
@@ -72,21 +235,15 @@ def asset_checkout(request, code):
         holder = data["holder"]
         assignment_type = data["assignment_type"]
         notes = data["notes"].strip()
-        with transaction.atomic():
-            locked = Asset.objects.select_for_update().get(pk=asset.pk)
-            if Assignment.objects.filter(asset=locked, returned_at__isnull=True).exists():
-                form.add_error(None, "This asset is already checked out.")
-            else:
-                Assignment.objects.create(
-                    asset=locked,
+        try:
+            with transaction.atomic():
+                locked, _ = checkout_asset(
+                    asset_id=asset.pk,
                     holder=holder,
                     assigned_by=request.user,
                     assignment_type=assignment_type,
                     notes=notes,
                 )
-                locked.status = "checked_out"
-                locked.version = F("version") + 1
-                locked.save(update_fields=["status", "version"])
                 log_activity(
                     action="custody.checkout",
                     entity="asset",
@@ -100,11 +257,14 @@ def asset_checkout(request, code):
                         "assignment_type": assignment_type,
                     },
                 )
-                messages.success(
-                    request,
-                    f"Checked out {locked.unit_number} to {holder.first_name} {holder.last_name}.",
-                )
-                return redirect("assets:asset_detail", code=locked.unit_number)
+        except CustodyStateError as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(
+                request,
+                f"Checked out {locked.unit_number} to {holder.first_name} {holder.last_name}.",
+            )
+            return redirect("assets:asset_detail", code=locked.unit_number)
 
     return render(
         request,
@@ -141,42 +301,29 @@ def asset_checkin(request, code):
         data = form.cleaned_data
         return_condition = data["return_condition"]
         notes = data["notes"].strip()
-        with transaction.atomic():
-            locked = Asset.objects.select_for_update().get(pk=asset.pk)
-            active = (
-                Assignment.objects.select_for_update()
-                .select_related("holder")
-                .filter(asset=locked, returned_at__isnull=True)
-                .first()
-            )
-            if active is None:
-                messages.warning(request, "This asset is not currently checked out.")
-                return redirect("assets:asset_detail", code=locked.unit_number)
-
-            now = timezone.now()
-            active.returned_at = max(now, active.assigned_at)
-            active.return_condition = return_condition
-            if notes:
-                active.notes = f"{active.notes}\nReturn note: {notes}".strip() if active.notes else f"Return note: {notes}"
-            active.save(update_fields=["returned_at", "return_condition", "notes"])
-
-            locked.condition = return_condition
-            locked.status = "unusable" if return_condition == "damaged" else "available"
-            locked.version = F("version") + 1
-            locked.save(update_fields=["status", "condition", "version"])
-
-            log_activity(
-                action="custody.checkin",
-                entity="asset",
-                entity_id=locked.pk,
-                user=request.user,
-                role=_acting_role(request.user, Role.ASSIGNMENT_OFFICER),
-                details={
-                    "unit_number": locked.unit_number,
-                    "holder_id": active.holder_id,
-                    "return_condition": return_condition,
-                },
-            )
+        try:
+            with transaction.atomic():
+                locked, active = checkin_asset(
+                    asset_id=asset.pk,
+                    return_condition=return_condition,
+                    notes=notes,
+                )
+                log_activity(
+                    action="custody.checkin",
+                    entity="asset",
+                    entity_id=locked.pk,
+                    user=request.user,
+                    role=_acting_role(request.user, Role.ASSIGNMENT_OFFICER),
+                    details={
+                        "unit_number": locked.unit_number,
+                        "holder_id": active.holder_id,
+                        "return_condition": return_condition,
+                    },
+                )
+        except CustodyStateError as exc:
+            messages.warning(request, str(exc))
+            return redirect("assets:asset_detail", code=asset.unit_number)
+        else:
             messages.success(
                 request,
                 f"Checked in {locked.unit_number} ({locked.get_status_display() if hasattr(locked, 'get_status_display') else locked.status.replace('_', ' ').title()}).",
@@ -210,22 +357,15 @@ def asset_verify(request, code):
 
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
-        condition = data["condition"]
+        condition = data["condition"] or None
         location = data["location"].strip()
         notes = data["notes"].strip()
         with transaction.atomic():
-            locked = Asset.objects.select_for_update().get(pk=asset.pk)
-            locked.last_verified_at = timezone.now()
-            update_fields = ["last_verified_at", "version"]
-            if condition:
-                locked.condition = condition
-                update_fields.append("condition")
-            if location:
-                locked.location = location
-                update_fields.append("location")
-            locked.version = F("version") + 1
-            locked.save(update_fields=update_fields)
-
+            locked = verify_asset(
+                asset_id=asset.pk,
+                condition=condition,
+                location=location or None,
+            )
             log_activity(
                 action="asset.verify",
                 entity="asset",

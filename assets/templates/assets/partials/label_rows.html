@@ -1,0 +1,41 @@
+{% for item in items %}
+  <li class="qr-label-row"
+      data-code="{{ item.code }}"
+      data-status="{{ item.status }}"
+      data-label-kind="{{ item.label_kind }}"
+      data-search="{{ item.search_text }}">
+    <label class="qr-label-row__check-wrap">
+      <input type="checkbox"
+             class="qr-label-row__checkbox"
+             value="{{ item.code }}"
+             {% if item.selected %}checked{% endif %}
+             aria-label="Select {{ item.code }}">
+      <span class="qr-label-row__box" aria-hidden="true"></span>
+    </label>
+    <span class="qr-label-row__qr" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+        <rect x="14" y="14" width="3" height="3"></rect>
+        <line x1="20" y1="14" x2="20" y2="17"></line>
+        <line x1="14" y1="20" x2="20" y2="20"></line>
+      </svg>
+    </span>
+    <span class="qr-label-row__info">
+      <span class="qr-label-row__code">{{ item.code }}</span>
+      {% if item.meta %}<span class="qr-label-row__meta">{{ item.meta }}</span>{% endif %}
+    </span>
+    <span class="qr-badge qr-badge--{{ item.status }}">
+      {% if item.status == "used" %}Used{% else %}Unused{% endif %}
+    </span>
+  </li>
+{% empty %}
+  <li class="qr-label-row qr-label-row--empty">
+    <span class="qr-label-row__info">
+      <span class="qr-label-row__meta">
+        {% if range_error %}{{ range_error }}{% else %}No QR labels match the current filter.{% endif %}
+      </span>
+    </span>
+  </li>
+{% endfor %}

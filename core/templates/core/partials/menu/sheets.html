@@ -5,9 +5,13 @@
     <span class="bottom-sheet__handle" aria-hidden="true"></span>
   </div>
   <h2 class="bottom-sheet__title" id="exportQrSheetTitle">Export QR labels</h2>
-  <p class="bottom-sheet__desc">Choose which labels to include in the printable PDF.</p>
+  <p class="bottom-sheet__desc" id="exportQrSheetDesc">
+    A4 (210mm × 297mm), 6×6 grid (36 labels/page, 30mm × 40mm each). Print at 100% Actual Size.
+  </p>
+  <p class="bottom-sheet__desc" id="exportQrSheetSummary" role="status" aria-live="polite"></p>
   <div class="bottom-sheet__actions">
-    <button type="button" class="sheet-btn sheet-btn--primary" id="generatePdfBtn">Generate PDF</button>
+    <button type="button" class="sheet-btn sheet-btn--primary" id="generatePdfBtn">Open PDF Preview</button>
+    <button type="button" class="sheet-btn sheet-btn--outline" id="downloadSheetPdfBtn">Download PDF</button>
     <button type="button" class="sheet-btn sheet-btn--outline" data-close-sheet>Cancel</button>
   </div>
 </div>

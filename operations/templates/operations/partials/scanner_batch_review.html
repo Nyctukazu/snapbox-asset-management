@@ -1,0 +1,89 @@
+{% comment %}
+Reusable batch-scan review partial.
+Used both as the default slot inside config/templates/components/scanner_overlay.html
+and as an HTMX response fragment from operations:scanner_batch.
+{% endcomment %}
+<section class="scanner-batch" id="scanner-batch-panel" aria-label="Batch scan review" {% if not show_batch %}hidden{% endif %}>
+  <header class="scanner-batch__header">
+    <div>
+      <h3 class="scanner-batch__title">Batch queue</h3>
+      <p class="scanner-batch__subtitle" id="scanner-batch-count" role="status" aria-live="polite">
+        {% if processed_count %}
+          {{ processed_count }} item{{ processed_count|pluralize }} processed{% if replayed %} (replayed){% endif %}
+        {% else %}
+          0 items queued
+        {% endif %}
+      </p>
+    </div>
+    <button type="button" class="scanner-batch__clear" id="scanner-batch-clear" disabled>
+      Clear all
+    </button>
+  </header>
+
+  <div class="scanner-batch__params" id="scanner-batch-params">
+    <label class="scanner-field" id="scanner-batch-holder-field" hidden>
+      <span>Custodian for batch check-out</span>
+      <select id="scanner-batch-holder" name="holder_id">
+        <option value="">Select a custodian</option>
+      </select>
+    </label>
+    <label class="scanner-field" id="scanner-batch-condition-field" hidden>
+      <span>Return condition</span>
+      <select id="scanner-batch-condition" name="return_condition">
+        <option value="good" selected>Good</option>
+        <option value="fair">Fair</option>
+        <option value="needs_repair">Needs repair</option>
+        <option value="damaged">Damaged (mark unusable)</option>
+      </select>
+    </label>
+    <label class="scanner-field" id="scanner-batch-location-field" hidden>
+      <span>Audit location (optional)</span>
+      <input type="text" id="scanner-batch-location" name="location" placeholder="e.g. Storage Room B">
+    </label>
+  </div>
+
+  {% if error %}
+    <div class="scanner-feedback scanner-feedback--error" role="alert" aria-live="assertive" data-scanner-error="{{ error }}">
+      <div class="scanner-feedback__head">
+        <span class="scanner-badge scanner-badge--error">
+          {% if error == "version_conflict" %}Conflict (409){% elif error == "invalid_hmac" or error == "missing_hmac" %}QR Required (403){% else %}Batch Blocked{% endif %}
+        </span>
+      </div>
+      <p class="scanner-feedback__message">{{ message }}</p>
+    </div>
+  {% elif processed_count %}
+    <div class="scanner-feedback scanner-feedback--success" role="status" aria-live="polite">
+      <div class="scanner-feedback__head">
+        <span class="scanner-badge scanner-badge--success">
+          {% if replayed %}Already Recorded{% else %}Batch Completed{% endif %}
+        </span>
+      </div>
+      <p class="scanner-feedback__message">{{ message }}</p>
+    </div>
+  {% endif %}
+
+  <ul class="scanner-batch__list" id="scanner-batch-list" aria-label="Queued scanned assets">
+    {% for item in items %}
+      <li class="scanner-batch__item">
+        <div class="scanner-batch__item-info">
+          <strong>{{ item.asset.unit_number }}</strong>
+          <span>{{ item.asset.name }} · v{{ item.asset.version }} · {{ item.asset.status_display }}</span>
+        </div>
+        <span class="scanner-badge scanner-badge--success">Done</span>
+      </li>
+    {% empty %}
+      <li class="scanner-batch__empty" data-batch-empty>
+        Scan signed QR labels in Check in, Check out, or Verify mode to build a batch.
+      </li>
+    {% endfor %}
+  </ul>
+
+  <div class="scanner-batch__footer">
+    <button type="button"
+            class="scanner-action-btn scanner-action-btn--primary"
+            id="scanner-batch-submit"
+            disabled>
+      Submit batch (0)
+    </button>
+  </div>
+</section>

@@ -1,10 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import label_views, views
 
 app_name = "assets"
 
 urlpatterns = [
+    path("labels/data/", label_views.labels_data, name="labels_data"),
+    path("labels/pdf/", label_views.labels_pdf, name="labels_pdf"),
+    path("labels/", label_views.labels_page, name="labels"),
     path("asset/add/", views.asset_create, name="asset_create"),
     path("asset/<str:code>/edit/", views.asset_edit, name="asset_edit"),
     path("inventory/", views.inventory, name="inventory"),

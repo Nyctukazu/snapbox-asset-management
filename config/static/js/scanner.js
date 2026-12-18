@@ -5,10 +5,6 @@
   const overlay = $("#scanner-overlay");
   if (!overlay) return;
 
-  const viewfinder = $("#scanner-viewfinder");
-  const video = $("#scanner-camera");
-  const status = $("#scanner-camera-status");
-  const torchButton = $("#scanner-torch-button");
   const modeSelector = $("#scanner-mode-selector");
   const modeSlider = $("#scanner-mode-slider");
   const modeOptions = $("#scanner-mode-options");
@@ -21,162 +17,14 @@
   let scannerOpener = null;
   let previousOverflow = "";
   let closeTimer = null;
-  let statusTimer = null;
   let modeTimer = null;
   let modeFadeTimer = null;
   let labelTimer = null;
-  let cameraRequestId = 0;
-  let cameraStream = null;
-  let torchEnabled = false;
   let activeModeIndex = 0;
   let draggingMode = false;
 
-  function setStatus(message, isError) {
-    if (!status) return;
-    status.textContent = message;
-    status.hidden = !message;
-    status.setAttribute("role", isError ? "alert" : "status");
-  }
-
-  function clearStatus() {
-    window.clearTimeout(statusTimer);
-    setStatus("", false);
-  }
-
-  function showTemporaryStatus(message) {
-    clearStatus();
-    setStatus(message, true);
-    statusTimer = window.setTimeout(clearStatus, 3200);
-  }
-
-  function updateTorchState(enabled) {
-    torchEnabled = enabled;
-    torchButton.classList.toggle("is-on", enabled);
-    torchButton.setAttribute("aria-pressed", String(enabled));
-    torchButton.setAttribute("aria-label", enabled ? "Turn flashlight off" : "Turn flashlight on");
-    torchButton.title = enabled ? "Turn flashlight off" : "Turn flashlight on";
-  }
-
-  function stopTracks(stream) {
-    if (!stream) return;
-    stream.getTracks().forEach((track) => track.stop());
-  }
-
-  function stopCamera() {
-    cameraRequestId += 1;
-    window.clearTimeout(statusTimer);
-    const stream = cameraStream;
-    cameraStream = null;
-    stopTracks(stream);
-    if (video) video.srcObject = null;
-    if (viewfinder) viewfinder.dataset.cameraState = "idle";
-    if (torchButton) {
-      torchButton.disabled = true;
-      updateTorchState(false);
-    }
-    setStatus("", false);
-  }
-
-  function cameraErrorMessage(error) {
-    if (error && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError")) {
-      return "Camera access was denied. Allow camera access in your browser settings, then try again.";
-    }
-    if (error && error.name === "NotFoundError") {
-      return "No camera was found on this device.";
-    }
-    if (error && error.name === "NotReadableError") {
-      return "The camera is already in use by another app. Close it and try again.";
-    }
-    if (error && (error.name === "SecurityError" || error.name === "TypeError")) {
-      return "Camera access requires HTTPS or localhost.";
-    }
-    return "Unable to start the camera. Check your camera settings and try again.";
-  }
-
-  async function startCamera() {
-    const requestId = ++cameraRequestId;
-    const mediaDevices = navigator.mediaDevices;
-    torchButton.disabled = true;
-    updateTorchState(false);
-    viewfinder.dataset.cameraState = "requesting";
-    setStatus("Requesting camera access...", false);
-
-    if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function") {
-      viewfinder.dataset.cameraState = "error";
-      setStatus("Camera access requires HTTPS or localhost.", true);
-      return;
-    }
-
-    let stream = null;
-    try {
-      stream = await mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: "environment" } },
-      });
-      if (requestId !== cameraRequestId || overlay.hidden) {
-        stopTracks(stream);
-        return;
-      }
-
-      const track = stream.getVideoTracks()[0];
-      if (!track) throw new Error("The camera stream has no video track.");
-
-      cameraStream = stream;
-      video.srcObject = stream;
-      await video.play();
-      if (requestId !== cameraRequestId || overlay.hidden) {
-        stopTracks(stream);
-        if (cameraStream === stream) cameraStream = null;
-        return;
-      }
-
-      viewfinder.dataset.cameraState = "live";
-      clearStatus();
-      torchButton.disabled = false;
-      track.addEventListener("ended", function () {
-        if (cameraStream !== stream || overlay.hidden) return;
-        stopCamera();
-        viewfinder.dataset.cameraState = "error";
-        setStatus("The camera stopped. Close the scanner and open it again to retry.", true);
-      }, { once: true });
-    } catch (error) {
-      if (stream) stopTracks(stream);
-      if (cameraStream === stream) cameraStream = null;
-      if (video.srcObject === stream) video.srcObject = null;
-      if (requestId !== cameraRequestId || overlay.hidden) return;
-      viewfinder.dataset.cameraState = "error";
-      setStatus(cameraErrorMessage(error), true);
-      console.error("Unable to start the scanner camera.", error);
-    }
-  }
-
-  async function toggleTorch() {
-    const track = cameraStream && cameraStream.getVideoTracks()[0];
-    if (!track) {
-      showTemporaryStatus("Wait for the camera to start before using the flashlight.");
-      return;
-    }
-
-    try {
-      if (typeof track.getCapabilities !== "function" || !track.getCapabilities().torch) {
-        showTemporaryStatus("The flashlight is not available on this camera.");
-        return;
-      }
-      if (typeof track.applyConstraints !== "function") {
-        showTemporaryStatus("Flashlight control is not supported on this device.");
-        return;
-      }
-
-      const nextState = !torchEnabled;
-      await track.applyConstraints({ advanced: [{ torch: nextState }] });
-      if (cameraStream && cameraStream.getVideoTracks()[0] === track && !overlay.hidden) {
-        updateTorchState(nextState);
-        clearStatus();
-      }
-    } catch (error) {
-      showTemporaryStatus("Unable to change the flashlight setting on this camera.");
-      console.error("Unable to change the scanner flashlight.", error);
-    }
+  function emit(name, detail) {
+    overlay.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: detail || {} }));
   }
 
   function showCurrentModeLabel() {
@@ -185,13 +33,22 @@
     labelTimer = window.setTimeout(() => currentLabel.classList.remove("is-visible"), 1500);
   }
 
-  function updateMode(index) {
+  function modeIndexByKey(modeKey) {
+    if (!modeKey) return 0;
+    const normalized = String(modeKey).trim().toLowerCase().replace("_", "-");
+    const mapped = normalized === "audit" ? "verify" : normalized;
+    const idx = modes.findIndex((option) => option.dataset.modeOption === mapped);
+    return idx >= 0 ? idx : 0;
+  }
+
+  function updateMode(index, silent) {
     activeModeIndex = Math.max(0, Math.min(modes.length - 1, index));
     const selected = modes[activeModeIndex];
+    const modeKey = selected.dataset.modeOption;
     const modeName = selected.querySelector("span").textContent;
     const icon = selected.querySelector("img");
 
-    modeSelector.dataset.mode = selected.dataset.modeOption;
+    modeSelector.dataset.mode = modeKey;
     modeHandle.src = selected.dataset.modeHandle;
     modeHandle.style.top = (3 + activeModeIndex * 52.5) + "px";
     currentLabel.style.top = (4 + activeModeIndex * 52.5) + "px";
@@ -211,8 +68,12 @@
     });
 
     modeSelector.querySelectorAll("[data-mode-marker]").forEach((marker) => {
-      marker.classList.toggle("is-active", marker.dataset.modeMarker === selected.dataset.modeOption);
+      marker.classList.toggle("is-active", marker.dataset.modeMarker === modeKey);
     });
+
+    if (!silent) {
+      emit("snapbox:scanner:modechange", { mode: modeKey });
+    }
   }
 
   function showModeOptions() {
@@ -241,7 +102,7 @@
 
   function selectMode(index) {
     showModeOptions();
-    updateMode(index);
+    updateMode(index, false);
     scheduleModeOptionsFade();
   }
 
@@ -268,9 +129,17 @@
     });
     const closeButton = $(".scanner-sheet__handle", overlay);
     if (closeButton) closeButton.focus();
-    updateMode(0);
+
+    const requestedMode = opener && opener.dataset ? opener.dataset.scannerMode : null;
+    const requestedWorkflow = opener && opener.dataset ? opener.dataset.scannerWorkflow : null;
+    updateMode(modeIndexByKey(requestedMode), true);
     showCurrentModeLabel();
-    startCamera();
+
+    emit("snapbox:scanner:open", {
+      mode: modeSelector.dataset.mode,
+      workflow: requestedWorkflow || overlay.dataset.scanWorkflow || "single",
+      opener: opener || null,
+    });
   }
 
   function closeScanner() {
@@ -284,7 +153,9 @@
     document.body.style.overflow = previousOverflow;
     if (scannerOpener && typeof scannerOpener.focus === "function") scannerOpener.focus();
     scannerOpener = null;
-    stopCamera();
+
+    emit("snapbox:scanner:close", {});
+
     window.clearTimeout(modeTimer);
     window.clearTimeout(modeFadeTimer);
     window.clearTimeout(labelTimer);
@@ -296,6 +167,13 @@
       overlay.hidden = true;
     }, 300);
   }
+
+  overlay.addEventListener("snapbox:scanner:set-mode", function (event) {
+    const modeKey = event.detail && event.detail.mode;
+    if (!modeKey) return;
+    updateMode(modeIndexByKey(modeKey), false);
+    showCurrentModeLabel();
+  });
 
   document.addEventListener("click", function (event) {
     const target = event.target;
@@ -309,10 +187,6 @@
       closeScanner();
       return;
     }
-    if (target.closest("#scanner-torch-button")) {
-      toggleTorch();
-      return;
-    }
     const modeOption = target.closest("[data-mode-option]");
     if (modeOption && modeOptions.contains(modeOption)) {
       selectMode(modes.indexOf(modeOption));
@@ -324,13 +198,13 @@
     event.preventDefault();
     draggingMode = true;
     showModeOptions();
-    updateMode(indexAtPointer(event.clientY));
+    updateMode(indexAtPointer(event.clientY), false);
     modeSlider.focus();
     modeSlider.setPointerCapture(event.pointerId);
   });
 
   modeSlider.addEventListener("pointermove", function (event) {
-    if (draggingMode) updateMode(indexAtPointer(event.clientY));
+    if (draggingMode) updateMode(indexAtPointer(event.clientY), false);
   });
 
   modeSlider.addEventListener("pointerup", function () {
@@ -348,7 +222,7 @@
   modeSlider.addEventListener("wheel", function (event) {
     event.preventDefault();
     showModeOptions();
-    updateMode(activeModeIndex + (event.deltaY > 0 ? 1 : -1));
+    updateMode(activeModeIndex + (event.deltaY > 0 ? 1 : -1), false);
     scheduleModeOptionsFade();
   }, { passive: false });
 
@@ -377,8 +251,16 @@
     if (event.key !== "Tab" || overlay.hidden || overlay.inert) return;
 
     const focusable = Array.from(
-      overlay.querySelectorAll("button:not([disabled]), input:not([disabled]), [role='slider'][tabindex]")
-    ).filter((element) => !element.closest("[inert]") && window.getComputedStyle(element).visibility !== "hidden");
+      overlay.querySelectorAll(
+        "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [role='slider'][tabindex]"
+      )
+    ).filter(
+      (element) =>
+        !element.hidden &&
+        !element.closest("[hidden]") &&
+        !element.closest("[inert]") &&
+        window.getComputedStyle(element).visibility !== "hidden"
+    );
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -390,6 +272,4 @@
       first.focus();
     }
   });
-
-  window.addEventListener("pagehide", stopCamera);
 })();

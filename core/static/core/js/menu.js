@@ -522,45 +522,311 @@
   /* ---- Manage Labels interactions & Export QR labels sheet ---- */
   var labelsViewEl = document.getElementById("manageLabelsView");
   if (labelsViewEl) {
+    var dataUrl = labelsViewEl.dataset.labelsDataUrl || "/assets/labels/data/";
+    var pdfUrl = labelsViewEl.dataset.labelsPdfUrl || "/assets/labels/pdf/";
+    var unusedCountEl = document.getElementById("unusedQrCount");
+    var usedCountEl = document.getElementById("usedQrCount");
     var modeButtons = labelsViewEl.querySelectorAll(".labels-mode-btn");
     var rangePanel = document.getElementById("labelRangePanel");
+    var fromInput = document.getElementById("labelFromInput");
+    var toInput = document.getElementById("labelToInput");
     var selectedModeBtn = document.getElementById("selectedModeBtn");
     var includeGroup = document.getElementById("labelIncludeGroup");
     var statusFilterGroup = document.getElementById("labelStatusFilterGroup");
     var labelSearchInput = document.getElementById("labelSearchInput");
+    var labelsStatusBanner = document.getElementById("labelsStatusBanner");
     var qrLabelsList = document.getElementById("qrLabelsList");
     var qrLabelsHeading = document.getElementById("qrLabelsHeading");
     var previewPdfBtn = document.getElementById("previewPdfBtn");
+    var downloadPdfBtn = document.getElementById("downloadPdfBtn");
     var generatePdfBtn = document.getElementById("generatePdfBtn");
+    var downloadSheetPdfBtn = document.getElementById("downloadSheetPdfBtn");
+    var exportQrSheetSummary = document.getElementById("exportQrSheetSummary");
 
     var currentMode = "range";
     var currentStatusFilter = "all";
+    var selectedCodes = new Set();
+    var hasSeededRange = false;
+    var labelsFetchTimer = null;
+    var labelsRequestSeq = 0;
+
+    function setLabelsBanner(message, isError) {
+      if (!labelsStatusBanner) return;
+      if (!message) {
+        labelsStatusBanner.textContent = "";
+        labelsStatusBanner.hidden = true;
+        labelsStatusBanner.classList.remove("is-error");
+        labelsStatusBanner.setAttribute("role", "status");
+        return;
+      }
+      labelsStatusBanner.textContent = (isError ? "Error: " : "") + message;
+      labelsStatusBanner.hidden = false;
+      labelsStatusBanner.classList.toggle("is-error", Boolean(isError));
+      labelsStatusBanner.setAttribute("role", isError ? "alert" : "status");
+    }
+
+    function getIncludeFlags() {
+      var includeUnused = true;
+      var includeUsed = false;
+      if (includeGroup) {
+        var unusedPill = includeGroup.querySelector('[data-include="unused"]');
+        var usedPill = includeGroup.querySelector('[data-include="used"]');
+        includeUnused = Boolean(unusedPill && unusedPill.classList.contains("is-active"));
+        includeUsed = Boolean(usedPill && usedPill.classList.contains("is-active"));
+      }
+      return { unused: includeUnused, used: includeUsed };
+    }
 
     function syncSelectedCount() {
-      if (!qrLabelsList) return;
-      var checkedCount = qrLabelsList.querySelectorAll(".qr-label-row__checkbox:checked").length;
+      var count = selectedCodes.size;
       if (selectedModeBtn) {
-        selectedModeBtn.textContent = "Selected (" + checkedCount + ")";
+        selectedModeBtn.textContent = "Selected (" + count + ")";
       }
       if (qrLabelsHeading) {
-        qrLabelsHeading.textContent = "QR LABELS · " + checkedCount + " SELECTED";
+        qrLabelsHeading.textContent = "QR LABELS · " + count + " SELECTED";
       }
     }
 
-    function applyLabelFilters() {
+    function buildExportQuery(extraParams) {
+      var params = new URLSearchParams();
+      params.set("mode", currentMode);
+      if (currentMode === "range") {
+        if (fromInput && fromInput.value.trim()) params.set("from", fromInput.value.trim().toUpperCase());
+        if (toInput && toInput.value.trim()) params.set("to", toInput.value.trim().toUpperCase());
+        var flags = getIncludeFlags();
+        params.set("include_unused", flags.unused ? "1" : "0");
+        params.set("include_used", flags.used ? "1" : "0");
+      } else {
+        Array.from(selectedCodes).forEach(function (code) {
+          params.append("codes", code);
+        });
+      }
+      if (extraParams) {
+        Object.keys(extraParams).forEach(function (k) {
+          params.set(k, extraParams[k]);
+        });
+      }
+      return params;
+    }
+
+    function renderLabelRows(items, emptyMessage) {
       if (!qrLabelsList) return;
-      var query = (labelSearchInput ? labelSearchInput.value : "").trim().toLowerCase();
-      qrLabelsList.querySelectorAll(".qr-label-row").forEach(function (row) {
-        var status = row.dataset.status || "";
-        var searchText = (row.dataset.search || "").toLowerCase();
-        var isChecked = row.querySelector(".qr-label-row__checkbox")?.checked;
+      qrLabelsList.setAttribute("aria-busy", "false");
+      qrLabelsList.innerHTML = "";
 
-        var matchesStatus = currentStatusFilter === "all" || status === currentStatusFilter;
-        var matchesQuery = query === "" || searchText.indexOf(query) !== -1;
-        var matchesMode = currentMode !== "selected" || Boolean(isChecked);
-
-        row.hidden = !(matchesStatus && matchesQuery && matchesMode);
+      var visibleItems = (items || []).filter(function (item) {
+        return currentMode !== "selected" || selectedCodes.has(item.code);
       });
+
+      if (currentMode === "selected" && selectedCodes.size > 0) {
+        var present = new Set(visibleItems.map(function (i) { return i.code; }));
+        selectedCodes.forEach(function (code) {
+          if (!present.has(code)) {
+            visibleItems.push({
+              code: code,
+              status: "unused",
+              label_kind: "batch",
+              meta: "",
+              search_text: code,
+            });
+          }
+        });
+      }
+
+      if (!visibleItems.length) {
+        var emptyLi = document.createElement("li");
+        emptyLi.className = "qr-label-row qr-label-row--empty";
+        var infoSpan = document.createElement("span");
+        infoSpan.className = "qr-label-row__info";
+        var metaSpan = document.createElement("span");
+        metaSpan.className = "qr-label-row__meta";
+        metaSpan.textContent = emptyMessage || (
+          currentMode === "selected"
+            ? "No labels selected yet. Switch to By range or check labels to select them."
+            : "No QR labels match the current filter."
+        );
+        infoSpan.appendChild(metaSpan);
+        emptyLi.appendChild(infoSpan);
+        qrLabelsList.appendChild(emptyLi);
+        return;
+      }
+
+      visibleItems.forEach(function (item) {
+        var li = document.createElement("li");
+        li.className = "qr-label-row";
+        li.dataset.code = item.code;
+        li.dataset.status = item.status;
+        li.dataset.labelKind = item.label_kind || "batch";
+        li.dataset.search = item.search_text || item.code;
+
+        var labelWrap = document.createElement("label");
+        labelWrap.className = "qr-label-row__check-wrap";
+        var cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "qr-label-row__checkbox";
+        cb.value = item.code;
+        cb.checked = selectedCodes.has(item.code);
+        cb.setAttribute("aria-label", "Select " + item.code);
+        var box = document.createElement("span");
+        box.className = "qr-label-row__box";
+        box.setAttribute("aria-hidden", "true");
+        labelWrap.appendChild(cb);
+        labelWrap.appendChild(box);
+
+        var qrIcon = document.createElement("span");
+        qrIcon.className = "qr-label-row__qr";
+        qrIcon.setAttribute("aria-hidden", "true");
+        qrIcon.innerHTML =
+          '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<rect x="3" y="3" width="7" height="7" rx="1.5"></rect>' +
+            '<rect x="14" y="3" width="7" height="7" rx="1.5"></rect>' +
+            '<rect x="3" y="14" width="7" height="7" rx="1.5"></rect>' +
+            '<rect x="14" y="14" width="3" height="3"></rect>' +
+            '<line x1="20" y1="14" x2="20" y2="17"></line>' +
+            '<line x1="14" y1="20" x2="20" y2="20"></line>' +
+          "</svg>";
+
+        var info = document.createElement("span");
+        info.className = "qr-label-row__info";
+        var codeSpan = document.createElement("span");
+        codeSpan.className = "qr-label-row__code";
+        codeSpan.textContent = item.code;
+        info.appendChild(codeSpan);
+        if (item.meta) {
+          var metaEl = document.createElement("span");
+          metaEl.className = "qr-label-row__meta";
+          metaEl.textContent = item.meta;
+          info.appendChild(metaEl);
+        }
+
+        var badge = document.createElement("span");
+        badge.className = "qr-badge qr-badge--" + (item.status === "used" ? "used" : "unused");
+        badge.textContent = item.status === "used" ? "Used" : "Unused";
+
+        li.appendChild(labelWrap);
+        li.appendChild(qrIcon);
+        li.appendChild(info);
+        li.appendChild(badge);
+        qrLabelsList.appendChild(li);
+      });
+    }
+
+    function fetchLabelsPool() {
+      var seq = ++labelsRequestSeq;
+      if (qrLabelsList) qrLabelsList.setAttribute("aria-busy", "true");
+
+      var params = new URLSearchParams();
+      params.set("filter", currentStatusFilter);
+      if (labelSearchInput && labelSearchInput.value.trim()) {
+        params.set("q", labelSearchInput.value.trim());
+      }
+      if (currentMode === "range" && hasSeededRange && fromInput && toInput) {
+        var f = fromInput.value.trim().toUpperCase();
+        var t = toInput.value.trim().toUpperCase();
+        if (f && t) {
+          params.set("from", f);
+          params.set("to", t);
+        }
+      }
+
+      fetch(dataUrl + "?" + params.toString(), {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      })
+        .then(function (resp) {
+          return resp.json().then(function (body) {
+            return { ok: resp.ok, body: body };
+          });
+        })
+        .then(function (result) {
+          if (seq !== labelsRequestSeq) return;
+          if (!result.ok || !result.body.ok) {
+            setLabelsBanner(result.body.error || "Unable to load QR labels.", true);
+            renderLabelRows([], result.body.error || "Unable to load QR labels.");
+            return;
+          }
+          var data = result.body;
+          if (unusedCountEl) unusedCountEl.textContent = String(data.unused_count);
+          if (usedCountEl) usedCountEl.textContent = String(data.used_count);
+
+          if (!hasSeededRange) {
+            hasSeededRange = true;
+            if (fromInput && !fromInput.value.trim()) fromInput.value = data.default_from || "MNL-00001";
+            if (toInput && !toInput.value.trim()) toInput.value = data.default_to || "MNL-00036";
+          }
+
+          if (data.can_export === false) {
+            if (previewPdfBtn) previewPdfBtn.disabled = true;
+            if (downloadPdfBtn) downloadPdfBtn.disabled = true;
+            setLabelsBanner("View-only account: PDF label export requires Inventory Manager or Assignment Officer role.", false);
+          } else if (data.range_error) {
+            setLabelsBanner(data.range_error, true);
+          } else {
+            setLabelsBanner("", false);
+          }
+
+          renderLabelRows(data.items, data.range_error || "");
+          syncSelectedCount();
+        })
+        .catch(function () {
+          if (seq !== labelsRequestSeq) return;
+          setLabelsBanner("Network error while loading QR label pools.", true);
+          renderLabelRows([], "Network error while loading QR label pools.");
+        });
+    }
+
+    function scheduleFetchLabelsPool() {
+      window.clearTimeout(labelsFetchTimer);
+      labelsFetchTimer = window.setTimeout(fetchLabelsPool, 180);
+    }
+
+    function openPdf(download) {
+      var params = buildExportQuery({ download: download ? "1" : "0" });
+      var url = pdfUrl + "?" + params.toString();
+      if (download) {
+        window.location.href = url;
+      } else {
+        window.open(url, "_blank", "noopener");
+      }
+    }
+
+    function requestExportSummaryAndRun(openSheetAfter, downloadImmediately) {
+      var params = buildExportQuery({ summary: "1" });
+      setLabelsBanner("Checking labels for A4 PDF export…", false);
+      fetch(pdfUrl + "?" + params.toString(), {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      })
+        .then(function (resp) {
+          return resp.json().then(function (body) {
+            return { ok: resp.ok, body: body };
+          });
+        })
+        .then(function (result) {
+          if (!result.ok || !result.body.ok) {
+            setLabelsBanner(result.body.error || "Unable to generate QR label PDF.", true);
+            return;
+          }
+          var info = result.body;
+          var summaryText =
+            info.count +
+            " label" + (info.count === 1 ? "" : "s") +
+            " (" + info.first_code + (info.count > 1 ? " to " + info.last_code : "") + ") · " +
+            info.pages + " A4 page" + (info.pages === 1 ? "" : "s") +
+            " (36/page, 30mm × 40mm)";
+          setLabelsBanner(summaryText, false);
+          if (exportQrSheetSummary) exportQrSheetSummary.textContent = summaryText;
+          if (downloadImmediately) {
+            openPdf(true);
+          } else if (openSheetAfter && exportQrSheet) {
+            openSheet(exportQrSheet);
+          } else {
+            openPdf(false);
+          }
+        })
+        .catch(function () {
+          setLabelsBanner("Network error while preparing PDF export.", true);
+        });
     }
 
     modeButtons.forEach(function (btn) {
@@ -574,7 +840,7 @@
         if (rangePanel) {
           rangePanel.hidden = currentMode === "selected";
         }
-        applyLabelFilters();
+        fetchLabelsPool();
       });
     });
 
@@ -583,6 +849,7 @@
         pill.addEventListener("click", function () {
           var active = pill.classList.toggle("is-active");
           pill.setAttribute("aria-pressed", active ? "true" : "false");
+          setLabelsBanner("", false);
         });
       });
     }
@@ -592,65 +859,69 @@
         pill.addEventListener("click", function () {
           currentStatusFilter = pill.dataset.filter || "all";
           statusFilterGroup.querySelectorAll(".labels-filter-pill").forEach(function (p) {
-            p.classList.toggle("is-active", p === pill);
+            var active = p === pill;
+            p.classList.toggle("is-active", active);
+            p.setAttribute("aria-pressed", active ? "true" : "false");
           });
-          applyLabelFilters();
+          fetchLabelsPool();
         });
       });
     }
 
-    if (labelSearchInput) {
-      labelSearchInput.addEventListener("input", applyLabelFilters);
-    }
+    if (fromInput) fromInput.addEventListener("input", scheduleFetchLabelsPool);
+    if (toInput) toInput.addEventListener("input", scheduleFetchLabelsPool);
+    if (labelSearchInput) labelSearchInput.addEventListener("input", scheduleFetchLabelsPool);
 
     if (qrLabelsList) {
       qrLabelsList.addEventListener("change", function (event) {
-        if (!event.target.closest(".qr-label-row__checkbox")) return;
+        var cb = event.target.closest(".qr-label-row__checkbox");
+        if (!cb) return;
+        var code = cb.value || cb.closest(".qr-label-row")?.dataset.code || "";
+        if (!code) return;
+        if (cb.checked) {
+          selectedCodes.add(code);
+        } else {
+          selectedCodes.delete(code);
+        }
         syncSelectedCount();
-        applyLabelFilters();
+        if (currentMode === "selected") {
+          fetchLabelsPool();
+        }
       });
     }
 
     if (previewPdfBtn) {
       previewPdfBtn.addEventListener("click", function () {
-        openSheet(exportQrSheet);
+        requestExportSummaryAndRun(true, false);
       });
     }
 
-    if (generatePdfBtn && qrLabelsList) {
-      generatePdfBtn.addEventListener("click", function () {
-        var codes = Array.from(qrLabelsList.querySelectorAll(".qr-label-row__checkbox:checked"))
-          .map(function (cb) {
-            return cb.closest(".qr-label-row")?.dataset.code || "";
-          })
-          .filter(Boolean);
+    if (downloadPdfBtn) {
+      downloadPdfBtn.addEventListener("click", function () {
+        requestExportSummaryAndRun(false, true);
+      });
+    }
 
-        if (currentMode === "range") {
-          var fromVal = document.getElementById("labelFromInput")?.value || "";
-          var toVal = document.getElementById("labelToInput")?.value || "";
-          window.alert(
-            "Generating printable PDF\nRange: " +
-              fromVal +
-              " to " +
-              toVal +
-              "\nSelected (" +
-              codes.length +
-              "): " +
-              (codes.join(", ") || "None")
-          );
-        } else {
-          window.alert(
-            "Generating printable PDF for " +
-              codes.length +
-              " selected label(s): " +
-              (codes.join(", ") || "None")
-          );
-        }
+    if (generatePdfBtn) {
+      generatePdfBtn.addEventListener("click", function () {
+        openPdf(false);
+        closeAllSheets();
+      });
+    }
+
+    if (downloadSheetPdfBtn) {
+      downloadSheetPdfBtn.addEventListener("click", function () {
+        openPdf(true);
         closeAllSheets();
       });
     }
 
     syncSelectedCount();
+    fetchLabelsPool();
+
+    if (window.location.hash === "#manage-labels") {
+      openSubview(labelsViewEl);
+    }
   }
 
   /* ---- Help Center interactions ---- */

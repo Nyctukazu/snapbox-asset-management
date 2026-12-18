@@ -188,3 +188,296 @@ class AssetInventoryTests(TestCase):
             self.client.session["asset_sample_additions"][0]["name"],
             "Sample Camera",
         )
+
+
+class QRLabelPrintAndHmacTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            email="labels-mgr@example.com",
+            password="test-password",
+            first_name="Label",
+            last_name="Manager",
+        )
+        role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        UserRole.objects.create(user=self.user, role=role)
+
+        self.viewer = get_user_model().objects.create_user(
+            email="labels-viewer@example.com",
+            password="test-password",
+            first_name="Read",
+            last_name="Only",
+            is_viewer_only=True,
+        )
+
+        self.category = Category.objects.create(name="AV Gear")
+        self.deployed_mnl = Asset.objects.create(
+            name="Sanctuary Laptop",
+            unit_number="MNL-00002",
+            category=self.category,
+            model="ThinkPad X1",
+            status="available",
+            condition="good",
+            location="Yadah Room",
+        )
+        self.deployed_ceb = Asset.objects.create(
+            name="Branch Projector",
+            unit_number="CEB-00001",
+            category=self.category,
+            model="Epson EB-X51",
+            status="available",
+            condition="good",
+            location="Cebu Hall",
+        )
+
+        self.data_url = reverse("assets:labels_data")
+        self.pdf_url = reverse("assets:labels_pdf")
+        self.client.force_login(self.user)
+
+    def test_integrity_hmac_payload_signing_verification_and_qr_compactness(self):
+        import segno
+        from integrity.services import (
+            build_qr_payload,
+            parse_qr_payload,
+            verify_qr_payload,
+        )
+
+        batch_payload = build_qr_payload("MNL-00001", label_kind="batch")
+        asset_payload = build_qr_payload("MNL-00002", label_kind="asset")
+        ceb_payload = build_qr_payload("CEB-00042", label_kind="batch")
+
+        self.assertTrue(batch_payload.startswith("SBX1:B:MNL-00001:"))
+        self.assertTrue(asset_payload.startswith("SBX1:A:MNL-00002:"))
+        self.assertTrue(ceb_payload.startswith("SBX1:B:CEB-00042:"))
+        # Compact payload fits Version 3 (29x29) alphanumeric QR at High (H) EC for 30mm x 40mm stickers
+        qr = segno.make(batch_payload, error="h")
+        self.assertEqual(qr.mode, "alphanumeric")
+        self.assertLessEqual(qr.version, 3)
+
+        ok_batch, reason_batch = verify_qr_payload(batch_payload, expected_identifiers=["MNL-00001"])
+        self.assertTrue(ok_batch)
+        self.assertEqual(reason_batch, "verified")
+        self.assertEqual(parse_qr_payload(batch_payload).label_kind, "batch")
+
+        ok_asset, reason_asset = verify_qr_payload(asset_payload, expected_identifiers=["MNL-00002"])
+        self.assertTrue(ok_asset)
+        self.assertEqual(reason_asset, "verified")
+        self.assertEqual(parse_qr_payload(asset_payload).label_kind, "asset")
+
+        # Tampered kind tag (B -> A without re-signing) fails verification
+        swapped_kind = batch_payload.replace("SBX1:B:", "SBX1:A:", 1)
+        ok_kind, reason_kind = verify_qr_payload(swapped_kind)
+        self.assertFalse(ok_kind)
+        self.assertEqual(reason_kind, "invalid_hmac")
+
+        # Swapped identifier fails verification
+        ok_swap, reason_swap = verify_qr_payload(batch_payload, expected_identifiers=["MNL-00099"])
+        self.assertFalse(ok_swap)
+        self.assertEqual(reason_swap, "identifier_mismatch")
+
+        # Manual unsigned ID parses cleanly as manual and fails HMAC gate
+        ok_manual, reason_manual = verify_qr_payload("MNL-00002")
+        self.assertFalse(ok_manual)
+        self.assertEqual(reason_manual, "missing_hmac")
+
+    def test_range_and_selection_filtering_on_real_pools(self):
+        from assets.label_services import (
+            DEFAULT_POOL_CAPACITY,
+            LabelValidationError,
+            resolve_labels_for_export,
+        )
+
+        # Real pool counts come from DB, not hardcoded 99657 / 342
+        resp = self.client.get(self.data_url)
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["branch"], "MNL")
+        self.assertIn("MNL", data["branches"])
+        self.assertIn("CEB", data["branches"])
+        self.assertEqual(data["used_count"], 2)
+        self.assertEqual(data["unused_count"], DEFAULT_POOL_CAPACITY - 1)  # 1 deployed in MNL
+        self.assertEqual(data["default_from"], "MNL-00001")
+        self.assertEqual(data["default_to"], "MNL-00036")
+
+        # Range MNL-00001..MNL-00005 with only Unused skips deployed MNL-00002
+        unused_only = resolve_labels_for_export(
+            mode="range",
+            from_code="MNL-00001",
+            to_code="MNL-00005",
+            include_unused=True,
+            include_used=False,
+        )
+        self.assertEqual(
+            [item.code for item in unused_only],
+            ["MNL-00001", "MNL-00003", "MNL-00004", "MNL-00005"],
+        )
+        self.assertTrue(all(item.label_kind == "batch" for item in unused_only))
+
+        # Range with only Used returns solely deployed MNL-00002 with asset kind
+        used_only = resolve_labels_for_export(
+            mode="range",
+            from_code="MNL-00001",
+            to_code="MNL-00005",
+            include_unused=False,
+            include_used=True,
+        )
+        self.assertEqual([item.code for item in used_only], ["MNL-00002"])
+        self.assertEqual(used_only[0].label_kind, "asset")
+
+        # Range with both Unused and Used distinguishes kinds accurately
+        both = resolve_labels_for_export(
+            mode="range",
+            from_code="MNL-00001",
+            to_code="MNL-00003",
+            include_unused=True,
+            include_used=True,
+        )
+        self.assertEqual(
+            [(item.code, item.status, item.label_kind) for item in both],
+            [
+                ("MNL-00001", "unused", "batch"),
+                ("MNL-00002", "used", "asset"),
+                ("MNL-00003", "unused", "batch"),
+            ],
+        )
+
+        # Future branch prefix range (CEB-00001..CEB-00003) works cleanly
+        ceb_labels = resolve_labels_for_export(
+            mode="range",
+            from_code="CEB-00001",
+            to_code="CEB-00003",
+            include_unused=True,
+            include_used=True,
+        )
+        self.assertEqual(
+            [(item.code, item.status) for item in ceb_labels],
+            [("CEB-00001", "used"), ("CEB-00002", "unused"), ("CEB-00003", "unused")],
+        )
+
+        # Selected mode deduplicates and classifies deployed vs unused codes
+        selected = resolve_labels_for_export(
+            mode="selected",
+            selected_codes=["MNL-00002", "MNL-00010", "MNL-00002", "CEB-00001"],
+        )
+        self.assertEqual(
+            [(item.code, item.status, item.label_kind) for item in selected],
+            [
+                ("MNL-00002", "used", "asset"),
+                ("MNL-00010", "unused", "batch"),
+                ("CEB-00001", "used", "asset"),
+            ],
+        )
+
+        # Cross-branch or inverted ranges fail cleanly
+        with self.assertRaises(LabelValidationError):
+            resolve_labels_for_export(mode="range", from_code="MNL-00001", to_code="CEB-00005")
+        with self.assertRaises(LabelValidationError):
+            resolve_labels_for_export(mode="range", from_code="MNL-00010", to_code="MNL-00001")
+
+        # Search filtering on labels_data finds deployed asset by room/name
+        search_resp = self.client.get(self.data_url, {"filter": "used", "q": "Yadah"})
+        self.assertEqual(search_resp.status_code, 200)
+        self.assertEqual([i["code"] for i in search_resp.json()["items"]], ["MNL-00002"])
+
+    def test_a4_pdf_36_per_page_pagination_and_figma_print_spec(self):
+        from assets.label_pdf import build_a4_labels_pdf
+        from assets.label_services import render_labels_pdf, resolve_labels_for_export
+
+        # 36 labels -> 1 page
+        pdf_36, labels_36, _ = render_labels_pdf(
+            mode="range",
+            from_code="MNL-00001",
+            to_code="MNL-00036",
+            include_unused=True,
+            include_used=True,
+            compress=False,
+        )
+        self.assertEqual(len(labels_36), 36)
+        self.assertTrue(pdf_36.startswith(b"%PDF-1.4"))
+        self.assertIn(b"/Count 1 >>", pdf_36)
+        self.assertIn(b"/MediaBox [0 0 595.276 841.890]", pdf_36)
+        self.assertIn(b"/ViewerPreferences << /PrintScaling /None >>", pdf_36)
+        # Figma #FF8800 orange stroke color and exact label codes appear in vector stream
+        self.assertIn(b"1.0000 0.5333 0.0000 RG", pdf_36)
+        self.assertIn(b"(MNL-00001) Tj", pdf_36)
+        self.assertIn(b"(MNL-00036) Tj", pdf_36)
+
+        # 37 labels -> 2 pages (36 on page 1, 1 on page 2)
+        labels_37 = resolve_labels_for_export(
+            mode="range",
+            from_code="MNL-00001",
+            to_code="MNL-00037",
+            include_unused=True,
+            include_used=True,
+        )
+        pdf_37 = build_a4_labels_pdf(labels_37, compress=False)
+        self.assertIn(b"/Count 2 >>", pdf_37)
+        self.assertIn(b"(MNL-00037) Tj", pdf_37)
+
+        # 73 labels -> 3 pages (36 + 36 + 1)
+        labels_73 = resolve_labels_for_export(
+            mode="range",
+            from_code="MNL-00001",
+            to_code="MNL-00073",
+            include_unused=True,
+            include_used=True,
+        )
+        pdf_73 = build_a4_labels_pdf(labels_73, compress=False)
+        self.assertIn(b"/Count 3 >>", pdf_73)
+
+        # HTTP endpoint: inline Preview PDF vs attachment Download PDF + headers
+        preview_resp = self.client.get(
+            self.pdf_url,
+            {
+                "mode": "range",
+                "from": "MNL-00001",
+                "to": "MNL-00037",
+                "include_unused": "1",
+                "include_used": "1",
+            },
+        )
+        self.assertEqual(preview_resp.status_code, 200)
+        self.assertEqual(preview_resp["Content-Type"], "application/pdf")
+        self.assertTrue(preview_resp["Content-Disposition"].startswith("inline;"))
+        self.assertEqual(preview_resp["X-SnapBox-Label-Count"], "37")
+        self.assertEqual(preview_resp["X-SnapBox-Page-Count"], "2")
+
+        dl_resp = self.client.get(
+            self.pdf_url,
+            {
+                "mode": "selected",
+                "codes": "MNL-00002,CEB-00001",
+                "download": "1",
+            },
+        )
+        self.assertEqual(dl_resp.status_code, 200)
+        self.assertTrue(dl_resp["Content-Disposition"].startswith("attachment;"))
+        self.assertEqual(dl_resp["X-SnapBox-Label-Count"], "2")
+        self.assertEqual(dl_resp["X-SnapBox-Page-Count"], "1")
+
+    def test_viewer_cannot_export_signed_pdf_and_labels_view_has_no_hardcoded_fixtures(self):
+        # Menu labels_view.html wires real endpoints and omits old hardcoded fixtures
+        menu_resp = self.client.get(reverse("core:menu"))
+        self.assertEqual(menu_resp.status_code, 200)
+        html = menu_resp.content.decode("utf-8")
+        start = html.index('id="manageLabelsView"')
+        end = html.index("</section>", start)
+        labels_section = html[start:end]
+        self.assertIn(f'data-labels-data-url="{self.data_url}"', labels_section)
+        self.assertIn(f'data-labels-pdf-url="{self.pdf_url}"', labels_section)
+        for stale in ("99657", "342", "SB-00128", "SB-00087", "SB-00042"):
+            self.assertNotIn(stale, labels_section)
+
+        # Viewer-only user gets no HMAC payloads in labels_data and 403 on labels_pdf
+        self.client.force_login(self.viewer)
+        viewer_data = self.client.get(self.data_url).json()
+        self.assertFalse(viewer_data["can_export"])
+        for item in viewer_data["items"]:
+            self.assertNotIn("qr_payload", item)
+
+        viewer_pdf = self.client.get(
+            self.pdf_url,
+            {"mode": "range", "from": "MNL-00001", "to": "MNL-00002"},
+        )
+        self.assertEqual(viewer_pdf.status_code, 403)
+

@@ -1,0 +1,165 @@
+{% comment %}Single-scan feedback & confirmation partial rendered inside #scanner-result-slot.{% endcomment %}
+{% if error %}
+  <div class="scanner-feedback scanner-feedback--{{ status_level|default:'error' }}"
+       role="alert"
+       aria-live="assertive"
+       data-scanner-error="{{ error }}"
+       {% if expected_version %}data-expected-version="{{ expected_version }}"{% endif %}
+       {% if current_version %}data-current-version="{{ current_version }}"{% endif %}>
+    <div class="scanner-feedback__head">
+      <span class="scanner-badge scanner-badge--{{ status_level|default:'error' }}">
+        {% if error == "version_conflict" %}Conflict (409){% elif error == "missing_hmac" or error == "invalid_hmac" or error == "revoked_label" %}QR Required (403){% else %}Action Blocked{% endif %}
+      </span>
+      {% if unit_number %}
+        <strong class="scanner-feedback__code">{{ unit_number }}</strong>
+      {% endif %}
+    </div>
+    <p class="scanner-feedback__message">{{ message }}</p>
+
+    {% if error == "version_conflict" and asset %}
+      <dl class="scanner-feedback__meta">
+        <div><dt>Latest version</dt><dd>v{{ current_version }}</dd></div>
+        <div><dt>Status</dt><dd>{{ asset.status_display }}</dd></div>
+        {% if asset.condition_display %}<div><dt>Condition</dt><dd>{{ asset.condition_display }}</dd></div>{% endif %}
+      </dl>
+      <div class="scanner-feedback__actions">
+        <button type="button"
+                class="scanner-action-btn scanner-action-btn--primary"
+                data-scanner-reload-retry
+                data-unit-number="{{ asset.unit_number }}"
+                data-next-version="{{ current_version }}">
+          Reload v{{ current_version }} &amp; retry
+        </button>
+        <button type="button" class="scanner-action-btn" data-scanner-clear-result>
+          Dismiss
+        </button>
+      </div>
+    {% else %}
+      <div class="scanner-feedback__actions">
+        {% if error == "missing_hmac" %}
+          <button type="button" class="scanner-action-btn scanner-action-btn--primary" data-scanner-switch-mode="view">
+            Switch to View mode
+          </button>
+        {% endif %}
+        <button type="button" class="scanner-action-btn" data-scanner-clear-result>
+          Dismiss
+        </button>
+      </div>
+    {% endif %}
+  </div>
+
+{% elif completed %}
+  <div class="scanner-feedback scanner-feedback--success" role="status" aria-live="polite" data-scanner-completed="true">
+    <div class="scanner-feedback__head">
+      <span class="scanner-badge scanner-badge--success">
+        {% if replayed %}Already Recorded{% else %}Completed{% endif %}
+      </span>
+      {% if asset %}
+        <strong class="scanner-feedback__code">{{ asset.unit_number }} · v{{ asset.version }}</strong>
+      {% endif %}
+    </div>
+    <p class="scanner-feedback__message">{{ message }}</p>
+    <div class="scanner-feedback__actions">
+      {% if asset and asset.detail_url %}
+        <a class="scanner-action-btn scanner-action-btn--primary" href="{{ asset.detail_url }}">
+          Open asset
+        </a>
+      {% endif %}
+      <button type="button" class="scanner-action-btn" data-scanner-resume-scan>
+        Scan next
+      </button>
+    </div>
+  </div>
+
+{% elif asset %}
+  <div class="scanner-feedback scanner-feedback--info"
+       role="region"
+       aria-label="Scanned asset details"
+       data-scanner-resolved-asset
+       data-unit-number="{{ asset.unit_number }}"
+       data-asset-version="{{ asset.version }}"
+       data-raw-payload="{{ asset.raw_payload }}"
+       data-mode="{{ mode }}">
+    <div class="scanner-feedback__head">
+      <span class="scanner-badge {% if asset.verified_qr %}scanner-badge--verified{% else %}scanner-badge--manual{% endif %}">
+        {% if asset.verified_qr %}Verified QR{% else %}Manual Lookup{% endif %}
+      </span>
+      <strong class="scanner-feedback__code">{{ asset.unit_number }} · v{{ asset.version }}</strong>
+    </div>
+    <p class="scanner-feedback__title">{{ asset.name }}</p>
+    <dl class="scanner-feedback__meta">
+      <div><dt>Status</dt><dd>{{ asset.status_display }}</dd></div>
+      <div><dt>Condition</dt><dd>{{ asset.condition_display }}</dd></div>
+      {% if asset.active_holder %}
+        <div><dt>Custodian</dt><dd>{{ asset.active_holder.name }}</dd></div>
+      {% endif %}
+      {% if asset.location %}
+        <div><dt>Location</dt><dd>{{ asset.location }}</dd></div>
+      {% endif %}
+    </dl>
+
+    {% if mode == "view" %}
+      <div class="scanner-feedback__actions">
+        {% if asset.detail_url %}
+          <a class="scanner-action-btn scanner-action-btn--primary" href="{{ asset.detail_url }}">
+            Open asset details
+          </a>
+        {% endif %}
+        <button type="button" class="scanner-action-btn" data-scanner-resume-scan>
+          Scan another
+        </button>
+      </div>
+
+    {% elif mode == "check-out" or mode == "check-in" or mode == "verify" %}
+      <form class="scanner-action-form" data-scanner-single-form data-action-url="{% url 'operations:scanner_action' %}">
+        <input type="hidden" name="mode" value="{{ mode }}">
+        <input type="hidden" name="raw_payload" value="{{ asset.raw_payload }}">
+        <input type="hidden" name="expected_version" value="{{ asset.version }}">
+
+        {% if mode == "check-out" %}
+          <label class="scanner-field">
+            <span>Custodian</span>
+            <select name="holder_id" required>
+              <option value="">Select a custodian</option>
+              {% for holder in holders %}
+                <option value="{{ holder.pk }}">{{ holder.first_name }} {{ holder.last_name }} ({{ holder.ministry }})</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="scanner-field">
+            <span>Assignment type</span>
+            <select name="assignment_type">
+              <option value="standard" selected>Standard checkout</option>
+              <option value="event">Event / ministry use</option>
+              <option value="long_term">Long-term custody</option>
+            </select>
+          </label>
+        {% elif mode == "check-in" %}
+          <label class="scanner-field">
+            <span>Return condition</span>
+            <select name="return_condition">
+              <option value="good" selected>Good</option>
+              <option value="fair">Fair</option>
+              <option value="needs_repair">Needs repair</option>
+              <option value="damaged">Damaged (mark unusable)</option>
+            </select>
+          </label>
+        {% elif mode == "verify" %}
+          <label class="scanner-field">
+            <span>Location (optional)</span>
+            <input type="text" name="location" value="{{ asset.location }}" placeholder="e.g. Media Booth">
+          </label>
+        {% endif %}
+
+        <div class="scanner-feedback__actions">
+          <button type="submit" class="scanner-action-btn scanner-action-btn--primary">
+            {% if mode == "check-out" %}Confirm check out{% elif mode == "check-in" %}Confirm check in{% else %}Confirm verify{% endif %}
+          </button>
+          <button type="button" class="scanner-action-btn" data-scanner-resume-scan>
+            Cancel
+          </button>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endif %}
