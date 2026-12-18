@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 
 from accounts.models import Role
 from assets.models import Asset
-from assets.services import verify_asset
+from assets.services import list_categories, search_linkable_assets, verify_asset
 from custody.models import Assignment, Holder
 from custody.services import CustodyStateError, checkin_asset, checkout_asset
 from integrity.services import log_activity
@@ -23,15 +23,22 @@ from .services import (
     ScanOperationError,
     acting_role as _acting_role,
     can_checkout_checkin,
+    can_encode_label,
     can_verify_asset,
     execute_batch_scan_action,
     execute_single_scan_action,
+    get_encode_options,
     resolve_scan_request,
 )
 
 
 def can_report_problem(user):
-    return can_verify_asset(user)
+    return (
+        user.is_authenticated
+        and user.is_active
+        and not user.is_viewer_only
+        and (user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER))
+    )
 
 
 def _get_asset(code):
@@ -99,17 +106,21 @@ def _scan_response(request, *, status_code, payload, template_name, is_replay=Fa
 @login_required
 @require_POST
 def scanner_resolve(request):
-    """Read-only QR / manual asset resolution for single-scan and batch-scan UI."""
+    """Read-only QR / manual resolution returning linked, unlinked, invalid_signature, or not_found."""
     try:
         data = _parse_request_payload(request)
         mode = data.get("mode", "view")
         raw_payload = data.get("raw_payload") or data.get("code") or data.get("q") or ""
         explicit_sig = data.get("sig")
+        input_source = (data.get("input_source") or "manual").strip().lower()
+        if input_source not in ("qr", "manual"):
+            input_source = "manual"
         result = resolve_scan_request(
             user=request.user,
             mode=mode,
             raw_payload=raw_payload,
             explicit_sig=explicit_sig,
+            input_source=input_source,
         )
     except ScanOperationError as exc:
         return _scan_response(
@@ -121,8 +132,13 @@ def scanner_resolve(request):
         )
 
     extra_context = {}
-    if result.get("mode") == "check-out" and not _wants_json(request):
-        extra_context["holders"] = Holder.objects.all()
+    if not _wants_json(request):
+        if result.get("mode") == "check-out" and not result.get("custody_mismatch"):
+            extra_context["holders"] = Holder.objects.all()
+        if result.get("mode") == "encode":
+            extra_context["categories"] = list_categories()
+            if result.get("resolution_state") == "unlinked":
+                extra_context["linkable_assets"] = search_linkable_assets()
 
     return _scan_response(
         request,
@@ -171,7 +187,7 @@ def scanner_action(request):
 @login_required
 @require_POST
 def scanner_batch(request):
-    """Execute an atomic batch-scan commit with Idempotency-Key, per-item HMAC gate, and OCC."""
+    """Execute an atomic batch-scan commit (encode create, check-in, check-out, verify)."""
     idem_key = request.headers.get("Idempotency-Key")
     try:
         data = _parse_request_payload(request)
@@ -222,8 +238,20 @@ def scanner_holders(request):
 
 
 @login_required
+@require_GET
+def scanner_encode_options(request):
+    """Return categories and searchable linkable assets for Inventory Manager encode flows."""
+    try:
+        data = get_encode_options(user=request.user, query=request.GET.get("q", ""))
+    except ScanOperationError as exc:
+        return JsonResponse(exc.to_dict(), status=exc.status_code)
+    return JsonResponse(data)
+
+
+@login_required
 @require_http_methods(["GET", "POST"])
 def asset_checkout(request, code):
+    """Role-gated web fallback for checkout; logged with scan_verified=False."""
     if not can_checkout_checkin(request.user):
         raise PermissionDenied
     asset = _get_asset(code)
@@ -253,8 +281,9 @@ def asset_checkout(request, code):
                     details={
                         "unit_number": locked.unit_number,
                         "holder_id": holder.pk,
-                        "holder_name": f"{holder.first_name} {holder.last_name}".strip(),
                         "assignment_type": assignment_type,
+                        "scan_verified": False,
+                        "source": "web_form",
                     },
                 )
         except CustodyStateError as exc:
@@ -282,6 +311,7 @@ def asset_checkout(request, code):
 @login_required
 @require_http_methods(["GET", "POST"])
 def asset_checkin(request, code):
+    """Role-gated web fallback for check-in; logged with scan_verified=False."""
     if not can_checkout_checkin(request.user):
         raise PermissionDenied
     asset = _get_asset(code)
@@ -318,6 +348,8 @@ def asset_checkin(request, code):
                         "unit_number": locked.unit_number,
                         "holder_id": active.holder_id,
                         "return_condition": return_condition,
+                        "scan_verified": False,
+                        "source": "web_form",
                     },
                 )
         except CustodyStateError as exc:
@@ -346,6 +378,7 @@ def asset_checkin(request, code):
 @login_required
 @require_http_methods(["GET", "POST"])
 def asset_verify(request, code):
+    """Role-gated web fallback for verify; logged with scan_verified=False."""
     if not can_verify_asset(request.user):
         raise PermissionDenied
     asset = _get_asset(code)
@@ -371,12 +404,14 @@ def asset_verify(request, code):
                 entity="asset",
                 entity_id=locked.pk,
                 user=request.user,
-                role=_acting_role(request.user, Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER),
+                role=_acting_role(request.user, Role.INVENTORY_MANAGER),
                 details={
                     "unit_number": locked.unit_number,
                     "condition": locked.condition or "",
                     "location": locked.location or "",
                     "notes": notes,
+                    "scan_verified": False,
+                    "source": "web_form",
                 },
             )
             messages.success(request, f"Verified {locked.unit_number} in place.")

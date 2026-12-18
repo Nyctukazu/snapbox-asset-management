@@ -152,7 +152,9 @@
 
   <section class="inventory-details__card inventory-details__summary">
     <span class="inventory-details__photo">
-      {% if selected_asset.desktop_photo_url %}
+      {% if selected_asset.photo_url %}
+        <img src="{{ selected_asset.photo_url }}" alt="">
+      {% elif selected_asset.desktop_photo_url %}
         <img src="{% static selected_asset.desktop_photo_url %}" alt="">
       {% else %}
         {% include "core/partials/asset_icon.html" with asset=selected_asset size=40 %}

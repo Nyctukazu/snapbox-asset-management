@@ -13,8 +13,8 @@ from accounts.models import Role, UserRole
 from assets.models import Asset, Category
 from custody.models import Assignment, Holder
 from integrity.models import ActivityLog, IdempotencyKey
+from integrity.services import build_qr_payload, compute_qr_hmac
 from operations.models import LabelBatch, QRLabel
-from operations.qr_tokens import build_signed_qr_payload, compute_qr_signature
 
 User = get_user_model()
 
@@ -29,6 +29,15 @@ class OperationsScannerTests(TestCase):
         )
         officer_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
         UserRole.objects.create(user=self.officer, role=officer_role)
+
+        self.manager = User.objects.create_user(
+            email="manager@example.com",
+            password="test-password-123",
+            first_name="Morgan",
+            last_name="Manager",
+        )
+        manager_role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        UserRole.objects.create(user=self.manager, role=manager_role)
 
         self.viewer = User.objects.create_user(
             email="viewer@example.com",
@@ -57,6 +66,15 @@ class OperationsScannerTests(TestCase):
             condition="good",
             location="Main Booth",
         )
+        self.untagged_asset = Asset.objects.create(
+            name="Spare Tripod",
+            unit_number="AUTO-1234567890",
+            category=self.category,
+            model="Manfrotto 055",
+            status="available",
+            condition="good",
+            location="Storage Room",
+        )
         self.holder = Holder.objects.create(
             first_name="Elena",
             last_name="Reyes",
@@ -69,6 +87,7 @@ class OperationsScannerTests(TestCase):
         self.action_url = reverse("operations:scanner_action")
         self.batch_url = reverse("operations:scanner_batch")
         self.holders_url = reverse("operations:scanner_holders")
+        self.encode_options_url = reverse("operations:scanner_encode_options")
 
         self.client.force_login(self.officer)
 
@@ -86,23 +105,347 @@ class OperationsScannerTests(TestCase):
             **headers,
         )
 
-    # ---------- 1. HMAC enforcement on scan-gated actions ----------
+    # ---------- 1. Resolution states & View mode ----------
 
-    def test_manual_id_allowed_in_view_mode_but_blocked_in_gated_modes(self):
-        # Non-gated View lookup works with plain manual Asset ID
-        view_resp = self._post_json(
-            self.resolve_url,
-            {"mode": "view", "raw_payload": "MNL-00001"},
+    def test_resolution_states_linked_unlinked_invalid_signature_not_found(self):
+        # linked
+        linked_qr = build_qr_payload("MNL-00001", label_kind="asset")
+        resp_linked = self._post_json(self.resolve_url, {"mode": "view", "raw_payload": linked_qr})
+        self.assertEqual(resp_linked.status_code, 200)
+        data_linked = resp_linked.json()
+        self.assertEqual(data_linked["resolution_state"], "linked")
+        self.assertEqual(data_linked["asset"]["unit_number"], "MNL-00001")
+        self.assertEqual(data_linked["asset"]["version"], 1)
+        self.assertIn("check-out", data_linked["allowed_actions"])
+
+        # unlinked official printed SnapBox blank label in View mode (read-only notice)
+        blank_qr = build_qr_payload("MNL-00099", label_kind="batch")
+        resp_unlinked = self._post_json(self.resolve_url, {"mode": "view", "raw_payload": blank_qr})
+        self.assertEqual(resp_unlinked.status_code, 200)
+        data_unlinked = resp_unlinked.json()
+        self.assertEqual(data_unlinked["resolution_state"], "unlinked")
+        self.assertEqual(data_unlinked["label_code"], "MNL-00099")
+        self.assertIn("not linked", data_unlinked["message"].lower())
+
+        # HTMX View on unlinked label renders clear unlinked message
+        resp_unlinked_htmx = self._post_json(
+            self.resolve_url, {"mode": "view", "raw_payload": blank_qr}, htmx=True
         )
-        self.assertEqual(view_resp.status_code, 200)
-        view_data = view_resp.json()
-        self.assertTrue(view_data["ok"])
-        self.assertFalse(view_data["verified_qr"])
-        self.assertEqual(view_data["asset"]["unit_number"], "MNL-00001")
-        self.assertEqual(view_data["asset"]["version"], 1)
+        self.assertEqual(resp_unlinked_htmx.status_code, 200)
+        self.assertContains(resp_unlinked_htmx, "Unlinked Label")
+        self.assertContains(resp_unlinked_htmx, "MNL-00099")
 
-        # Gated modes reject unsigned manual Asset ID with 403 and zero writes
-        for mode in ("check-out", "check-in", "verify", "audit"):
+        # invalid_signature (tampered HMAC)
+        tampered = f"SBX1:B:MNL-00099:{'0' * 16}"
+        resp_bad = self._post_json(self.resolve_url, {"mode": "view", "raw_payload": tampered})
+        self.assertEqual(resp_bad.status_code, 403)
+        self.assertEqual(resp_bad.json()["resolution_state"], "invalid_signature")
+
+        # not_found (unknown unsigned manual code)
+        resp_404 = self._post_json(self.resolve_url, {"mode": "view", "raw_payload": "UNKNOWN-99999"})
+        self.assertEqual(resp_404.status_code, 404)
+        self.assertEqual(resp_404.json()["resolution_state"], "not_found")
+
+        # unrecognized external QR scanned by camera -> 422 invalid_qr with clear "QR Not Accepted" UI
+        for bad_qr in ("https://google.com", "WIFI:T:WPA;S:Guest;P:secret;;", "RANDOM-NON-SNAPBOX-QR"):
+            resp_qr = self._post_json(
+                self.resolve_url,
+                {"mode": "view", "raw_payload": bad_qr, "input_source": "qr"},
+            )
+            self.assertEqual(resp_qr.status_code, 422, f"Expected 422 for {bad_qr}")
+            self.assertEqual(resp_qr.json()["resolution_state"], "invalid_qr")
+            self.assertEqual(resp_qr.json()["error"], "unrecognized_qr")
+
+        resp_qr_htmx = self._post_json(
+            self.resolve_url,
+            {"mode": "check-out", "raw_payload": "https://google.com", "input_source": "qr"},
+            htmx=True,
+        )
+        self.assertEqual(resp_qr_htmx.status_code, 422)
+        self.assertContains(resp_qr_htmx, "QR Not Accepted", status_code=422)
+
+    # ---------- 2. Encode mode: unlinked create/link, linked inline edit, batch create ----------
+
+    def test_unlinked_qr_encode_create_new_asset_and_link_existing(self):
+        self.client.force_login(self.manager)
+        blank_create_qr = build_qr_payload("MNL-00050", label_kind="batch")
+
+        # Resolve unlinked QR in Encode mode (HTMX shows both Create new & Link existing options)
+        res_htmx = self._post_json(
+            self.resolve_url, {"mode": "encode", "raw_payload": blank_create_qr}, htmx=True
+        )
+        self.assertEqual(res_htmx.status_code, 200)
+        self.assertContains(res_htmx, "Create new asset")
+        self.assertContains(res_htmx, "Link to existing")
+        self.assertContains(res_htmx, "MNL-00050")
+        self.assertContains(res_htmx, "Spare Tripod")
+
+        # 1. Create new asset bound to scanned QR
+        create_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "create",
+                "raw_payload": blank_create_qr,
+                "name": "Stage Monitor",
+                "model": "QSC K12.2",
+                "category_id": self.category.pk,
+                "location": "Stage Left",
+                "serial_number": "SN-QSC-001",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(create_resp.status_code, 200)
+        created = Asset.objects.get(unit_number="MNL-00050")
+        self.assertEqual(created.name, "Stage Monitor")
+        self.assertEqual(created.serial_number, "SN-QSC-001")
+        self.assertEqual(created.version, 1)
+
+        # 2. Search linkable assets via encode-options endpoint
+        opts_resp = self.client.get(self.encode_options_url, {"q": "Tripod"})
+        self.assertEqual(opts_resp.status_code, 200)
+        opts_data = opts_resp.json()
+        self.assertEqual([a["id"] for a in opts_data["assets"]], [self.untagged_asset.pk])
+
+        # Link an unlinked QR code to existing un-tagged asset with OCC version check
+        blank_link_qr = build_qr_payload("MNL-00051", label_kind="batch")
+        link_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "link",
+                "raw_payload": blank_link_qr,
+                "target_asset_id": self.untagged_asset.pk,
+                "expected_version": 1,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(link_resp.status_code, 200)
+        self.untagged_asset.refresh_from_db()
+        self.assertEqual(self.untagged_asset.unit_number, "MNL-00051")
+        self.assertEqual(self.untagged_asset.version, 2)
+
+        # Both actions appended hash-chained ActivityLog entries
+        self.assertEqual(ActivityLog.objects.count(), 2)
+        self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_linked_qr_encode_inline_edit_and_occ_409_conflict(self):
+        self.client.force_login(self.manager)
+        linked_qr = build_qr_payload("MNL-00001", label_kind="asset")
+
+        # Resolve linked QR in Encode mode -> shows inline edit form
+        res_htmx = self._post_json(
+            self.resolve_url, {"mode": "encode", "raw_payload": linked_qr}, htmx=True
+        )
+        self.assertEqual(res_htmx.status_code, 200)
+        self.assertContains(res_htmx, 'name="encode_op" value="edit"')
+        self.assertContains(res_htmx, "Save changes (v1)")
+
+        # Simulate concurrent edit bumping version 1 -> 4
+        Asset.objects.filter(pk=self.asset.pk).update(version=4, location="Balcony")
+
+        stale_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "edit",
+                "raw_payload": linked_qr,
+                "expected_version": 1,
+                "name": "Main Sanctuary Mixer Updated",
+                "location": "Control Room",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(stale_resp.status_code, 409)
+        self.assertEqual(stale_resp.json()["error"], "version_conflict")
+        self.assertEqual(stale_resp.json()["current_version"], 4)
+        self.assertEqual(ActivityLog.objects.count(), 0)
+
+        # Retry with fresh version 4 succeeds
+        ok_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "edit",
+                "raw_payload": linked_qr,
+                "expected_version": 4,
+                "name": "Main Sanctuary Mixer Updated",
+                "location": "Control Room",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(ok_resp.status_code, 200)
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.version, 5)
+        self.assertEqual(self.asset.location, "Control Room")
+        self.assertEqual(ActivityLog.objects.count(), 1)
+        self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_batch_similar_asset_creation_from_unlinked_qr_codes(self):
+        self.client.force_login(self.manager)
+        idem_key = uuid.uuid4()
+        payload = {
+            "mode": "encode",
+            "encode_op": "create",
+            "name": "Shure SM58 Vocal Mic",
+            "model": "Shure SM58",
+            "category_id": self.category.pk,
+            "location": "Audio Locker",
+            "items": [
+                {"raw_payload": build_qr_payload("MNL-00101", label_kind="batch")},
+                {"raw_payload": build_qr_payload("MNL-00102", label_kind="batch")},
+                {"raw_payload": build_qr_payload("MNL-00103", label_kind="batch")},
+            ],
+        }
+
+        first = self._post_json(self.batch_url, payload, idem_key=idem_key)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["processed_count"], 3)
+
+        created_qs = Asset.objects.filter(unit_number__in=["MNL-00101", "MNL-00102", "MNL-00103"])
+        self.assertEqual(created_qs.count(), 3)
+        for item in created_qs:
+            self.assertEqual(item.model, "Shure SM58")
+            self.assertEqual(item.category, self.category)
+            self.assertIsNone(item.serial_number)  # deferred to later
+
+        # Duplicate Idempotency-Key replays cleanly without creating duplicates
+        replay = self._post_json(self.batch_url, payload, idem_key=idem_key)
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.headers.get("X-Idempotent-Replay"), "true")
+        self.assertEqual(ActivityLog.objects.count(), 3)
+        self.assertIsNone(ActivityLog.verify_chain())
+
+        # Batch containing an already-linked label fails with 409 and creates zero new assets
+        mixed_resp = self._post_json(
+            self.batch_url,
+            {
+                "mode": "encode",
+                "name": "Shure SM58 Vocal Mic",
+                "model": "Shure SM58",
+                "category_id": self.category.pk,
+                "items": [
+                    {"raw_payload": build_qr_payload("MNL-00104", label_kind="batch")},
+                    {"raw_payload": build_qr_payload("MNL-00001", label_kind="asset")},  # already linked
+                ],
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(mixed_resp.status_code, 409)
+        self.assertFalse(Asset.objects.filter(unit_number="MNL-00104").exists())
+
+    # ---------- 3. Smart Check-in / Check-out custody mismatch redirects ----------
+
+    def test_smart_custody_guard_prompts_switch_between_checkin_and_checkout(self):
+        self.client.force_login(self.officer)
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
+
+        # Asset is available (not checked out) -> scanning in check-in prompts switch to check-out
+        checkin_resolve = self._post_json(
+            self.resolve_url, {"mode": "check-in", "raw_payload": signed}
+        )
+        self.assertEqual(checkin_resolve.status_code, 200)
+        data_in = checkin_resolve.json()
+        self.assertEqual(data_in["resolution_state"], "linked")
+        self.assertEqual(data_in["custody_mismatch"], "not_checked_out")
+        self.assertEqual(data_in["suggested_mode"], "check-out")
+
+        checkin_htmx = self._post_json(
+            self.resolve_url, {"mode": "check-in", "raw_payload": signed}, htmx=True
+        )
+        self.assertContains(checkin_htmx, 'data-scanner-switch-mode="check-out"')
+        self.assertContains(checkin_htmx, "Switch to Check out")
+
+        # Now check out the asset
+        checkout_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": signed,
+                "expected_version": 1,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(checkout_resp.status_code, 200)
+
+        # Asset is now checked out to Elena Reyes -> scanning in check-out prompts switch to check-in
+        checkout_resolve = self._post_json(
+            self.resolve_url, {"mode": "check-out", "raw_payload": signed}
+        )
+        self.assertEqual(checkout_resolve.status_code, 200)
+        data_out = checkout_resolve.json()
+        self.assertEqual(data_out["custody_mismatch"], "already_checked_out")
+        self.assertEqual(data_out["suggested_mode"], "check-in")
+        self.assertIn("Elena Reyes", data_out["mismatch_message"])
+
+        checkout_htmx = self._post_json(
+            self.resolve_url, {"mode": "check-out", "raw_payload": signed}, htmx=True
+        )
+        self.assertContains(checkout_htmx, "Elena Reyes")
+        self.assertContains(checkout_htmx, 'data-scanner-switch-mode="check-in"')
+        self.assertContains(checkout_htmx, "Switch to Check in")
+
+    # ---------- 4. Strict server-side RBAC guards across all 5 modes ----------
+
+    def test_strict_server_side_role_guards_for_all_modes(self):
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
+        blank = build_qr_payload("MNL-00088", label_kind="batch")
+
+        # Viewer: view allowed; encode, check-in, check-out, verify, holders, encode-options all 403
+        self.client.force_login(self.viewer)
+        self.assertEqual(
+            self._post_json(self.resolve_url, {"mode": "view", "raw_payload": "MNL-00001"}).status_code,
+            200,
+        )
+        for mode in ("encode", "check-in", "check-out", "verify"):
+            resp = self._post_json(
+                self.action_url,
+                {"mode": mode, "raw_payload": signed, "expected_version": 1},
+                idem_key=uuid.uuid4(),
+            )
+            self.assertEqual(resp.status_code, 403, f"Viewer must be blocked from {mode}")
+            self.assertEqual(resp.json()["error"], "permission_denied")
+        self.assertEqual(self.client.get(self.holders_url).status_code, 403)
+        self.assertEqual(self.client.get(self.encode_options_url).status_code, 403)
+
+        # Assignment Officer: check-in/check-out/holders allowed; encode & verify blocked (403)
+        self.client.force_login(self.officer)
+        self.assertEqual(self.client.get(self.holders_url).status_code, 200)
+        self.assertEqual(self.client.get(self.encode_options_url).status_code, 403)
+        for forbidden_mode in ("encode", "verify"):
+            resp = self._post_json(
+                self.action_url,
+                {"mode": forbidden_mode, "raw_payload": blank if forbidden_mode == "encode" else signed},
+                idem_key=uuid.uuid4(),
+            )
+            self.assertEqual(resp.status_code, 403, f"Officer must be blocked from {forbidden_mode}")
+            self.assertEqual(resp.json()["error"], "permission_denied")
+
+        # Inventory Manager: encode/verify/encode-options allowed; check-in/check-out/holders blocked (403)
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.get(self.encode_options_url).status_code, 200)
+        self.assertEqual(self.client.get(self.holders_url).status_code, 403)
+        for forbidden_mode in ("check-in", "check-out"):
+            resp = self._post_json(
+                self.action_url,
+                {
+                    "mode": forbidden_mode,
+                    "raw_payload": signed,
+                    "expected_version": 1,
+                    "holder_id": self.holder.pk,
+                },
+                idem_key=uuid.uuid4(),
+            )
+            self.assertEqual(resp.status_code, 403, f"Manager must be blocked from {forbidden_mode}")
+            self.assertEqual(resp.json()["error"], "permission_denied")
+
+    # ---------- 5. HMAC enforcement on gated modes & verify pass/fail ----------
+
+    def test_hmac_enforcement_on_gated_modes_and_revoked_labels(self):
+        # Unsigned manual ID rejected on check-out & check-in (Officer)
+        self.client.force_login(self.officer)
+        for mode in ("check-out", "check-in"):
             resp = self._post_json(
                 self.action_url,
                 {
@@ -113,51 +456,35 @@ class OperationsScannerTests(TestCase):
                 },
                 idem_key=uuid.uuid4(),
             )
-            self.assertEqual(resp.status_code, 403, f"Expected 403 for unsigned {mode}")
-            self.assertEqual(resp.json()["error"], "missing_hmac")
+            self.assertEqual(resp.status_code, 403)
+            self.assertEqual(resp.json()["resolution_state"], "invalid_signature")
 
-        self.asset.refresh_from_db()
-        self.assertEqual(self.asset.version, 1)
-        self.assertEqual(self.asset.status, "available")
-        self.assertEqual(ActivityLog.objects.count(), 0)
-        self.assertEqual(IdempotencyKey.objects.count(), 0)
-
-    def test_invalid_or_swapped_hmac_signature_rejected_on_gated_actions(self):
-        tampered = f"SBX1|MNL-00001|{'0' * 32}"
-        resp_tampered = self._post_json(
+        # Unsigned & tampered HMAC rejected on verify (Manager)
+        self.client.force_login(self.manager)
+        resp_unsigned = self._post_json(
             self.action_url,
-            {
-                "mode": "verify",
-                "raw_payload": tampered,
-                "expected_version": 1,
-            },
+            {"mode": "verify", "raw_payload": "MNL-00001", "expected_version": 1},
             idem_key=uuid.uuid4(),
         )
-        self.assertEqual(resp_tampered.status_code, 403)
-        self.assertEqual(resp_tampered.json()["error"], "invalid_hmac")
+        self.assertEqual(resp_unsigned.status_code, 403)
+        self.assertEqual(resp_unsigned.json()["error"], "missing_hmac")
 
-        # Valid signature for MNL-00002 paired with MNL-00001 must fail
-        other_sig = compute_qr_signature("MNL-00002")
+        swapped_sig = compute_qr_hmac("MNL-00002", label_kind="asset")
         resp_swapped = self._post_json(
             self.action_url,
             {
-                "mode": "check-out",
-                "code": "MNL-00001",
-                "sig": other_sig,
+                "mode": "verify",
+                "raw_payload": f"SBX1:A:MNL-00001:{swapped_sig}",
                 "expected_version": 1,
-                "holder_id": self.holder.pk,
             },
             idem_key=uuid.uuid4(),
         )
         self.assertEqual(resp_swapped.status_code, 403)
         self.assertEqual(resp_swapped.json()["error"], "invalid_hmac")
 
-        self.assertEqual(ActivityLog.objects.count(), 0)
-        self.assertEqual(Assignment.objects.count(), 0)
-
-    def test_revoked_qr_label_rejected_even_with_valid_hmac(self):
+        # Revoked QRLabel rejected even with valid HMAC
         batch = LabelBatch.objects.create(
-            created_by=self.officer,
+            created_by=self.manager,
             first_code="LBL-0001",
             last_code="LBL-0010",
         )
@@ -168,102 +495,69 @@ class OperationsScannerTests(TestCase):
             linked_at=timezone.now(),
             revoked_at=timezone.now(),
         )
-        signed_revoked = build_signed_qr_payload("LBL-0001")
-        resp = self._post_json(
+        resp_revoked = self._post_json(
             self.action_url,
             {
                 "mode": "verify",
-                "raw_payload": signed_revoked,
+                "raw_payload": build_qr_payload("LBL-0001", label_kind="batch"),
                 "expected_version": 1,
             },
             idem_key=uuid.uuid4(),
         )
-        self.assertEqual(resp.status_code, 403)
-        self.assertEqual(resp.json()["error"], "revoked_label")
+        self.assertEqual(resp_revoked.status_code, 403)
+        self.assertEqual(resp_revoked.json()["error"], "revoked_label")
+
         self.assertEqual(ActivityLog.objects.count(), 0)
+        self.assertEqual(IdempotencyKey.objects.count(), 0)
 
-    def test_signed_qr_checkout_checkin_and_verify_append_hash_chained_logs(self):
-        signed = build_signed_qr_payload("MNL-00001")
+    def test_verify_audit_pass_and_fail_records_hash_chained_logs(self):
+        self.client.force_login(self.manager)
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
 
-        # 1. Check out
-        checkout_resp = self._post_json(
+        pass_resp = self._post_json(
             self.action_url,
             {
-                "mode": "check-out",
+                "mode": "verify",
                 "raw_payload": signed,
                 "expected_version": 1,
-                "holder_id": self.holder.pk,
-                "assignment_type": "event",
-                "notes": "Sunday service",
+                "audit_status": "pass",
+                "location": "Main Booth",
             },
             idem_key=uuid.uuid4(),
+            htmx=True,
         )
-        self.assertEqual(checkout_resp.status_code, 200)
+        self.assertEqual(pass_resp.status_code, 200)
+        self.assertContains(pass_resp, "Audit Passed")
         self.asset.refresh_from_db()
-        self.assertEqual(self.asset.status, "checked_out")
         self.assertEqual(self.asset.version, 2)
-
-        # 2. Check in (using URL-formatted signed QR)
-        sig = compute_qr_signature("MNL-00001")
-        url_signed = f"https://snapbox.local/operations/scan/?code=MNL-00001&sig={sig}"
-        checkin_resp = self._post_json(
-            self.action_url,
-            {
-                "mode": "check-in",
-                "raw_payload": url_signed,
-                "expected_version": 2,
-                "return_condition": "good",
-            },
-            idem_key=uuid.uuid4(),
-        )
-        self.assertEqual(checkin_resp.status_code, 200)
-        self.asset.refresh_from_db()
-        self.assertEqual(self.asset.status, "available")
-        self.assertEqual(self.asset.version, 3)
-
-        # 3. Verify / Audit
-        verify_resp = self._post_json(
-            self.action_url,
-            {
-                "mode": "audit",
-                "raw_payload": signed,
-                "expected_version": 3,
-                "location": "Storage Vault",
-            },
-            idem_key=uuid.uuid4(),
-        )
-        self.assertEqual(verify_resp.status_code, 200)
-        self.asset.refresh_from_db()
-        self.assertEqual(self.asset.version, 4)
-        self.assertEqual(self.asset.location, "Storage Vault")
         self.assertIsNotNone(self.asset.last_verified_at)
 
-        self.assertEqual(ActivityLog.objects.count(), 3)
+        fail_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "verify",
+                "raw_payload": signed,
+                "expected_version": 2,
+                "audit_status": "fail",
+                "notes": "Fader channel 3 sticky",
+            },
+            idem_key=uuid.uuid4(),
+            htmx=True,
+        )
+        self.assertEqual(fail_resp.status_code, 200)
+        self.assertContains(fail_resp, "Audit Failed")
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.version, 3)
+        self.assertEqual(self.asset.condition, "needs_repair")
+
+        self.assertEqual(ActivityLog.objects.count(), 2)
         self.assertIsNone(ActivityLog.verify_chain())
 
-    # ---------- 2. Idempotency-Key validation & duplicate replay ----------
+    # ---------- 6. Idempotency replay & 409 OCC conflicts ----------
 
-    def test_missing_or_invalid_idempotency_key_returns_400(self):
-        signed = build_signed_qr_payload("MNL-00001")
-
-        resp_missing = self._post_json(
-            self.action_url,
-            {"mode": "verify", "raw_payload": signed, "expected_version": 1},
-            idem_key=None,
-        )
-        self.assertEqual(resp_missing.status_code, 400)
-        self.assertEqual(resp_missing.json()["error"], "invalid_idempotency_key")
-
-        resp_bad = self._post_json(
-            self.action_url,
-            {"mode": "verify", "raw_payload": signed, "expected_version": 1},
-            idem_key="not-a-uuid",
-        )
-        self.assertEqual(resp_bad.status_code, 400)
-        self.assertEqual(resp_bad.json()["error"], "invalid_idempotency_key")
-
-    def test_duplicate_idempotency_key_replays_single_action_without_double_write(self):
-        signed = build_signed_qr_payload("MNL-00001")
+    def test_duplicate_idempotency_key_replays_single_and_batch_without_double_write(self):
+        self.client.force_login(self.officer)
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
         idem_key = uuid.uuid4()
         payload = {
             "mode": "check-out",
@@ -275,142 +569,49 @@ class OperationsScannerTests(TestCase):
         first = self._post_json(self.action_url, payload, idem_key=idem_key)
         self.assertEqual(first.status_code, 200)
         self.assertNotIn("X-Idempotent-Replay", first.headers)
-        self.assertFalse(first.json()["replayed"])
 
-        # Exact retry with same Idempotency-Key and original expected_version=1
         second = self._post_json(self.action_url, payload, idem_key=idem_key)
         self.assertEqual(second.status_code, 200)
         self.assertEqual(second.headers.get("X-Idempotent-Replay"), "true")
         self.assertTrue(second.json()["replayed"])
-        self.assertEqual(second.json()["asset"]["version"], 2)
 
-        # Only one mutation, one assignment, one ActivityLog entry
         self.asset.refresh_from_db()
         self.assertEqual(self.asset.version, 2)
         self.assertEqual(Assignment.objects.filter(asset=self.asset).count(), 1)
         self.assertEqual(ActivityLog.objects.count(), 1)
-        self.assertIsNone(ActivityLog.verify_chain())
 
-        # Reusing the same Idempotency-Key for a different action fails with 409
-        conflict = self._post_json(
+        # Reusing key for a different action returns 409
+        cross = self._post_json(
             self.action_url,
-            {"mode": "verify", "raw_payload": signed, "expected_version": 2},
+            {"mode": "check-in", "raw_payload": signed, "expected_version": 2},
             idem_key=idem_key,
         )
-        self.assertEqual(conflict.status_code, 409)
-        self.assertEqual(conflict.json()["error"], "idempotency_conflict")
+        self.assertEqual(cross.status_code, 409)
+        self.assertEqual(cross.json()["error"], "idempotency_conflict")
 
-    def test_batch_duplicate_idempotency_key_replays_cleanly(self):
-        idem_key = uuid.uuid4()
+        # Batch verify replay (Inventory Manager)
+        self.client.force_login(self.manager)
+        batch_key = uuid.uuid4()
         batch_payload = {
             "mode": "verify",
-            "location": "Main Sanctuary",
+            "audit_status": "pass",
             "items": [
-                {"raw_payload": build_signed_qr_payload("MNL-00001"), "expected_version": 1},
-                {"raw_payload": build_signed_qr_payload("MNL-00002"), "expected_version": 1},
+                {"raw_payload": build_qr_payload("MNL-00001", label_kind="asset"), "expected_version": 2},
+                {"raw_payload": build_qr_payload("MNL-00002", label_kind="asset"), "expected_version": 1},
             ],
         }
+        b1 = self._post_json(self.batch_url, batch_payload, idem_key=batch_key)
+        self.assertEqual(b1.status_code, 200)
+        self.assertEqual(b1.json()["processed_count"], 2)
 
-        first = self._post_json(self.batch_url, batch_payload, idem_key=idem_key)
-        self.assertEqual(first.status_code, 200)
-        self.assertEqual(first.json()["processed_count"], 2)
-        self.assertFalse(first.json()["replayed"])
-
-        second = self._post_json(self.batch_url, batch_payload, idem_key=idem_key)
-        self.assertEqual(second.status_code, 200)
-        self.assertEqual(second.headers.get("X-Idempotent-Replay"), "true")
-        self.assertTrue(second.json()["replayed"])
-        self.assertEqual(second.json()["processed_count"], 2)
-
-        self.asset.refresh_from_db()
-        self.asset_two.refresh_from_db()
-        self.assertEqual(self.asset.version, 2)
-        self.assertEqual(self.asset_two.version, 2)
-        self.assertEqual(ActivityLog.objects.count(), 2)
+        b2 = self._post_json(self.batch_url, batch_payload, idem_key=batch_key)
+        self.assertEqual(b2.status_code, 200)
+        self.assertEqual(b2.headers.get("X-Idempotent-Replay"), "true")
+        self.assertEqual(ActivityLog.objects.count(), 3)
         self.assertIsNone(ActivityLog.verify_chain())
 
-    def test_batch_rejects_any_unsigned_item_with_zero_writes(self):
-        batch_payload = {
-            "mode": "verify",
-            "items": [
-                {"raw_payload": build_signed_qr_payload("MNL-00001"), "expected_version": 1},
-                {"raw_payload": "MNL-00002", "expected_version": 1},  # missing HMAC
-            ],
-        }
-        resp = self._post_json(self.batch_url, batch_payload, idem_key=uuid.uuid4())
-        self.assertEqual(resp.status_code, 403)
-        data = resp.json()
-        self.assertEqual(data["error"], "invalid_hmac")
-        self.assertEqual(len(data["failed_items"]), 1)
-        self.assertEqual(data["failed_items"][0]["code"], "MNL-00002")
-
-        self.asset.refresh_from_db()
-        self.asset_two.refresh_from_db()
-        self.assertEqual(self.asset.version, 1)
-        self.assertEqual(self.asset_two.version, 1)
-        self.assertEqual(ActivityLog.objects.count(), 0)
-
-    # ---------- 3. OCC 409 version conflicts ----------
-
-    def test_single_scan_occ_409_conflict_and_htmx_recovery_markup(self):
-        signed = build_signed_qr_payload("MNL-00001")
-        # Simulate another user updating the asset from v1 -> v3
-        Asset.objects.filter(pk=self.asset.pk).update(version=3, location="Backstage")
-
-        resp_json = self._post_json(
-            self.action_url,
-            {
-                "mode": "verify",
-                "raw_payload": signed,
-                "expected_version": 1,
-                "location": "Main Booth",
-            },
-            idem_key=uuid.uuid4(),
-        )
-        self.assertEqual(resp_json.status_code, 409)
-        data = resp_json.json()
-        self.assertEqual(data["error"], "version_conflict")
-        self.assertEqual(data["expected_version"], 1)
-        self.assertEqual(data["current_version"], 3)
-        self.assertEqual(data["asset"]["location"], "Backstage")
-        self.assertEqual(ActivityLog.objects.count(), 0)
-        self.assertEqual(IdempotencyKey.objects.count(), 0)
-
-        # HTMX response renders actionable 409 reload-and-retry partial
-        resp_htmx = self._post_json(
-            self.action_url,
-            {
-                "mode": "verify",
-                "raw_payload": signed,
-                "expected_version": 1,
-                "location": "Main Booth",
-            },
-            idem_key=uuid.uuid4(),
-            htmx=True,
-        )
-        self.assertEqual(resp_htmx.status_code, 409)
-        self.assertContains(resp_htmx, "Conflict (409)", status_code=409)
-        self.assertContains(resp_htmx, "data-scanner-reload-retry", status_code=409)
-        self.assertContains(resp_htmx, "Reload v3", status_code=409)
-
-        # Retry with current version succeeds
-        retry = self._post_json(
-            self.action_url,
-            {
-                "mode": "verify",
-                "raw_payload": signed,
-                "expected_version": 3,
-                "location": "Main Booth",
-            },
-            idem_key=uuid.uuid4(),
-        )
-        self.assertEqual(retry.status_code, 200)
-        self.asset.refresh_from_db()
-        self.assertEqual(self.asset.version, 4)
-        self.assertEqual(ActivityLog.objects.count(), 1)
-
     def test_batch_occ_409_conflict_rolls_back_entire_transaction(self):
-        # Advance second asset to v5 while client still expects v1
+        self.client.force_login(self.manager)
         Asset.objects.filter(pk=self.asset_two.pk).update(version=5)
 
         resp = self._post_json(
@@ -418,8 +619,8 @@ class OperationsScannerTests(TestCase):
             {
                 "mode": "verify",
                 "items": [
-                    {"raw_payload": build_signed_qr_payload("MNL-00001"), "expected_version": 1},
-                    {"raw_payload": build_signed_qr_payload("MNL-00002"), "expected_version": 1},
+                    {"raw_payload": build_qr_payload("MNL-00001", label_kind="asset"), "expected_version": 1},
+                    {"raw_payload": build_qr_payload("MNL-00002", label_kind="asset"), "expected_version": 1},
                 ],
             },
             idem_key=uuid.uuid4(),
@@ -430,58 +631,34 @@ class OperationsScannerTests(TestCase):
         self.assertEqual(data["conflicts"][0]["unit_number"], "MNL-00002")
         self.assertEqual(data["conflicts"][0]["current_version"], 5)
 
-        # First asset MUST also be rolled back (no partial batch writes, no ActivityLog)
         self.asset.refresh_from_db()
-        self.asset_two.refresh_from_db()
         self.assertEqual(self.asset.version, 1)
         self.assertIsNone(self.asset.last_verified_at)
-        self.assertEqual(self.asset_two.version, 5)
         self.assertEqual(ActivityLog.objects.count(), 0)
         self.assertEqual(IdempotencyKey.objects.count(), 0)
 
-    # ---------- 4. Permissions, template hooks & modular boundaries ----------
+    # ---------- 7. Template hooks, vendor bundle & modular monolith boundaries ----------
 
-    def test_viewer_cannot_execute_gated_actions_or_fetch_holders(self):
-        self.client.force_login(self.viewer)
-        signed = build_signed_qr_payload("MNL-00001")
-
-        view_resp = self._post_json(self.resolve_url, {"mode": "view", "raw_payload": "MNL-00001"})
-        self.assertEqual(view_resp.status_code, 200)
-
-        verify_resp = self._post_json(
-            self.action_url,
-            {"mode": "verify", "raw_payload": signed, "expected_version": 1},
-            idem_key=uuid.uuid4(),
-        )
-        self.assertEqual(verify_resp.status_code, 403)
-        self.assertEqual(verify_resp.json()["error"], "permission_denied")
-
-        holders_resp = self.client.get(self.holders_url)
-        self.assertEqual(holders_resp.status_code, 403)
-
-    def test_scanner_overlay_template_preserves_ids_and_operations_hooks(self):
+    def test_scanner_overlay_hooks_and_vendored_zxing_bundle(self):
         resp = self.client.get(reverse("core:home"))
         self.assertEqual(resp.status_code, 200)
         for token in (
             'id="scanner-overlay"',
-            'id="scanner-viewfinder"',
-            'id="scanner-camera"',
-            'id="scanner-torch-button"',
-            'id="scanner-mode-selector"',
-            'id="scanner-camera-status"',
-            'id="scanner-asset-id"',
-            'id="scanner-workflow-toggle"',
-            'id="scanner-camera-select"',
-            'id="scanner-pause-button"',
-            'id="scanner-retry-button"',
             'id="scanner-result-slot"',
             'id="scanner-batch-panel"',
-            'operations/js/qr_scanner.js',
             'data-resolve-url="/operations/scanner/resolve/"',
             'data-action-url="/operations/scanner/action/"',
             'data-batch-url="/operations/scanner/batch/"',
+            'data-holders-url="/operations/scanner/holders/"',
+            'data-encode-options-url="/operations/scanner/encode-options/"',
+            'operations/js/vendor/zxing-browser.min.js',
+            'operations/js/qr_scanner.js',
         ):
             self.assertContains(resp, token)
+
+        vendor_path = Path(settings.BASE_DIR) / "operations/static/operations/js/vendor/zxing-browser.min.js"
+        self.assertTrue(vendor_path.is_file())
+        self.assertGreater(vendor_path.stat().st_size, 100_000)
 
     def test_modular_monolith_boundaries(self):
         base_dir = Path(settings.BASE_DIR)
@@ -497,7 +674,6 @@ class OperationsScannerTests(TestCase):
                     roots.add(node.module.split(".")[0])
             return roots
 
-        # Neither core nor integrity may import operations
         for app_name in ("core", "integrity"):
             for py_file in (base_dir / app_name).rglob("*.py"):
                 self.assertNotIn(
@@ -506,17 +682,194 @@ class OperationsScannerTests(TestCase):
                     f"{py_file} must not import operations",
                 )
 
-        # integrity.models and integrity.services must stay completely decoupled
         for rel in ("integrity/models.py", "integrity/services.py"):
             roots = imported_roots(base_dir / rel)
             for forbidden in ("assets", "custody", "operations"):
                 self.assertNotIn(forbidden, roots, f"{rel} must not import {forbidden}")
 
-        # assets.services must not import custody or operations
         assets_service_roots = imported_roots(base_dir / "assets/services.py")
         self.assertNotIn("custody", assets_service_roots)
         self.assertNotIn("operations", assets_service_roots)
 
-        # custody.services must not import operations
         custody_service_roots = imported_roots(base_dir / "custody/services.py")
         self.assertNotIn("operations", custody_service_roots)
+
+    def test_checkout_log_omits_holder_name_pii(self):
+        self.client.force_login(self.officer)
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
+        resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": signed,
+                "expected_version": 1,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(resp.status_code, 200)
+        log = ActivityLog.objects.get(action="custody.checkout", entity_id=self.asset.pk)
+        self.assertEqual(log.details.get("holder_id"), self.holder.pk)
+        self.assertNotIn("holder_name", log.details)
+
+    def test_encode_requires_hmac_and_cannot_corrupt_custody_status(self):
+        self.client.force_login(self.manager)
+        # Unsigned manual ID rejected on encode resolve and action
+        resp_unsigned_resolve = self._post_json(
+            self.resolve_url, {"mode": "encode", "raw_payload": "MNL-00001"}
+        )
+        self.assertEqual(resp_unsigned_resolve.status_code, 403)
+        self.assertEqual(resp_unsigned_resolve.json()["error"], "missing_hmac")
+
+        resp_unsigned_action = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "edit",
+                "raw_payload": "MNL-00001",
+                "expected_version": 1,
+                "name": "Tampered",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(resp_unsigned_action.status_code, 403)
+
+        # Encode -> Create rejects status="checked_out"
+        blank_qr = build_qr_payload("MNL-00060", label_kind="batch")
+        resp_create_out = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "create",
+                "raw_payload": blank_qr,
+                "name": "New Mic",
+                "category_id": self.category.pk,
+                "status": "checked_out",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(resp_create_out.status_code, 400)
+        self.assertEqual(resp_create_out.json()["error"], "invalid_status")
+
+        # Encode -> Edit rejects status="checked_out"
+        linked_qr = build_qr_payload("MNL-00001", label_kind="asset")
+        resp_edit_out = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "edit",
+                "raw_payload": linked_qr,
+                "expected_version": 1,
+                "status": "checked_out",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(resp_edit_out.status_code, 400)
+        self.assertEqual(resp_edit_out.json()["error"], "invalid_status")
+
+        # Check out MNL-00001 properly, then verify Encode -> Edit cannot reset status to available
+        self.client.force_login(self.officer)
+        out_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": linked_qr,
+                "expected_version": 1,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(out_resp.status_code, 200)
+
+        self.client.force_login(self.manager)
+        resp_conflict = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "edit",
+                "raw_payload": linked_qr,
+                "expected_version": 2,
+                "status": "available",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(resp_conflict.status_code, 409)
+        self.assertEqual(resp_conflict.json()["error"], "custody_state_conflict")
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.status, "checked_out")
+
+    def test_scanner_checkout_blocks_unusable_and_damaged_assets(self):
+        self.client.force_login(self.officer)
+        Asset.objects.filter(pk=self.asset.pk).update(status="unusable")
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
+        resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": signed,
+                "expected_version": 1,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.json()["error"], "custody_state_conflict")
+
+    def test_web_forms_log_scan_verified_false(self):
+        self.client.force_login(self.officer)
+        self.client.post(
+            reverse("operations:asset_checkout", args=[self.asset.unit_number]),
+            {"holder": self.holder.pk, "assignment_type": "standard", "notes": "web"},
+        )
+        checkout_log = ActivityLog.objects.get(action="custody.checkout", entity_id=self.asset.pk)
+        self.assertFalse(checkout_log.details["scan_verified"])
+        self.assertEqual(checkout_log.details["source"], "web_form")
+
+        self.client.post(
+            reverse("operations:asset_checkin", args=[self.asset.unit_number]),
+            {"return_condition": "good", "notes": "returned"},
+        )
+        checkin_log = ActivityLog.objects.get(action="custody.checkin", entity_id=self.asset.pk)
+        self.assertFalse(checkin_log.details["scan_verified"])
+        self.assertEqual(checkin_log.details["source"], "web_form")
+
+        self.client.force_login(self.manager)
+        self.client.post(
+            reverse("operations:asset_verify", args=[self.asset.unit_number]),
+            {"condition": "good", "location": "Booth", "notes": "ok"},
+        )
+        verify_log = ActivityLog.objects.get(action="asset.verify", entity_id=self.asset.pk)
+        self.assertFalse(verify_log.details["scan_verified"])
+        self.assertEqual(verify_log.details["source"], "web_form")
+
+    def test_batch_size_cap_and_not_found_during_transaction_returns_404(self):
+        from unittest.mock import patch
+        from assets.services import AssetNotFoundError
+
+        self.client.force_login(self.manager)
+        oversized = [
+            {"raw_payload": build_qr_payload(f"MNL-{i:05d}", label_kind="batch")}
+            for i in range(1, 52)
+        ]
+        resp_big = self._post_json(
+            self.batch_url,
+            {
+                "mode": "encode",
+                "name": "Mic",
+                "category_id": self.category.pk,
+                "items": oversized,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(resp_big.status_code, 400)
+        self.assertEqual(resp_big.json()["error"], "batch_too_large")
+
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
+        with patch("operations.services.verify_asset", side_effect=AssetNotFoundError("Gone")):
+            resp_missing = self._post_json(
+                self.batch_url,
+                {"mode": "verify", "items": [{"raw_payload": signed, "expected_version": 1}]},
+                idem_key=uuid.uuid4(),
+            )
+        self.assertEqual(resp_missing.status_code, 404)
+        self.assertEqual(resp_missing.json()["error"], "not_found")

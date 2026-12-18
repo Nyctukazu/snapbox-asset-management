@@ -98,6 +98,7 @@ class User(AbstractBaseUser):
     )
     # Restricted account: can only view, never holds operational roles.
     is_viewer_only = models.BooleanField(default=False)
+    ban_reason = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     roles = models.ManyToManyField(
@@ -191,6 +192,33 @@ class User(AbstractBaseUser):
     def has_module_perms(self, app_label):
         return self.is_superadmin
 
+    def anonymize(self):
+        """Erase personal data in place while keeping append-only audit hashes intact."""
+        self.email = f"deleted-{self.pk}@erased.invalid"
+        self.first_name = "Deleted"
+        self.last_name = "User"
+        self.ban_reason = ""
+        self.is_active = False
+        self.account_status = self.STATUS_INACTIVE
+        self.is_viewer_only = True
+        self.session_version = uuid.uuid4()
+        self.set_unusable_password()
+        self.save(
+            update_fields=[
+                "email",
+                "first_name",
+                "last_name",
+                "ban_reason",
+                "is_active",
+                "account_status",
+                "is_viewer_only",
+                "session_version",
+                "password",
+            ]
+        )
+        self.user_roles.all().delete()
+        self.idempotency_keys.all().delete()
+
 
 class UserRole(models.Model):
     user = models.ForeignKey(
@@ -212,6 +240,10 @@ class UserRole(models.Model):
             raise ValidationError(
                 "Viewer-only accounts cannot be given roles."
             )
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.user} -> {self.role}"

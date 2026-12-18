@@ -21,7 +21,7 @@ class IdempotencyKey(models.Model):
     key = models.UUIDField()
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True,
-        on_delete=models.PROTECT, related_name='idempotency_keys',
+        on_delete=models.CASCADE, related_name='idempotency_keys',
     )
     # Plain integer, not a FK, so integrity does not depend on custody.
     holder_id = models.BigIntegerField(null=True, blank=True)

@@ -20,6 +20,15 @@ class Holder(models.Model):
     def __str__(self):
         return f'{self.first_name} {self.last_name} ({self.ministry})'
 
+    def anonymize(self):
+        """Erase personal data in place while preserving assignment history."""
+        self.first_name = "Deleted"
+        self.last_name = "Custodian"
+        self.email = f"deleted-holder-{self.pk}@erased.invalid"
+        self.contact_number = ""
+        self.ministry = ""
+        self.save(update_fields=["first_name", "last_name", "email", "contact_number", "ministry"])
+
 
 class Assignment(models.Model):
     asset = models.ForeignKey('assets.Asset', on_delete=models.PROTECT, related_name='assignments')

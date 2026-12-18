@@ -1,5 +1,5 @@
 from django import forms
-from .models import Category
+from .models import Category, validate_unit_number
 
 CONDITIONS = [("", "Not set"), ("good", "Good"), ("fair", "Fair"), ("needs_repair", "Needs repair"), ("damaged", "Damaged")]
 ASSET_STATUSES = [
@@ -19,7 +19,8 @@ class CategoryCreateForm(forms.ModelForm):
 
 
 class AssetEditForm(forms.Form):
-    model = forms.CharField(label="Name or model", max_length=50)
+    name = forms.CharField(label="Name", max_length=100)
+    model = forms.CharField(label="Model", max_length=50, required=False)
     category = forms.ChoiceField(label="Category")
     serial_number = forms.CharField(max_length=50, required=False)
     old_tag_number = forms.CharField(max_length=50, required=False)
@@ -55,6 +56,12 @@ class AssetCreateForm(AssetEditForm):
             "serial_number", "location", "warranty_expiry", "photo",
             "metadata", "old_tag_number", "status",
         ])
+
+    def clean_unit_number(self):
+        cleaned = (self.cleaned_data.get("unit_number") or "").strip()
+        if cleaned:
+            validate_unit_number(cleaned)
+        return cleaned
 
     def clean(self):
         cleaned_data = super().clean()

@@ -41,6 +41,6 @@ def activity_context(request, asset, db_asset):
         rows = []
         for entry in qs[:limit]:
             title, icon = ACTIONS.get(entry.action, (entry.action.replace('.', ' ').replace('_', ' ').capitalize(), '•'))
-            actor = (entry.user.full_name or entry.user.email) if entry.user_id else f'Holder #{entry.holder_id}'
+            actor = (entry.user.full_name or "Staff") if entry.user_id else f'Holder #{entry.holder_id}'
             rows.append(dict(title=title, icon=icon, when=entry.logged_at, actor=actor))
     return dict(activity_rows=rows, activity_total=total, activity_shown=len(rows), activity_next_page=page+1 if len(rows)<total and page<1000 else None)

@@ -1,24 +1,39 @@
-"""Transactional scan orchestration for the operations app.
+"""Transactional scan orchestration for all 5 scanner modes in `operations`.
 
 Coordinates:
-- HMAC verification on scan-gated actions (check-in, check-out, verify/audit)
-- Idempotency-Key claiming & replay via integrity.services
-- Domain writes via assets.services and custody.services inside transaction.atomic()
+- Constant-time HMAC verification via ``integrity.services``
+- Resolution states: ``linked`` | ``unlinked`` | ``invalid_signature`` | ``not_found``
+- Strict server-side RBAC:
+  - ``view``: all authenticated roles (read-only)
+  - ``encode``: Inventory Manager (and Super Admin)
+  - ``check-in`` / ``check-out``: Assignment Officer (and Super Admin), HMAC required
+  - ``verify``: Inventory Manager (and Super Admin), HMAC required
+- Smart custody mismatch prompts (check-in <-> check-out one-tap switch)
+- Idempotency-Key claiming & replay via ``integrity.services``
+- Domain writes via ``assets.services`` and ``custody.services`` inside ``transaction.atomic()``
 - Optimistic concurrency control (OCC) 409 conflict reporting
-- Hash-chained ActivityLog entries appended in the same transaction
+- Hash-chained ``ActivityLog`` entries appended in the same transaction
 """
 
 from dataclasses import dataclass
 
 from django.db import transaction
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from accounts.models import Role
 from assets.services import (
+    AssetAlreadyExistsError,
     AssetNotFoundError,
     AssetVersionConflictError,
+    LabelValidationError,
+    create_asset_for_label,
+    edit_asset_details,
+    link_label_to_asset,
+    list_categories,
+    parse_label_code,
     resolve_asset_by_code,
+    search_linkable_assets,
     verify_asset,
 )
 from custody.models import Holder
@@ -27,6 +42,7 @@ from custody.services import (
     checkin_asset,
     checkout_asset,
     get_active_assignment,
+    has_active_assignment,
 )
 from integrity.services import (
     IdempotencyConflictError,
@@ -40,11 +56,15 @@ from integrity.services import (
 from .models import QRLabel
 from .qr_tokens import ParsedQRPayload, parse_qr_payload, verify_qr_signature
 
-GATED_SCAN_MODES = frozenset({"check-in", "check-out", "verify"})
-BATCH_CAPABLE_MODES = frozenset({"check-in", "check-out", "verify"})
+GATED_SCAN_MODES = frozenset({"encode", "check-in", "check-out", "verify"})
+BATCH_CAPABLE_MODES = frozenset({"encode", "check-in", "check-out", "verify"})
 ALL_SCAN_MODES = frozenset({"view", "encode", "check-in", "check-out", "verify"})
 VALID_CONDITIONS = frozenset({"good", "fair", "needs_repair", "damaged"})
+NON_CUSTODY_STATUSES = frozenset({"available", "stored", "unusable"})
+VALID_STATUSES = frozenset({"available", "checked_out", "stored", "unusable"})
 VALID_ASSIGNMENT_TYPES = frozenset({"standard", "event", "long_term"})
+VALID_AUDIT_STATUSES = frozenset({"pass", "fail"})
+MAX_BATCH_ITEMS = 50
 
 
 class ScanOperationError(Exception):
@@ -98,15 +118,17 @@ def can_checkout_checkin(user) -> bool:
 
 
 def can_verify_asset(user) -> bool:
+    """Audit/verify in scanner is restricted to Inventory Manager (and Super Admin)."""
     return (
         user.is_authenticated
         and user.is_active
         and not user.is_viewer_only
-        and (user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER))
+        and (user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER))
     )
 
 
 def can_encode_label(user) -> bool:
+    """Encode (create/link/edit) is restricted to Inventory Manager (and Super Admin)."""
     return (
         user.is_authenticated
         and user.is_active
@@ -137,23 +159,51 @@ def check_mode_permission(user, mode: str) -> None:
         )
     if mode == "verify" and not can_verify_asset(user):
         raise ScanOperationError(
-            "You need the Inventory Manager or Assignment Officer role to audit/verify assets.",
+            "You need the Inventory Manager role to audit or verify assets.",
             status_code=403,
             code="permission_denied",
         )
     if mode == "encode" and not can_encode_label(user):
         raise ScanOperationError(
-            "You need the Inventory Manager role to encode QR labels.",
+            "You need the Inventory Manager role to encode or edit assets via QR.",
             status_code=403,
             code="permission_denied",
         )
+
+
+def allowed_actions_for_user(user, *, is_linked: bool, is_checked_out: bool) -> list[str]:
+    actions = []
+    if is_linked:
+        actions.append("view")
+    if can_encode_label(user):
+        actions.append("encode")
+    if is_linked and can_checkout_checkin(user):
+        actions.append("check-in" if is_checked_out else "check-out")
+    if is_linked and can_verify_asset(user):
+        actions.append("verify")
+    return actions
 
 
 def _format_status(value: str | None) -> str:
     return (value or "Not set").replace("_", " ").title()
 
 
-def serialize_asset_snapshot(asset, *, active_assignment=None, qr_label=None, verified_qr=False, raw_payload=""):
+def _is_official_label_code(code: str) -> bool:
+    try:
+        parse_label_code(code)
+        return True
+    except LabelValidationError:
+        return False
+
+
+def serialize_asset_snapshot(
+    asset,
+    *,
+    active_assignment=None,
+    qr_label=None,
+    verified_qr=False,
+    raw_payload="",
+):
     if active_assignment is None:
         active_assignment = get_active_assignment(asset)
     holder_data = None
@@ -167,12 +217,20 @@ def serialize_asset_snapshot(asset, *, active_assignment=None, qr_label=None, ve
     display_name = asset.name
     if not display_name or display_name == "Untitled Asset":
         display_name = asset.model or display_name
+    detail_url = ""
+    if asset.unit_number:
+        try:
+            detail_url = reverse("assets:asset_detail", args=[asset.unit_number])
+        except NoReverseMatch:
+            detail_url = ""
     return {
         "asset_id": asset.pk,
         "unit_number": asset.unit_number,
         "name": display_name,
         "model": asset.model or "",
         "category": asset.category.name if asset.category_id else "",
+        "category_id": asset.category_id,
+        "serial_number": asset.serial_number or "",
         "status": asset.status or "",
         "status_display": _format_status(asset.status),
         "condition": asset.condition or "",
@@ -181,10 +239,11 @@ def serialize_asset_snapshot(asset, *, active_assignment=None, qr_label=None, ve
         "version": asset.version,
         "last_verified_at": asset.last_verified_at.isoformat() if asset.last_verified_at else None,
         "active_holder": holder_data,
+        "is_checked_out": holder_data is not None,
         "label_code": qr_label.label_code if qr_label is not None else None,
         "verified_qr": verified_qr,
         "raw_payload": raw_payload,
-        "detail_url": reverse("assets:asset_detail", args=[asset.unit_number]) if asset.unit_number else "",
+        "detail_url": detail_url,
     }
 
 
@@ -195,15 +254,36 @@ class ResolvedScan:
     qr_label: QRLabel | None
     verified_qr: bool
     hmac_reason: str
+    is_official_blank: bool
 
 
-def _resolve_and_verify_scan(raw_payload: str | None, *, explicit_sig: str | None = None, require_hmac: bool = False) -> ResolvedScan:
-    parsed = parse_qr_payload(raw_payload, explicit_sig=explicit_sig)
+def _resolve_and_verify_scan(
+    raw_payload: str | None,
+    *,
+    explicit_sig: str | None = None,
+    require_hmac: bool = False,
+    reject_invalid_supplied_hmac: bool = True,
+    input_source: str = "manual",
+) -> ResolvedScan:
+    raw_text = (raw_payload or "").strip()
+    parsed = parse_qr_payload(raw_text, explicit_sig=explicit_sig)
     if not parsed.code:
+        if input_source == "qr" and raw_text:
+            preview = raw_text[:48] + ("..." if len(raw_text) > 48 else "")
+            raise ScanOperationError(
+                "QR code not accepted. This is not a valid SnapBox asset QR label.",
+                status_code=422,
+                code="unrecognized_qr",
+                extra={
+                    "resolution_state": "invalid_qr",
+                    "scanned_code": preview,
+                },
+            )
         raise ScanOperationError(
             "Enter an asset ID or scan a QR label first.",
             status_code=400,
             code="missing_code",
+            extra={"resolution_state": "not_found"},
         )
 
     qr_label = (
@@ -217,7 +297,10 @@ def _resolve_and_verify_scan(raw_payload: str | None, *, explicit_sig: str | Non
             f"QR label {qr_label.label_code} has been revoked and cannot be used.",
             status_code=403,
             code="revoked_label",
-            extra={"code": qr_label.label_code},
+            extra={
+                "resolution_state": "invalid_signature",
+                "code": qr_label.label_code,
+            },
         )
 
     asset = None
@@ -235,27 +318,48 @@ def _resolve_and_verify_scan(raw_payload: str | None, *, explicit_sig: str | Non
         parsed, expected_identifiers=expected_identifiers
     )
 
-    if require_hmac and not verified_qr:
+    # Reject invalid/tampered signatures whenever HMAC is required OR whenever a signature was supplied.
+    if not verified_qr and (require_hmac or (reject_invalid_supplied_hmac and parsed.signature)):
+        if input_source == "qr" and asset is None and qr_label is None and not parsed.signature and not _is_official_label_code(parsed.code):
+            preview = raw_text[:48] + ("..." if len(raw_text) > 48 else "")
+            raise ScanOperationError(
+                "QR code not accepted. This is not a valid SnapBox asset QR label.",
+                status_code=422,
+                code="unrecognized_qr",
+                extra={
+                    "resolution_state": "invalid_qr",
+                    "scanned_code": preview,
+                },
+            )
         if hmac_reason == "missing_hmac":
             msg = (
-                "This action requires scanning a signed QR asset label. "
-                "Manual asset IDs can only be used in View mode."
+                "QR code not accepted. This action requires scanning an official signed "
+                "SnapBox QR label (manual IDs only work in View mode)."
             )
         else:
             msg = (
-                "Invalid QR security signature. Re-scan the physical asset label "
-                "or replace the label if damaged."
+                "QR code not accepted: invalid security signature. Re-scan the physical "
+                "SnapBox label or reprint a replacement label if damaged."
             )
         raise ScanOperationError(
             msg,
             status_code=403,
             code=hmac_reason,
             extra={
+                "resolution_state": "invalid_signature",
                 "scanned_code": parsed.code,
                 "hmac_reason": hmac_reason,
                 "unit_number": asset.unit_number if asset is not None else parsed.code,
             },
         )
+
+    is_official_blank = (
+        asset is None
+        and (
+            qr_label is not None
+            or (verified_qr and _is_official_label_code(parsed.code))
+        )
+    )
 
     return ResolvedScan(
         parsed=parsed,
@@ -263,6 +367,7 @@ def _resolve_and_verify_scan(raw_payload: str | None, *, explicit_sig: str | Non
         qr_label=qr_label,
         verified_qr=verified_qr,
         hmac_reason=hmac_reason,
+        is_official_blank=is_official_blank,
     )
 
 
@@ -304,8 +409,44 @@ def _conflict_error_from_occ(exc: AssetVersionConflictError) -> ScanOperationErr
     )
 
 
-def resolve_scan_request(*, user, mode: str, raw_payload: str | None, explicit_sig: str | None = None) -> dict:
-    """Resolve a scanned QR tag or manual ID (read-only) for single or batch review."""
+def _link_qr_label_record_if_present(qr_label: QRLabel | None, asset) -> QRLabel | None:
+    if qr_label is None:
+        return None
+    label_locked = QRLabel.objects.select_for_update().get(pk=qr_label.pk)
+    if label_locked.revoked_at is not None:
+        raise ScanOperationError(
+            f"QR label {label_locked.label_code} has been revoked.",
+            status_code=403,
+            code="revoked_label",
+            extra={"resolution_state": "invalid_signature"},
+        )
+    if label_locked.asset_id is not None and label_locked.asset_id != asset.pk:
+        raise ScanOperationError(
+            f"QR label {label_locked.label_code} is already linked to another asset.",
+            status_code=409,
+            code="label_already_linked",
+        )
+    now = timezone.now()
+    QRLabel.objects.filter(asset=asset, revoked_at__isnull=True).exclude(
+        pk=label_locked.pk
+    ).update(revoked_at=now)
+    label_locked.asset = asset
+    label_locked.linked_at = now
+    label_locked.save(update_fields=["asset", "linked_at"])
+    return label_locked
+
+
+def resolve_scan_request(
+    *,
+    user,
+    mode: str,
+    raw_payload: str | None,
+    explicit_sig: str | None = None,
+    input_source: str = "manual",
+) -> dict:
+    """Resolve a scanned QR tag or manual ID into explicit state:
+    ``linked`` | ``unlinked`` | ``invalid_signature`` (403) | ``invalid_qr`` (422) | ``not_found`` (404).
+    """
     normalized_mode = normalize_scan_mode(mode)
     check_mode_permission(user, normalized_mode)
 
@@ -313,42 +454,360 @@ def resolve_scan_request(*, user, mode: str, raw_payload: str | None, explicit_s
         raw_payload,
         explicit_sig=explicit_sig,
         require_hmac=normalized_mode in GATED_SCAN_MODES,
+        input_source=input_source,
     )
 
-    if normalized_mode == "encode" and resolved.qr_label is not None and resolved.asset is None:
+    # 1. Unlinked official SnapBox blank label
+    if resolved.is_official_blank:
+        label_code = (
+            resolved.qr_label.label_code
+            if resolved.qr_label is not None
+            else resolved.parsed.code.strip().upper()
+        )
+        allowed = allowed_actions_for_user(user, is_linked=False, is_checked_out=False)
+        if normalized_mode == "view":
+            msg = f"Label {label_code} is not linked to any asset yet."
+        elif normalized_mode == "encode":
+            msg = f"Label {label_code} is unlinked. Create a new asset or link it to an existing one."
+        else:
+            msg = f"Label {label_code} is not linked to any asset yet. Encode it before running {normalized_mode.replace('-', ' ')}."
         return {
             "ok": True,
             "mode": normalized_mode,
+            "resolution_state": "unlinked",
             "unlinked_label": True,
-            "label_code": resolved.qr_label.label_code,
+            "label_code": label_code,
+            "label_kind": resolved.parsed.label_kind or "batch",
             "verified_qr": resolved.verified_qr,
             "hmac_reason": resolved.hmac_reason,
             "raw_payload": resolved.parsed.raw,
-            "message": f"Label {resolved.qr_label.label_code} is ready to link to an asset.",
+            "allowed_actions": allowed,
+            "can_encode": can_encode_label(user),
+            "message": msg,
         }
 
+    # 2. Unknown code (not linked & not an official signed blank label)
     if resolved.asset is None:
+        if input_source == "qr" and not resolved.verified_qr:
+            raw_preview = (raw_payload or "").strip()
+            preview = raw_preview[:48] + ("..." if len(raw_preview) > 48 else "")
+            raise ScanOperationError(
+                "QR code not accepted. This is not a valid SnapBox asset QR label.",
+                status_code=422,
+                code="unrecognized_qr",
+                extra={
+                    "resolution_state": "invalid_qr",
+                    "scanned_code": preview,
+                },
+            )
         raise ScanOperationError(
             f"No active asset found matching '{resolved.parsed.code}'.",
             status_code=404,
-            code="asset_not_found",
-            extra={"scanned_code": resolved.parsed.code},
+            code="not_found",
+            extra={
+                "resolution_state": "not_found",
+                "scanned_code": resolved.parsed.code,
+            },
         )
 
+    # 3. Linked asset
     snapshot = serialize_asset_snapshot(
         resolved.asset,
         qr_label=resolved.qr_label,
         verified_qr=resolved.verified_qr,
         raw_payload=resolved.parsed.raw,
     )
+    is_checked_out = snapshot["is_checked_out"]
+    allowed = allowed_actions_for_user(user, is_linked=True, is_checked_out=is_checked_out)
+
+    custody_mismatch = None
+    suggested_mode = None
+    mismatch_message = ""
+    if normalized_mode == "check-in" and not is_checked_out:
+        custody_mismatch = "not_checked_out"
+        suggested_mode = "check-out"
+        mismatch_message = (
+            f"{snapshot['unit_number']} is not currently checked out to anyone. "
+            "Switch to Check out mode to assign it."
+        )
+    elif normalized_mode == "check-out" and is_checked_out:
+        holder = snapshot["active_holder"]
+        holder_desc = holder["name"]
+        if holder.get("ministry"):
+            holder_desc = f"{holder_desc} ({holder['ministry']})"
+        custody_mismatch = "already_checked_out"
+        suggested_mode = "check-in"
+        mismatch_message = (
+            f"{snapshot['unit_number']} is already checked out to {holder_desc}. "
+            "Switch to Check in mode to record its return."
+        )
+
     return {
         "ok": True,
         "mode": normalized_mode,
+        "resolution_state": "linked",
         "asset": snapshot,
+        "label_kind": resolved.parsed.label_kind,
         "verified_qr": resolved.verified_qr,
         "hmac_reason": resolved.hmac_reason,
-        "message": f"Loaded {snapshot['unit_number']} (v{snapshot['version']}).",
+        "allowed_actions": allowed,
+        "custody_mismatch": custody_mismatch,
+        "suggested_mode": suggested_mode,
+        "mismatch_message": mismatch_message,
+        "message": mismatch_message or f"Loaded {snapshot['unit_number']} (v{snapshot['version']}).",
     }
+
+
+def _apply_encode_action(
+    *,
+    user,
+    resolved: ResolvedScan,
+    expected_version: int | None,
+    params: dict,
+    idem_key_str: str,
+) -> dict:
+    encode_op = (params.get("encode_op") or "").strip().lower()
+    if not encode_op:
+        if resolved.asset is not None:
+            encode_op = "edit"
+        elif params.get("target_asset_id") or params.get("target_unit_number") or params.get("unit_number"):
+            encode_op = "link"
+        else:
+            encode_op = "create"
+
+    label_code = (
+        resolved.qr_label.label_code
+        if resolved.qr_label is not None
+        else resolved.parsed.code.strip().upper()
+    )
+
+    if encode_op == "create":
+        if resolved.asset is not None:
+            raise ScanOperationError(
+                f"Label {label_code} is already linked to {resolved.asset.unit_number}.",
+                status_code=409,
+                code="label_already_linked",
+            )
+        if not resolved.is_official_blank:
+            raise ScanOperationError(
+                "Creating an asset via Encode requires scanning a valid SnapBox QR label.",
+                status_code=403,
+                code="invalid_hmac",
+                extra={"resolution_state": "invalid_signature"},
+            )
+        create_condition = (params.get("condition") or "good").strip()
+        if create_condition not in VALID_CONDITIONS:
+            raise ScanOperationError(
+                f"Invalid condition '{create_condition}'.",
+                status_code=400,
+                code="invalid_condition",
+            )
+        create_status = (params.get("status") or "available").strip()
+        if create_status not in NON_CUSTODY_STATUSES:
+            raise ScanOperationError(
+                "New assets cannot be created with 'checked_out' status. Use Check out instead.",
+                status_code=400,
+                code="invalid_status",
+            )
+        try:
+            asset = create_asset_for_label(
+                unit_number=label_code,
+                name=params.get("name", ""),
+                category_id=params.get("category_id"),
+                model=params.get("model", ""),
+                location=params.get("location", ""),
+                condition=create_condition,
+                serial_number=params.get("serial_number", ""),
+                status=create_status,
+            )
+        except AssetAlreadyExistsError as exc:
+            raise ScanOperationError(str(exc), status_code=409, code="label_already_linked") from exc
+        except ValueError as exc:
+            raise ScanOperationError(str(exc), status_code=400, code="validation_error") from exc
+
+        linked_label = _link_qr_label_record_if_present(resolved.qr_label, asset)
+        log_activity(
+            action="asset.register",
+            entity="asset",
+            entity_id=asset.pk,
+            user=user,
+            role=acting_role(user, Role.INVENTORY_MANAGER),
+            details={
+                "unit_number": asset.unit_number,
+                "name": asset.name,
+                "model": asset.model or "",
+                "category": asset.category.name if asset.category_id else "",
+                "label_code": label_code,
+                "scan_verified": resolved.verified_qr,
+                "idempotency_key": idem_key_str,
+                "version": asset.version,
+            },
+        )
+        snapshot = serialize_asset_snapshot(
+            asset,
+            qr_label=linked_label,
+            verified_qr=resolved.verified_qr,
+            raw_payload=resolved.parsed.raw,
+        )
+        return {
+            "action": "encode.create",
+            "asset": snapshot,
+            "message": f"Created and linked {asset.unit_number} ({asset.name}).",
+        }
+
+    if encode_op == "link":
+        if resolved.asset is not None:
+            raise ScanOperationError(
+                f"Label {label_code} is already linked to {resolved.asset.unit_number}.",
+                status_code=409,
+                code="label_already_linked",
+            )
+        if not resolved.is_official_blank:
+            raise ScanOperationError(
+                "Linking requires scanning a valid SnapBox QR label.",
+                status_code=403,
+                code="invalid_hmac",
+                extra={"resolution_state": "invalid_signature"},
+            )
+        target_asset_id = params.get("target_asset_id")
+        target_code = (params.get("target_unit_number") or params.get("unit_number") or "").strip()
+        if target_asset_id:
+            try:
+                asset_pk = int(target_asset_id)
+            except (TypeError, ValueError) as exc:
+                raise ScanOperationError(
+                    "Invalid target asset selection.",
+                    status_code=400,
+                    code="invalid_target_asset",
+                ) from exc
+        elif target_code:
+            target = resolve_asset_by_code(target_code)
+            if target is None:
+                raise ScanOperationError(
+                    f"No active asset found matching '{target_code}'.",
+                    status_code=404,
+                    code="not_found",
+                )
+            asset_pk = target.pk
+        else:
+            raise ScanOperationError(
+                "Select an existing asset to link this QR label to.",
+                status_code=400,
+                code="missing_target_asset",
+            )
+
+        try:
+            locked_asset, previous_code = link_label_to_asset(
+                asset_id=asset_pk,
+                label_code=label_code,
+                expected_version=expected_version,
+            )
+        except AssetAlreadyExistsError as exc:
+            raise ScanOperationError(str(exc), status_code=409, code="label_already_linked") from exc
+        except ValueError as exc:
+            raise ScanOperationError(str(exc), status_code=400, code="validation_error") from exc
+
+        linked_label = _link_qr_label_record_if_present(resolved.qr_label, locked_asset)
+        log_activity(
+            action="label.encode",
+            entity="asset",
+            entity_id=locked_asset.pk,
+            user=user,
+            role=acting_role(user, Role.INVENTORY_MANAGER),
+            details={
+                "unit_number": locked_asset.unit_number,
+                "previous_unit_number": previous_code,
+                "label_code": label_code,
+                "scan_verified": resolved.verified_qr,
+                "idempotency_key": idem_key_str,
+                "version": locked_asset.version,
+            },
+        )
+        snapshot = serialize_asset_snapshot(
+            locked_asset,
+            qr_label=linked_label,
+            verified_qr=resolved.verified_qr,
+            raw_payload=resolved.parsed.raw,
+        )
+        return {
+            "action": "encode.link",
+            "asset": snapshot,
+            "message": f"Linked label {label_code} to {locked_asset.name} (v{locked_asset.version}).",
+        }
+
+    if encode_op == "edit":
+        if resolved.asset is None:
+            raise ScanOperationError(
+                f"Label {label_code} is not linked to an asset yet.",
+                status_code=404,
+                code="not_found",
+            )
+        condition = (params.get("condition") or "").strip() or None
+        if condition is not None and condition not in VALID_CONDITIONS:
+            raise ScanOperationError(f"Invalid condition '{condition}'.", status_code=400, code="invalid_condition")
+        status = (params.get("status") or "").strip() or None
+        if status is not None:
+            if status == "checked_out" or status not in NON_CUSTODY_STATUSES:
+                raise ScanOperationError(
+                    "Status cannot be set to checked out via Encode edit. Use Check out instead.",
+                    status_code=400,
+                    code="invalid_status",
+                )
+            if has_active_assignment(resolved.asset.pk, lock=True):
+                raise ScanOperationError(
+                    "Cannot change status of a checked-out asset via Encode edit. Check it in first.",
+                    status_code=409,
+                    code="custody_state_conflict",
+                )
+
+        try:
+            locked_asset = edit_asset_details(
+                asset_id=resolved.asset.pk,
+                expected_version=expected_version,
+                name=params.get("name"),
+                model=params.get("model"),
+                category_id=params.get("category_id"),
+                location=params.get("location"),
+                condition=condition,
+                serial_number=params.get("serial_number"),
+                status=status,
+            )
+        except ValueError as exc:
+            raise ScanOperationError(str(exc), status_code=400, code="validation_error") from exc
+
+        log_activity(
+            action="asset.update",
+            entity="asset",
+            entity_id=locked_asset.pk,
+            user=user,
+            role=acting_role(user, Role.INVENTORY_MANAGER),
+            details={
+                "unit_number": locked_asset.unit_number,
+                "name": locked_asset.name,
+                "location": locked_asset.location or "",
+                "condition": locked_asset.condition or "",
+                "scan_verified": resolved.verified_qr,
+                "idempotency_key": idem_key_str,
+                "version": locked_asset.version,
+            },
+        )
+        snapshot = serialize_asset_snapshot(
+            locked_asset,
+            qr_label=resolved.qr_label,
+            verified_qr=resolved.verified_qr,
+            raw_payload=resolved.parsed.raw,
+        )
+        return {
+            "action": "encode.edit",
+            "asset": snapshot,
+            "message": f"Updated {locked_asset.unit_number} (v{locked_asset.version}).",
+        }
+
+    raise ScanOperationError(
+        f"Unsupported encode operation '{encode_op}'.",
+        status_code=400,
+        code="invalid_encode_op",
+    )
 
 
 def _apply_asset_action(
@@ -362,87 +821,20 @@ def _apply_asset_action(
 ) -> dict:
     """Execute one domain write + ActivityLog append inside an open transaction.atomic()."""
     if mode == "encode":
-        target_code = (params.get("unit_number") or params.get("target_unit_number") or "").strip()
-        if resolved.qr_label is None:
-            raise ScanOperationError(
-                f"'{resolved.parsed.code}' is not a registered pre-printed QR label.",
-                status_code=404,
-                code="label_not_found",
-            )
-        if not target_code:
-            raise ScanOperationError(
-                "Provide a target asset ID to link this QR label.",
-                status_code=400,
-                code="missing_target_asset",
-            )
-        target_asset = resolve_asset_by_code(target_code)
-        if target_asset is None:
-            raise ScanOperationError(
-                f"No active asset found matching '{target_code}'.",
-                status_code=404,
-                code="asset_not_found",
-            )
-        label_locked = QRLabel.objects.select_for_update().get(pk=resolved.qr_label.pk)
-        if label_locked.revoked_at is not None:
-            raise ScanOperationError(
-                f"QR label {label_locked.label_code} has been revoked.",
-                status_code=403,
-                code="revoked_label",
-            )
-        if label_locked.asset_id is not None and label_locked.asset_id != target_asset.pk:
-            raise ScanOperationError(
-                f"QR label {label_locked.label_code} is already linked to another asset.",
-                status_code=409,
-                code="label_already_linked",
-            )
-        # Verify asset version and bump version when linking label.
-        from assets.services import update_asset_state
-
-        locked_asset = update_asset_state(
-            asset_id=target_asset.pk,
-            expected_version=expected_version,
-        )
-        now = timezone.now()
-        # Revoke any previous active label on this asset before linking the new one.
-        QRLabel.objects.filter(
-            asset=locked_asset, revoked_at__isnull=True
-        ).exclude(pk=label_locked.pk).update(revoked_at=now)
-        label_locked.asset = locked_asset
-        label_locked.linked_at = now
-        label_locked.save(update_fields=["asset", "linked_at"])
-
-        log_activity(
-            action="label.encode",
-            entity="asset",
-            entity_id=locked_asset.pk,
+        return _apply_encode_action(
             user=user,
-            role=acting_role(user, Role.INVENTORY_MANAGER),
-            details={
-                "unit_number": locked_asset.unit_number,
-                "label_code": label_locked.label_code,
-                "scan_verified": resolved.verified_qr,
-                "idempotency_key": idem_key_str,
-                "version": locked_asset.version,
-            },
+            resolved=resolved,
+            expected_version=expected_version,
+            params=params,
+            idem_key_str=idem_key_str,
         )
-        snapshot = serialize_asset_snapshot(
-            locked_asset,
-            qr_label=label_locked,
-            verified_qr=resolved.verified_qr,
-            raw_payload=resolved.parsed.raw,
-        )
-        return {
-            "action": "encode",
-            "asset": snapshot,
-            "message": f"Linked label {label_locked.label_code} to {locked_asset.unit_number}.",
-        }
 
     if resolved.asset is None:
         raise ScanOperationError(
             f"No active asset found matching '{resolved.parsed.code}'.",
             status_code=404,
-            code="asset_not_found",
-            extra={"scanned_code": resolved.parsed.code},
+            code="not_found",
+            extra={"resolution_state": "not_found", "scanned_code": resolved.parsed.code},
         )
 
     if mode == "check-out":
@@ -488,7 +880,6 @@ def _apply_asset_action(
             details={
                 "unit_number": locked.unit_number,
                 "holder_id": holder.pk,
-                "holder_name": f"{holder.first_name} {holder.last_name}".strip(),
                 "assignment_type": assignment_type,
                 "scan_verified": True,
                 "idempotency_key": idem_key_str,
@@ -553,6 +944,13 @@ def _apply_asset_action(
         }
 
     if mode == "verify":
+        audit_status = (params.get("audit_status") or "pass").strip().lower()
+        if audit_status not in VALID_AUDIT_STATUSES:
+            raise ScanOperationError(
+                f"Invalid audit status '{audit_status}'. Expected 'pass' or 'fail'.",
+                status_code=400,
+                code="invalid_audit_status",
+            )
         condition = (params.get("condition") or "").strip() or None
         if condition is not None and condition not in VALID_CONDITIONS:
             raise ScanOperationError(
@@ -568,15 +966,17 @@ def _apply_asset_action(
             expected_version=expected_version,
             condition=condition,
             location=location,
+            audit_status=audit_status,
         )
         log_activity(
             action="asset.verify",
             entity="asset",
             entity_id=locked.pk,
             user=user,
-            role=acting_role(user, Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER),
+            role=acting_role(user, Role.INVENTORY_MANAGER),
             details={
                 "unit_number": locked.unit_number,
+                "audit_status": audit_status,
                 "condition": locked.condition or "",
                 "location": locked.location or "",
                 "notes": notes,
@@ -591,10 +991,12 @@ def _apply_asset_action(
             verified_qr=True,
             raw_payload=resolved.parsed.raw,
         )
+        outcome_label = "PASSED" if audit_status == "pass" else "FAILED"
         return {
             "action": "verify",
+            "audit_status": audit_status,
             "asset": snapshot,
-            "message": f"Verified {locked.unit_number} in place (v{locked.version}).",
+            "message": f"Audit {outcome_label} for {locked.unit_number} (v{locked.version}).",
         }
 
     raise ScanOperationError(
@@ -614,10 +1016,7 @@ def execute_single_scan_action(
     expected_version=None,
     params: dict | None = None,
 ) -> tuple[int, dict, bool]:
-    """Execute a single-scan mutation atomically with HMAC, idempotency, OCC, and ActivityLog.
-
-    Returns ``(status_code, response_body, is_replay)``.
-    """
+    """Execute a single-scan mutation atomically with HMAC, idempotency, OCC, and ActivityLog."""
     try:
         idem_uuid = parse_idempotency_key(idempotency_key_raw)
     except InvalidIdempotencyKeyError as exc:
@@ -634,7 +1033,6 @@ def execute_single_scan_action(
 
     parsed_version = _parse_expected_version(expected_version)
 
-    # Enforce HMAC gate BEFORE writing IdempotencyKey or opening mutation lock.
     resolved = _resolve_and_verify_scan(
         raw_payload,
         explicit_sig=explicit_sig,
@@ -676,16 +1074,30 @@ def execute_single_scan_action(
     except AssetVersionConflictError as exc:
         raise _conflict_error_from_occ(exc) from exc
     except CustodyStateError as exc:
+        extra = {
+            "unit_number": resolved.asset.unit_number if resolved.asset else resolved.parsed.code,
+        }
+        if normalized_mode == "check-out" and resolved.asset is not None:
+            active = get_active_assignment(resolved.asset)
+            extra["custody_mismatch"] = "already_checked_out"
+            extra["suggested_mode"] = "check-in"
+            if active is not None:
+                extra["active_holder"] = {
+                    "id": active.holder_id,
+                    "name": f"{active.holder.first_name} {active.holder.last_name}".strip(),
+                    "ministry": active.holder.ministry,
+                }
+        elif normalized_mode == "check-in":
+            extra["custody_mismatch"] = "not_checked_out"
+            extra["suggested_mode"] = "check-out"
         raise ScanOperationError(
             str(exc),
             status_code=409,
             code="custody_state_conflict",
-            extra={
-                "unit_number": resolved.asset.unit_number if resolved.asset else resolved.parsed.code,
-            },
+            extra=extra,
         ) from exc
     except AssetNotFoundError as exc:
-        raise ScanOperationError(str(exc), status_code=404, code="asset_not_found") from exc
+        raise ScanOperationError(str(exc), status_code=404, code="not_found") from exc
 
 
 def execute_batch_scan_action(
@@ -696,14 +1108,8 @@ def execute_batch_scan_action(
     items: list[dict],
     params: dict | None = None,
 ) -> tuple[int, dict, bool]:
-    """Execute a batch-scan mutation atomically across all queued items.
-
-    - All items MUST pass HMAC verification before any write runs (403 otherwise).
-    - If any item hits an OCC version conflict or custody state conflict, the
-      entire transaction rolls back (409) and returns fresh state for conflicting
-      items so the user can reload and retry cleanly.
-    - Duplicate Idempotency-Key replays the stored batch response with zero
-      duplicate writes or duplicate ActivityLog entries.
+    """Execute an atomic batch commit for ``encode`` (similar-asset creation),
+    ``check-in``, ``check-out``, or ``verify``.
     """
     try:
         idem_uuid = parse_idempotency_key(idempotency_key_raw)
@@ -713,7 +1119,7 @@ def execute_batch_scan_action(
     normalized_mode = normalize_scan_mode(mode)
     if normalized_mode not in BATCH_CAPABLE_MODES:
         raise ScanOperationError(
-            f"Batch scanning is supported for check-in, check-out, and verify (not '{normalized_mode}').",
+            f"Batch scanning is supported for encode, check-in, check-out, and verify (not '{normalized_mode}').",
             status_code=400,
             code="unsupported_batch_mode",
         )
@@ -721,12 +1127,139 @@ def execute_batch_scan_action(
 
     if not isinstance(items, list) or not items:
         raise ScanOperationError(
-            "Scan at least one asset before submitting a batch.",
+            "Scan at least one asset or label before submitting a batch.",
             status_code=400,
             code="empty_batch",
         )
+    if len(items) > MAX_BATCH_ITEMS:
+        raise ScanOperationError(
+            f"A batch can contain at most {MAX_BATCH_ITEMS} items.",
+            status_code=400,
+            code="batch_too_large",
+            extra={"max_batch_items": MAX_BATCH_ITEMS},
+        )
 
-    # Pre-validate and verify HMAC for every item before opening write lock.
+    shared_params = dict(params or {})
+
+    # Special batch mode: Encode -> create multiple similar assets from queued unlinked QR labels
+    if normalized_mode == "encode":
+        prepared_encode: list[ResolvedScan] = []
+        hmac_failures = []
+        already_linked = []
+        seen_codes = set()
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                raise ScanOperationError(
+                    f"Batch item #{idx + 1} must be an object.",
+                    status_code=400,
+                    code="invalid_batch_item",
+                )
+            raw_payload = item.get("raw_payload") or item.get("code") or ""
+            explicit_sig = item.get("sig")
+            try:
+                resolved = _resolve_and_verify_scan(
+                    raw_payload,
+                    explicit_sig=explicit_sig,
+                    require_hmac=True,
+                )
+            except ScanOperationError as exc:
+                if exc.status_code == 403:
+                    hmac_failures.append(
+                        {
+                            "index": idx,
+                            "code": exc.extra.get("scanned_code") or raw_payload,
+                            "error": exc.code,
+                            "message": exc.message,
+                        }
+                    )
+                    continue
+                raise
+
+            if resolved.asset is not None:
+                already_linked.append(
+                    {
+                        "unit_number": resolved.asset.unit_number,
+                        "error": "label_already_linked",
+                        "message": f"{resolved.asset.unit_number} is already linked to an active asset.",
+                    }
+                )
+                continue
+            if not resolved.is_official_blank:
+                hmac_failures.append(
+                    {
+                        "index": idx,
+                        "code": resolved.parsed.code,
+                        "error": "invalid_label_code",
+                        "message": f"'{resolved.parsed.code}' is not a valid SnapBox label code.",
+                    }
+                )
+                continue
+            code_key = resolved.parsed.code.strip().upper()
+            if code_key in seen_codes:
+                continue
+            seen_codes.add(code_key)
+            prepared_encode.append(resolved)
+
+        if hmac_failures:
+            raise ScanOperationError(
+                f"{len(hmac_failures)} label(s) failed QR security verification.",
+                status_code=403,
+                code="invalid_hmac",
+                extra={"resolution_state": "invalid_signature", "failed_items": hmac_failures},
+            )
+
+        action_name = "scanner.batch.encode"
+        try:
+            with transaction.atomic():
+                idem_record, is_replay = claim_idempotency_key(
+                    key=idem_uuid,
+                    action=action_name,
+                    user=user,
+                )
+                if is_replay:
+                    body = dict(idem_record.response_body or {})
+                    body["replayed"] = True
+                    return idem_record.response_status or 200, body, True
+
+                if already_linked:
+                    raise _BatchAbort(
+                        ScanOperationError(
+                            f"{len(already_linked)} scanned label(s) are already linked to existing assets.",
+                            status_code=409,
+                            code="label_already_linked",
+                            extra={"conflicts": already_linked},
+                        )
+                    )
+
+                created_results = []
+                encode_params = {**shared_params, "encode_op": "create", "serial_number": ""}
+                for resolved in prepared_encode:
+                    item_result = _apply_encode_action(
+                        user=user,
+                        resolved=resolved,
+                        expected_version=None,
+                        params=encode_params,
+                        idem_key_str=str(idem_uuid),
+                    )
+                    created_results.append(item_result)
+
+                response_body = {
+                    "ok": True,
+                    "mode": "encode",
+                    "replayed": False,
+                    "idempotency_key": str(idem_uuid),
+                    "processed_count": len(created_results),
+                    "items": created_results,
+                    "message": f"Created and linked {len(created_results)} asset(s) from unlinked QR labels.",
+                }
+                store_idempotency_response(idem_record, status_code=200, body=response_body)
+                return 200, response_body, False
+        except _BatchAbort as abort:
+            raise abort.error from abort
+        except IdempotencyConflictError as exc:
+            raise ScanOperationError(str(exc), status_code=409, code="idempotency_conflict") from exc
+
+    # Existing linked-asset batch modes: check-in, check-out, verify
     prepared = []
     hmac_failures = []
     seen_asset_ids = set()
@@ -765,13 +1298,13 @@ def execute_batch_scan_action(
             raise ScanOperationError(
                 f"No active asset found matching '{resolved.parsed.code}'.",
                 status_code=404,
-                code="asset_not_found",
-                extra={"scanned_code": resolved.parsed.code, "index": idx},
+                code="not_found",
+                extra={"resolution_state": "not_found", "scanned_code": resolved.parsed.code, "index": idx},
             )
         if resolved.asset.pk in seen_asset_ids:
-            continue  # Deduplicate identical assets within the same batch payload
+            continue
         seen_asset_ids.add(resolved.asset.pk)
-        prepared.append((resolved, expected_version))
+        prepared.append((resolved, expected_version, item))
 
     if hmac_failures:
         raise ScanOperationError(
@@ -781,14 +1314,12 @@ def execute_batch_scan_action(
             ),
             status_code=403,
             code="invalid_hmac",
-            extra={"failed_items": hmac_failures},
+            extra={"resolution_state": "invalid_signature", "failed_items": hmac_failures},
         )
 
-    # Lock in deterministic asset PK order to avoid cross-request deadlocks.
-    prepared.sort(key=lambda pair: pair[0].asset.pk)
+    prepared.sort(key=lambda triple: triple[0].asset.pk)
 
     action_name = f"scanner.batch.{normalized_mode}"
-    shared_params = params or {}
     try:
         with transaction.atomic():
             idem_record, is_replay = claim_idempotency_key(
@@ -802,14 +1333,18 @@ def execute_batch_scan_action(
                 return idem_record.response_status or 200, body, True
 
             results = []
-            for resolved, expected_version in prepared:
+            for resolved, expected_version, item_overrides in prepared:
+                item_params = {**shared_params}
+                for key in ("audit_status", "condition", "location", "notes"):
+                    if item_overrides.get(key) not in (None, ""):
+                        item_params[key] = item_overrides[key]
                 try:
                     item_result = _apply_asset_action(
                         user=user,
                         mode=normalized_mode,
                         resolved=resolved,
                         expected_version=expected_version,
-                        params=shared_params,
+                        params=item_params,
                         idem_key_str=str(idem_uuid),
                     )
                 except AssetVersionConflictError as exc:
@@ -823,6 +1358,15 @@ def execute_batch_scan_action(
                         }
                     ]
                     raise _BatchAbort(conflict_err) from exc
+                except AssetNotFoundError as exc:
+                    raise _BatchAbort(
+                        ScanOperationError(
+                            str(exc),
+                            status_code=404,
+                            code="not_found",
+                            extra={"unit_number": resolved.asset.unit_number},
+                        )
+                    ) from exc
                 except CustodyStateError as exc:
                     raise _BatchAbort(
                         ScanOperationError(
@@ -858,3 +1402,13 @@ def execute_batch_scan_action(
         raise abort.error from abort
     except IdempotencyConflictError as exc:
         raise ScanOperationError(str(exc), status_code=409, code="idempotency_conflict") from exc
+
+
+def get_encode_options(*, user, query: str = "") -> dict:
+    """Return categories and linkable assets for Inventory Manager encode flows."""
+    check_mode_permission(user, "encode")
+    return {
+        "ok": True,
+        "categories": list_categories(),
+        "assets": search_linkable_assets(query=query),
+    }

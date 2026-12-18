@@ -9,6 +9,7 @@ urlpatterns = [
     path("labels/pdf/", label_views.labels_pdf, name="labels_pdf"),
     path("labels/", label_views.labels_page, name="labels"),
     path("asset/add/", views.asset_create, name="asset_create"),
+    path("asset/<str:code>/photo/", views.asset_photo, name="asset_photo"),
     path("asset/<str:code>/edit/", views.asset_edit, name="asset_edit"),
     path("inventory/", views.inventory, name="inventory"),
     path("asset/<str:code>/", views.asset_detail, name="asset_detail"),

@@ -1,9 +1,11 @@
 from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
 from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
 from django.db.models import F, Q
 from django.utils import timezone
 from accounts.models import Role
+from integrity.services import log_activity
 from .models import Category
 from .forms import CONDITIONS, AssetCreateForm, AssetEditForm, CategoryCreateForm
 from .label_display import label_context
@@ -11,10 +13,11 @@ from .repair_display import repair_context
 from .activity_display import activity_context
 from urllib.parse import urlencode
 from uuid import uuid4
+import mimetypes
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, get_object_or_404
-from django.http import Http404
-from django.urls import reverse
+from django.http import FileResponse, Http404
+from django.urls import NoReverseMatch, reverse
 from django.views.decorators.http import require_safe
 from .models import Asset
 from custody.views import sample_mode, sample_records, SAMPLE_ASSETS
@@ -44,7 +47,11 @@ def person(holder):
     return dict(pk=holder.pk, name=f'{holder.first_name} {holder.last_name}', initials=(holder.first_name[:1]+holder.last_name[:1]).upper(), ministry=holder.ministry)
 
 def present(code, name, category, status, condition=None, current=None, past=None, **extra):
-    return dict(code=code, name=name, category=category, status=status or '', condition=condition or '', get_status_display=label(status), get_condition_display=label(condition), get_absolute_url=reverse('assets:asset_detail', args=[code]), current=current, past=past or [], custodian_name=current['holder']['name'] if current else '', **extra)
+    try:
+        detail_url = reverse('assets:asset_detail', args=[code])
+    except NoReverseMatch:
+        detail_url = reverse('assets:inventory')
+    return dict(code=code, name=name, category=category, status=status or '', condition=condition or '', get_status_display=label(status), get_condition_display=label(condition), get_absolute_url=detail_url, current=current, past=past or [], custodian_name=current['holder']['name'] if current else '', **extra)
 
 def base_samples(request):
     for holder in sample_records(request):
@@ -89,10 +96,16 @@ def can_edit_asset(request):
     user = request.user
     return user.is_authenticated and user.is_active and not user.is_viewer_only and (sample_mode() or user.has_role(Role.INVENTORY_MANAGER))
 
+
+def _inventory_acting_role(user):
+    roles = user._role_cache()
+    by_name = {role.name: role for role in roles}
+    return by_name.get(Role.INVENTORY_MANAGER) or by_name.get(Role.SUPER_ADMIN)
+
 def real_asset(asset):
     current, past = None, []
     for a in asset.assignments.select_related('holder','assigned_by').order_by('-assigned_at','-pk'):
-        row = dict(holder=person(a.holder), assigned_at=a.assigned_at, returned_at=a.returned_at, condition=a.return_condition, assigned_by=str(a.assigned_by))
+        row = dict(holder=person(a.holder), assigned_at=a.assigned_at, returned_at=a.returned_at, condition=a.return_condition, assigned_by=(a.assigned_by.full_name or "Staff"))
         if a.returned_at is None:
             current = row
         else:
@@ -100,6 +113,12 @@ def real_asset(asset):
     name = asset.name
     if not name or name == "Untitled Asset":
         name = asset.model or name
+    photo_url = None
+    if asset.photo and asset.unit_number:
+        try:
+            photo_url = reverse("assets:asset_photo", args=[asset.unit_number])
+        except NoReverseMatch:
+            photo_url = None
     return present(
         asset.unit_number,
         name,
@@ -109,7 +128,7 @@ def real_asset(asset):
         current,
         past,
         model=asset.model,
-        photo_url=asset.photo.url if asset.photo else None,
+        photo_url=photo_url,
         location=asset.location,
         last_verified_at=asset.last_verified_at,
         serial_number=asset.serial_number,
@@ -268,7 +287,16 @@ def asset_create(request):
     )
     category_form = CategoryCreateForm(request.POST if is_category_post else None)
     if is_category_post and category_form.is_valid():
-        category = category_form.save()
+        with transaction.atomic():
+            category = category_form.save()
+            log_activity(
+                action="category.create",
+                entity="category",
+                entity_id=category.pk,
+                user=request.user,
+                role=_inventory_acting_role(request.user),
+                details={"name": category.name},
+            )
         return redirect(
             f"{reverse('assets:asset_create')}?{urlencode({'category': category.pk})}"
         )
@@ -291,7 +319,7 @@ def asset_create(request):
         duplicate = (
             any(asset["code"].casefold() == code.casefold() for asset in samples(request))
             if demo
-            else Asset.objects.filter(unit_number__iexact=code).exists()
+            else Asset.objects.filter(unit_number__iexact=code, is_archived=False).exists()
         )
         if demo and data["photo"]:
             form.add_error("photo", "Photo uploads are not saved in preview mode.")
@@ -316,21 +344,34 @@ def asset_create(request):
             request.session["asset_sample_additions"] = additions
             return redirect("assets:asset_detail", code=code)
         else:
-            asset = Asset.objects.create(
-                unit_number=code,
-                name=data["name"].strip() or data["model"].strip(),
-                model=data["model"].strip() or None,
-                category_id=int(data["category"]),
-                status=data["status"],
-                condition=data["condition"] or None,
-                photo=data["photo"] or None,
-                metadata=data["metadata"],
-                serial_number=data["serial_number"].strip() or None,
-                old_tag_number=data["old_tag_number"].strip() or None,
-                location=data["location"].strip() or None,
-                warranty_expiry=data["warranty_expiry"],
-            )
-            return redirect("assets:asset_detail", code=asset.unit_number)
+            try:
+                with transaction.atomic():
+                    asset = Asset.objects.create(
+                        unit_number=code,
+                        name=data["name"].strip() or data["model"].strip(),
+                        model=data["model"].strip() or None,
+                        category_id=int(data["category"]),
+                        status=data["status"],
+                        condition=data["condition"] or None,
+                        photo=data["photo"] or None,
+                        metadata=data["metadata"],
+                        serial_number=data["serial_number"].strip() or None,
+                        old_tag_number=data["old_tag_number"].strip() or None,
+                        location=data["location"].strip() or None,
+                        warranty_expiry=data["warranty_expiry"],
+                    )
+                    log_activity(
+                        action="asset.register",
+                        entity="asset",
+                        entity_id=asset.pk,
+                        user=request.user,
+                        role=_inventory_acting_role(request.user),
+                        details={"unit_number": asset.unit_number, "source": "web_form"},
+                    )
+            except IntegrityError:
+                form.add_error("unit_number", "An asset with this ID already exists.")
+            else:
+                return redirect("assets:asset_detail", code=asset.unit_number)
 
     return render(request, "assets/asset_create.html", {
         "form": form,
@@ -402,9 +443,14 @@ def asset_detail(request, code):
         is_real_asset
         and request.user.is_active
         and not request.user.is_viewer_only
+        and (request.user.is_superadmin or request.user.has_role(Role.INVENTORY_MANAGER))
+    )
+    can_report_problem = (
+        is_real_asset
+        and request.user.is_active
+        and not request.user.is_viewer_only
         and (request.user.is_superadmin or request.user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER))
     )
-    can_report_problem = can_verify_asset
 
     context = {
         "asset": asset,
@@ -461,7 +507,7 @@ def asset_edit(request, code):
         choices = [(str(c.pk), c.name) for c in Category.objects.all()]
         category = str(db_asset.category_id)
     initial = {k: asset.get(k) for k in ("serial_number", "old_tag_number", "location", "condition", "warranty_expiry")}
-    initial.update(model=asset["name"], category=category)
+    initial.update(name=asset["name"], model=asset.get("model") or "", category=category)
     tab = request.GET.get("tab", "custody")
     if tab not in ("custody", "repairs", "activity", "label"):
         tab = "custody"
@@ -473,14 +519,42 @@ def asset_edit(request, code):
     form = AssetEditForm(request.POST if request.method == "POST" else None, initial=initial, categories=choices)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data.copy()
+        for text_key in ("name", "model", "serial_number", "old_tag_number", "location"):
+            data[text_key] = (data.get(text_key) or "").strip()
         if demo:
-            data["name"] = data.pop("model")
             data["warranty_expiry"] = data["warranty_expiry"].isoformat() if data["warranty_expiry"] else None
             edits = request.session.get("asset_sample_edits", {}).copy()
             edits[code] = data
             request.session["asset_sample_edits"] = edits
         else:
             data["category_id"] = int(data.pop("category"))
-            Asset.objects.filter(pk=db_asset.pk, is_archived=False).update(**data, version=F("version")+1)
+            for nullable_key in ("model", "serial_number", "old_tag_number", "location", "condition"):
+                if not data.get(nullable_key):
+                    data[nullable_key] = None
+            with transaction.atomic():
+                Asset.objects.filter(pk=db_asset.pk, is_archived=False).update(**data, version=F("version")+1)
+                log_activity(
+                    action="asset.update",
+                    entity="asset",
+                    entity_id=db_asset.pk,
+                    user=request.user,
+                    role=_inventory_acting_role(request.user),
+                    details={"unit_number": db_asset.unit_number, "source": "web_form"},
+                )
         return redirect(cancel_url)
     return render(request, "assets/asset_edit.html", {"asset": asset, "form": form, "cancel_url": cancel_url, "active_nav": "inventory"})
+
+
+@login_required
+@require_safe
+def asset_photo(request, code):
+    db_asset = get_object_or_404(Asset, unit_number=code, is_archived=False)
+    if not db_asset.photo or not db_asset.photo.storage.exists(db_asset.photo.name):
+        raise Http404("Photo not found")
+    guessed, _ = mimetypes.guess_type(db_asset.photo.name)
+    content_type = guessed if guessed and guessed.startswith("image/") else "application/octet-stream"
+    response = FileResponse(db_asset.photo.open("rb"), content_type=content_type)
+    response["Cache-Control"] = "private, max-age=300"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Disposition"] = "inline"
+    return response

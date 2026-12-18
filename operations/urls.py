@@ -8,6 +8,7 @@ urlpatterns = [
     path("scanner/action/", views.scanner_action, name="scanner_action"),
     path("scanner/batch/", views.scanner_batch, name="scanner_batch"),
     path("scanner/holders/", views.scanner_holders, name="scanner_holders"),
+    path("scanner/encode-options/", views.scanner_encode_options, name="scanner_encode_options"),
     path("asset/<str:code>/checkout/", views.asset_checkout, name="asset_checkout"),
     path("asset/<str:code>/checkin/", views.asset_checkin, name="asset_checkin"),
     path("asset/<str:code>/verify/", views.asset_verify, name="asset_verify"),
