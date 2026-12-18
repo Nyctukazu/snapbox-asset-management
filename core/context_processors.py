@@ -1,7 +1,8 @@
 from django.db.models import Q
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 
 from assets.models import Asset
+from integrity.services import can_view_activity
 
 
 def build_user_notifications(request):
@@ -23,11 +24,15 @@ def build_user_notifications(request):
         if notif_id in cleared_ids:
             continue
         reason = (asset.condition or asset.status or "attention").replace("_", " ").title()
+        try:
+            url = reverse("assets:asset_detail", args=[asset.unit_number])
+        except NoReverseMatch:
+            url = reverse("assets:inventory")
         items.append({
             "id": notif_id,
             "title": f"{asset.model} ({asset.unit_number}) needs attention",
             "time": reason,
-            "url": reverse("assets:asset_detail", args=[asset.unit_number]),
+            "url": url,
         })
     return items
 
@@ -37,4 +42,5 @@ def notifications_context(request):
     return {
         "notifications": items,
         "unread_notifications": len(items),
+        "can_view_activity": can_view_activity(getattr(request, "user", None)),
     }

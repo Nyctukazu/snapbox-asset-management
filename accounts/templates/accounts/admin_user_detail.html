@@ -137,7 +137,7 @@
         {% if can_manage_accounts %}
           <section class="admin-user-card-detail" aria-labelledby="account-actions-title">
             <h2 id="account-actions-title">Account actions</h2>
-            {% if not is_self and account.account_status != "pending" %}
+            {% if can_act_on_account and account.account_status != "pending" %}
               <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="force_sign_out">
@@ -168,8 +168,10 @@
                 </details>
               {% endif %}
               <p class="admin-user-card-detail__footnote">Banning blocks sign-in right away and asks for a reason. Actions are recorded in the audit log.</p>
-            {% else %}
+            {% elif is_self %}
               <p class="admin-user-card-detail__footnote">You cannot perform account actions on your own account.</p>
+            {% elif target_is_protected_admin %}
+              <p class="admin-user-card-detail__footnote">Only a Super Admin can perform account actions on administrator accounts.</p>
             {% endif %}
           </section>
         {% endif %}

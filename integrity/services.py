@@ -25,6 +25,8 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils.crypto import constant_time_compare, salted_hmac
 
+from accounts.models import Role
+
 from .models import ActivityLog, IdempotencyKey
 
 QR_TOKEN_VERSION = "SBX1"
@@ -372,3 +374,24 @@ def log_activity(*, action, entity, entity_id, user=None, role=None,
         action=action, entity=entity, entity_id=entity_id,
         user=user, role=role, holder_id=holder_id, details=details,
     )
+
+
+def can_view_activity(user) -> bool:
+    return (
+        bool(user)
+        and user.is_authenticated
+        and user.is_active
+        and not user.is_viewer_only
+        and (
+            user.can_enter_admin_mode
+            or user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER)
+        )
+    )
+
+
+def can_view_account_activity(user) -> bool:
+    return bool(user) and user.is_authenticated and user.can_enter_admin_mode
+
+
+def can_export_activity(user) -> bool:
+    return can_view_account_activity(user)

@@ -11,9 +11,11 @@ TODO: swap each "#" for the real {% url %} once those pages exist.
     {% include "core/partials/icon.html" with name="inventory" size=24 %}<span>Inventory</span>
   </a>
   <span class="bottom-nav__gap" aria-hidden="true"></span>
+  {% if can_view_activity %}
   <a href="{% url 'integrity:activity' %}" class="bottom-nav__item{% if active_nav == 'activity' %} is-active{% endif %}">
     {% include "core/partials/icon.html" with name="activity" size=24 %}<span>Activity</span>
   </a>
+  {% endif %}
   <a href="{% url 'core:menu' %}" class="bottom-nav__item{% if active_nav == 'menu' %} is-active{% endif %}">
     {% include "core/partials/icon.html" with name="menu" size=24 %}<span>Menu</span>
   </a>

@@ -59,7 +59,9 @@
     <div class="quick__grid">
       <a href="{% url 'assets:inventory' %}" class="qa">{% include "core/partials/icon.html" with name="inventory" size=24 %}<span>Inventory</span></a>
       <a href="{% url 'custody:custodian' %}" class="qa">{% include "core/partials/icon.html" with name="users" size=24 %}<span>Custodians</span></a>
+      {% if can_view_activity %}
       <a href="{% url 'integrity:activity' %}" class="qa">{% include "core/partials/icon.html" with name="activity" size=24 %}<span>Activity</span></a>
+      {% endif %}
       {% if can_use_admin_mode %}
       <a href="{% url 'accounts:admin_enter' %}" class="qa qa--admin">{% include "core/partials/icon.html" with name="admin" size=24 %}<span>Admin Mode</span></a>
       {% endif %}
@@ -70,7 +72,7 @@
   <section class="card card--audit home__audit" aria-labelledby="audit-title">
     <div class="card__head">
       <h2 class="h3" id="audit-title">Audit coverage</h2>
-      <a href="{% url 'integrity:activity' %}" class="audit__link">Audit log →</a>
+      {% if can_view_activity %}<a href="{% url 'integrity:activity' %}" class="audit__link">Audit log →</a>{% endif %}
     </div>
     <div class="audit__stat">
       <p class="big">{{ audit.percent }}%</p>
@@ -168,7 +170,7 @@
     </div>
 
     <section class="panel" id="panel-recent" role="tabpanel" aria-labelledby="tab-recent">
-      <header class="panel__head"><h2>Recent Activity</h2><a href="{% url 'integrity:activity' %}">View all</a></header>
+      <header class="panel__head"><h2>Recent Activity</h2>{% if can_view_activity %}<a href="{% url 'integrity:activity' %}">View all</a>{% endif %}</header>
       {% for entry in recent_activity %}
       <article class="activity">
         <p class="activity__time">{{ entry.time }}</p>
@@ -177,7 +179,7 @@
         <div class="custodian">
           <span class="avatar">{{ entry.custodian.initials }}</span>
           <span class="custodian__info"><strong>{{ entry.custodian.name }}</strong>
-            <span class="muted">{{ entry.custodian.email }}</span><span>{{ entry.custodian.meta }}</span></span>
+            {% if entry.custodian.email %}<span class="muted">{{ entry.custodian.email }}</span>{% endif %}<span>{{ entry.custodian.meta }}</span></span>
         </div>
         <hr class="divider divider--inset">
         {% endif %}
@@ -190,7 +192,7 @@
     </section>
 
     <section class="panel" id="panel-audit" role="tabpanel" aria-labelledby="tab-audit" hidden>
-      <header class="panel__head"><h2>Audit Activity</h2><a href="{% url 'integrity:activity' %}?filter=assets">View all</a></header>
+      <header class="panel__head"><h2>Audit Activity</h2>{% if can_view_activity %}<a href="{% url 'integrity:activity' %}?filter=assets">View all</a>{% endif %}</header>
       {% for entry in audit_activity %}
       <article class="activity">
         <p class="activity__time">{{ entry.time }}</p>

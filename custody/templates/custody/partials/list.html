@@ -50,21 +50,25 @@
 
         </div>
 
+        {% if can_view_contact %}
         <span class="custodian-card__email">
             {{ c.email }}
         </span>
+        {% endif %}
 
         <div class="custodian-card__meta">
 
             <span class="custodian-card__ministry">{{ c.ministry }}</span>
 
-            {% if c.ministry and c.phone %}
-                <span class="custodian-card__separator" aria-hidden="true">
-                    ·
-                </span>
-            {% endif %}
+            {% if can_view_contact and c.phone %}
+                {% if c.ministry %}
+                    <span class="custodian-card__separator" aria-hidden="true">
+                        ·
+                    </span>
+                {% endif %}
 
-            <span class="custodian-card__phone">{{ c.phone }}</span>
+                <span class="custodian-card__phone">{{ c.phone }}</span>
+            {% endif %}
 
         </div>
 

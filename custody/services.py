@@ -5,9 +5,20 @@ All functions assume the caller has opened ``transaction.atomic()``.
 
 from django.utils import timezone
 
+from accounts.models import Role
 from assets.services import lock_asset_for_update
 
 from .models import Assignment
+
+
+def can_view_holder_contact(user) -> bool:
+    return (
+        bool(user)
+        and user.is_authenticated
+        and user.is_active
+        and not user.is_viewer_only
+        and (user.can_enter_admin_mode or user.has_role(Role.ASSIGNMENT_OFFICER))
+    )
 
 
 class CustodyStateError(Exception):
@@ -21,6 +32,13 @@ def get_active_assignment(asset):
         .filter(asset=asset, returned_at__isnull=True)
         .first()
     )
+
+
+def has_active_assignment(asset_id, *, lock=False) -> bool:
+    qs = Assignment.objects.filter(asset_id=asset_id, returned_at__isnull=True)
+    if lock:
+        qs = qs.select_for_update()
+    return qs.exists()
 
 
 def checkout_asset(
@@ -38,6 +56,14 @@ def checkout_asset(
         asset=locked, returned_at__isnull=True
     ).exists():
         raise CustodyStateError("This asset is already checked out.")
+    if locked.status in ("unusable", "stored"):
+        raise CustodyStateError(
+            f"This asset is marked '{locked.status.replace('_', ' ')}' and cannot be checked out."
+        )
+    if locked.condition == "damaged":
+        raise CustodyStateError(
+            "This asset is damaged and cannot be checked out until repaired."
+        )
 
     assignment = Assignment.objects.create(
         asset=locked,

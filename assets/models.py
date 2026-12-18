@@ -1,4 +1,27 @@
+import re
+
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
+
+UNIT_NUMBER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+RESERVED_UNIT_NUMBERS = frozenset({"add"})
+
+
+def validate_unit_number(value):
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return
+    if not UNIT_NUMBER_RE.fullmatch(cleaned):
+        raise ValidationError(
+            "Asset ID may only contain letters, numbers, dots, underscores, and hyphens."
+        )
+    if cleaned.casefold() in RESERVED_UNIT_NUMBERS:
+        raise ValidationError(
+            f"'{cleaned}' is a reserved Asset ID and cannot be used."
+        )
+
 
 class Category(models.Model):
     name = models.CharField(max_length=50, unique=True)
@@ -15,7 +38,12 @@ class Category(models.Model):
 class Asset(models.Model):
     name = models.CharField(max_length=100, default="Untitled Asset")
     photo = models.ImageField(upload_to="assets/photos/", null=True, blank=True)
-    unit_number = models.CharField(max_length=50, null=True, blank=True)
+    unit_number = models.CharField(
+        max_length=50,
+        null=True,
+        blank=True,
+        validators=[validate_unit_number],
+    )
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='assets')
     model = models.CharField(max_length=50, null=True, blank=True)
     serial_number = models.CharField(max_length=50, null=True, blank=True)
@@ -34,6 +62,13 @@ class Asset(models.Model):
         db_table = 'assets'
         indexes = [
             models.Index(fields=['status'], name='idx_assets_status'),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("unit_number"),
+                condition=Q(is_archived=False) & Q(unit_number__isnull=False) & ~Q(unit_number=""),
+                name="uq_active_asset_unit_number_ci",
+            ),
         ]
 
     def __str__(self):

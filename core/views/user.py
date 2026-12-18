@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from assets.models import Asset
 from core.context_processors import build_user_notifications
 from custody.models import Holder
+from custody.services import can_view_holder_contact
 from integrity.models import ActivityLog
 
 
@@ -182,7 +183,7 @@ def _status_breakdown(available, checked_out, attention, total):
     }
 
 
-def _build_activity_entries(logs):
+def _build_activity_entries(logs, *, show_contact=False):
     logs = list(logs)
     asset_ids = {log.entity_id for log in logs if log.entity == "asset"}
     holder_ids = {
@@ -204,17 +205,22 @@ def _build_activity_entries(logs):
         if holder is not None:
             full_name = f"{holder.first_name} {holder.last_name}".strip()
             initials = f"{holder.first_name[:1]}{holder.last_name[:1]}".upper() or "SB"
-            meta_parts = [p for p in (holder.ministry, holder.contact_number) if p]
+            if show_contact:
+                meta_parts = [p for p in (holder.ministry, holder.contact_number) if p]
+                email = holder.email
+            else:
+                meta_parts = [holder.ministry] if holder.ministry else []
+                email = ""
             custodian = {
                 "initials": initials,
                 "name": full_name,
-                "email": holder.email,
+                "email": email,
                 "meta": " · ".join(meta_parts),
             }
 
         actor_name = ""
         if log.user_id and log.user is not None:
-            actor_name = log.user.full_name or log.user.email
+            actor_name = log.user.full_name or "Staff"
         base_title = ACTION_LABELS.get(
             log.action, log.action.replace(".", " ").replace("_", " ").capitalize()
         )
@@ -286,12 +292,21 @@ def home(request):
         for a in attention_qs.order_by("-created_at", "unit_number")[:5]
     ]
 
-    recent_logs = ActivityLog.objects.select_related("user").order_by("-logged_at", "-pk")[:5]
+    recent_logs = (
+        ActivityLog.objects.select_related("user")
+        .exclude(
+            Q(entity="account")
+            | Q(action__startswith="account.")
+            | Q(action__startswith="auth.")
+        )
+        .order_by("-logged_at", "-pk")[:5]
+    )
     audit_logs = (
         ActivityLog.objects.select_related("user")
         .filter(action__in=("asset.verify", "asset.audit"))
         .order_by("-logged_at", "-pk")[:5]
     )
+    show_contact = can_view_holder_contact(user)
 
     context = {
         "active_nav": "home",
@@ -313,8 +328,8 @@ def home(request):
         "verification_due": verification_due,
         "verification_total": verification_total,
         "needs_attention": needs_attention,
-        "recent_activity": _build_activity_entries(recent_logs),
-        "audit_activity": _build_activity_entries(audit_logs),
+        "recent_activity": _build_activity_entries(recent_logs, show_contact=show_contact),
+        "audit_activity": _build_activity_entries(audit_logs, show_contact=show_contact),
     }
     return render(request, "core/home.html", context)
 

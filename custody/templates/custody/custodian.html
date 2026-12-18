@@ -74,7 +74,7 @@
             <label class="sr-only" for="custodian-search">Search custodians</label>
             <div class="inv-search-row">
               <input id="custodian-search" type="search" name="q" value="{{ query }}"
-                     placeholder="Name, email, ministry or phone">
+                     placeholder="{% if can_view_contact %}Name, email, ministry or phone{% else %}Name or ministry{% endif %}">
               <button type="submit">Search</button>
               </div>
           </form>
@@ -179,10 +179,12 @@
         {% if selected_custodian.ministry %}<span>{{ selected_custodian.ministry }}</span>{% endif %}
       </div>
     </div>
+    {% if can_view_contact %}
     <dl>
       <div><dt>Email</dt><dd>{{ selected_custodian.email|default:"—" }}</dd></div>
       <div><dt>Phone</dt><dd>{{ selected_custodian.phone|default:"—" }}</dd></div>
     </dl>
+    {% endif %}
   </section>
 
   <section class="custodian-details__stats" aria-label="Custodian asset summary">

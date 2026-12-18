@@ -31,12 +31,14 @@
         {% include "core/partials/icon.html" with name="users" size=24 %}
         <span>Custodians</span>
       </a>
+      {% if can_view_activity %}
       <a href="{% url 'integrity:activity' %}"
          class="desktop-nav__tab{% if active_nav == 'activity' %} is-active{% endif %}"
          {% if active_nav == 'activity' %}aria-current="page"{% endif %}>
         {% include "core/partials/icon.html" with name="activity" size=24 %}
         <span>Activity</span>
       </a>
+      {% endif %}
     </nav>
 
     <div class="desktop-nav__right">
@@ -49,9 +51,9 @@
         </button>
         <input
           id="activity-search-input" type="search" name="q" value="{{ query|default:'' }}"
-          placeholder="{% if active_nav == 'activity' %}Search activity logs{% elif active_nav == 'custodian' or active_nav == 'custodians' %}Search custodians by name, email, ministry{% else %}Search asset ID, model, location, custodian{% endif %}"
+          placeholder="{% if active_nav == 'activity' %}Search activity logs{% elif active_nav == 'custodian' or active_nav == 'custodians' %}Search custodians by name or ministry{% else %}Search asset ID, model, location, custodian{% endif %}"
           autocomplete="off"
-          aria-label="{% if active_nav == 'activity' %}Search activity logs{% elif active_nav == 'custodian' or active_nav == 'custodians' %}Search custodians by name, email, ministry{% else %}Search asset ID, model, location, custodian{% endif %}"
+          aria-label="{% if active_nav == 'activity' %}Search activity logs{% elif active_nav == 'custodian' or active_nav == 'custodians' %}Search custodians by name or ministry{% else %}Search asset ID, model, location, custodian{% endif %}"
           {% if active_nav == 'activity' %}
           hx-get="{% url 'integrity:activity' %}"
           hx-trigger="input changed delay:250ms, search"

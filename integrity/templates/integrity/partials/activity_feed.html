@@ -93,6 +93,7 @@
         hx-swap="outerHTML"
         hx-push-url="true"
       >Assets</a>
+      {% if can_view_account_activity %}
       <a
         href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;filter=accounts{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
         class="timeline-filter-pill{% if filter_mode == 'accounts' %} is-active{% endif %}"
@@ -101,6 +102,7 @@
         hx-swap="outerHTML"
         hx-push-url="true"
       >Accounts</a>
+      {% endif %}
     </nav>
   </div>
 

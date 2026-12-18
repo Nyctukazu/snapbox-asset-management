@@ -50,6 +50,7 @@
                 {{ holder.ministry }}
             </p>
 
+            {% if can_view_contact %}
             <div class="custodian-profile__contacts">
 
                 <div class="custodian-contact">
@@ -77,6 +78,7 @@
                 </div>
 
             </div>
+            {% endif %}
 
             <!-- Enabled in the next development phase -->
 

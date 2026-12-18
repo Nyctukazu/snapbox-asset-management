@@ -17,12 +17,14 @@
       <h1 class="activity__title">Activity</h1>
       <p class="activity__subtitle">Review asset, custodian, and account activity across your workspace.</p>
     </div>
+    {% if can_export_activity %}
     <a
       href="{% url 'integrity:activity' %}?date={{ selected_date_iso }}&amp;export=csv{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if filter_mode != 'all' %}&amp;filter={{ filter_mode }}{% endif %}"
       class="btn-outline btn-pill activity__export-btn"
       id="activity-export-btn"
       data-export-base="{% url 'integrity:activity' %}"
     >Export activity</a>
+    {% endif %}
   </header>
 
   <div id="activity-date-and-feed">
