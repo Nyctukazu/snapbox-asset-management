@@ -17,13 +17,14 @@
       <h2 class="user-menu__heading">ACCOUNT</h2>
       <ul class="user-menu__list">
         <li>
-          <a class="user-menu__link{% if active_nav == 'profile' %} is-active{% endif %}" href="#manage-profile"
-            data-inline-panel-target="inline-profile-panel" title="Manage Profile">
+          <a class="user-menu__link{% if active_nav == 'profile' %} is-active{% endif %}"
+             href="#manage-profile"
+             data-inline-panel-target="inline-profile-panel"
+             title="Manage Profile">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -34,15 +35,15 @@
         </li>
         <li>
           <a class="user-menu__link{% if active_nav == 'security' %} is-active{% endif %}"
-            href="{{ u_security|default:'#security' }}" data-inline-panel-target="inline-security-panel"
-            title="Password &amp; Security">
+             href="{{ u_security|default:'#security' }}"
+             data-inline-panel-target="inline-security-panel"
+             title="Password &amp; Security">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                <path d="M3 3v5h5" />
-                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-                <path d="M16 16h5v5" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                <path d="M3 3v5h5"/>
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                <path d="M16 16h5v5"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -53,14 +54,14 @@
         </li>
         <li>
           <a class="user-menu__link{% if active_nav == 'notifications' %} is-active{% endif %}"
-            href="{{ u_notifications|default:'#notifications' }}" data-inline-panel-target="inline-notifications-panel"
-            title="Manage Notifications">
+             href="{{ u_notifications|default:'#notifications' }}"
+             data-inline-panel-target="inline-notifications-panel"
+             title="Manage Notifications">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                <path d="M15.5 11.5l3-3 1.5 1.5-3 3H15.5v-1.5z" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                <path d="M15.5 11.5l3-3 1.5 1.5-3 3H15.5v-1.5z"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -76,13 +77,14 @@
       <h2 class="user-menu__heading">WORK TOOLS</h2>
       <ul class="user-menu__list">
         <li>
-          <a class="user-menu__link{% if active_nav == 'labels' %} is-active{% endif %}" href="#manage-labels"
-            data-inline-panel-target="inline-labels-panel" title="Manage Labels">
+          <a class="user-menu__link{% if active_nav == 'labels' %} is-active{% endif %}"
+             href="#manage-labels"
+             data-inline-panel-target="inline-labels-panel"
+             title="Manage Labels">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
-                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -93,15 +95,15 @@
         </li>
         <li>
           <a class="user-menu__link{% if active_nav == 'reports' %} is-active{% endif %}"
-            href="{{ u_reports|default:'#export-reports' }}" data-inline-panel-target="inline-reports-panel"
-            title="Export Reports">
+             href="{{ u_reports|default:'#export-reports' }}"
+             data-inline-panel-target="inline-reports-panel"
+             title="Export Reports">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <path d="M9 15h6" />
-                <path d="M13 13l2 2-2 2" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <path d="M9 15h6"/>
+                <path d="M13 13l2 2-2 2"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -112,13 +114,13 @@
         </li>
         <li>
           <a class="user-menu__link{% if active_nav == 'locations' %} is-active{% endif %}"
-            href="{{ u_locations|default:'#manage-locations' }}" data-inline-panel-target="inline-locations-panel"
-            title="Manage Locations">
+             href="{{ u_locations|default:'#manage-locations' }}"
+             data-inline-panel-target="inline-locations-panel"
+             title="Manage Locations">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                <circle cx="12" cy="10" r="3" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -135,14 +137,14 @@
       <ul class="user-menu__list">
         <li>
           <a class="user-menu__link{% if active_nav == 'about' %} is-active{% endif %}"
-            href="{{ u_about|default:'#about-snapbox' }}" data-inline-panel-target="inline-about-panel"
-            title="About Us">
+             href="{{ u_about|default:'#about-snapbox' }}"
+             data-inline-panel-target="inline-about-panel"
+             title="About Us">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="4" width="16" height="16" rx="4" />
-                <line x1="12" y1="11" x2="12" y2="16" />
-                <circle cx="12" cy="8" r="0.8" fill="currentColor" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="16" height="16" rx="4"/>
+                <line x1="12" y1="11" x2="12" y2="16"/>
+                <circle cx="12" cy="8" r="0.8" fill="currentColor"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -153,13 +155,13 @@
         </li>
         <li>
           <a class="user-menu__link{% if active_nav == 'privacy' %} is-active{% endif %}"
-            href="{{ u_privacy|default:'#privacy-policy' }}" data-inline-panel-target="inline-privacy-panel"
-            title="Privacy Policy">
+             href="{{ u_privacy|default:'#privacy-policy' }}"
+             data-inline-panel-target="inline-privacy-panel"
+             title="Privacy Policy">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="4" width="16" height="16" rx="4" />
-                <path d="M12 8l4 1.8v3c0 2.4-1.7 4.4-4 5.2-2.3-.8-4-2.8-4-5.2v-3L12 8z" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="16" height="16" rx="4"/>
+                <path d="M12 8l4 1.8v3c0 2.4-1.7 4.4-4 5.2-2.3-.8-4-2.8-4-5.2v-3L12 8z"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -170,13 +172,14 @@
         </li>
         <li>
           <a class="user-menu__link{% if active_nav == 'help' %} is-active{% endif %}"
-            href="{{ u_help|default:'#help-center' }}" data-inline-panel-target="inline-help-panel" title="Help Center">
+             href="{{ u_help|default:'#help-center' }}"
+             data-inline-panel-target="inline-help-panel"
+             title="Help Center">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="4" width="16" height="16" rx="4" />
-                <path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.2-2.4 3.7" />
-                <circle cx="12" cy="17" r="0.8" fill="currentColor" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="16" height="16" rx="4"/>
+                <path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.2-2.4 3.7"/>
+                <circle cx="12" cy="17" r="0.8" fill="currentColor"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -194,13 +197,13 @@
       <ul class="user-menu__list">
         <li>
           <a class="user-menu__link{% if active_nav == 'admin' %} is-active{% endif %}"
-            href="{{ u_admin|default:'#admin-mode' }}" title="Enter Admin Mode">
+             href="{{ u_admin|default:'#admin-mode' }}"
+             title="Enter Admin Mode">
             <span class="user-menu__icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <circle cx="12" cy="10" r="2.2" />
-                <path d="M8.5 16c.8-1.5 2-2.2 3.5-2.2s2.7.7 3.5 2.2" />
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <circle cx="12" cy="10" r="2.2"/>
+                <path d="M8.5 16c.8-1.5 2-2.2 3.5-2.2s2.7.7 3.5 2.2"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -217,13 +220,15 @@
 
   {% if user.is_authenticated %}
   <div class="user-menu__footer">
-    <a href="#manage-profile" data-inline-panel-target="inline-profile-panel" class="user-menu__profile"
-      title="Manage Profile">
+    <a href="#manage-profile"
+       data-inline-panel-target="inline-profile-panel"
+       class="user-menu__profile"
+       title="Manage Profile">
       <div class="user-menu__avatar" aria-hidden="true">
         {% if user.avatar %}
-        <img src="{{ user.avatar.url }}" alt="">
+          <img src="{{ user.avatar.url }}" alt="">
         {% else %}
-        {{ user.initials }}
+          {{ user.initials }}
         {% endif %}
       </div>
       <div class="user-menu__identity">
@@ -234,11 +239,10 @@
     <form method="post" action="{{ u_logout|default:'#' }}" class="user-menu__logout">
       {% csrf_token %}
       <button type="submit" class="user-menu__signout-icon" title="Sign Out" aria-label="Sign Out">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
-          <path d="M15 8l4 4-4 4" />
-          <line x1="9" y1="12" x2="19" y2="12" />
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/>
+          <path d="M15 8l4 4-4 4"/>
+          <line x1="9" y1="12" x2="19" y2="12"/>
         </svg>
       </button>
     </form>
@@ -249,8 +253,7 @@
 {% if user.is_authenticated %}
 <div id="inline-settings-root" data-user-initials="{{ user.initials }}">
   <!-- ==================== LOCATION ADD / EDIT MODAL ==================== -->
-  <div class="inline-loc-modal" id="inline-loc-form-modal" role="dialog" aria-modal="true"
-    aria-labelledby="inline-loc-modal-title" hidden>
+  <div class="inline-loc-modal" id="inline-loc-form-modal" role="dialog" aria-modal="true" aria-labelledby="inline-loc-modal-title" hidden>
     <div class="inline-loc-modal__backdrop" data-close-loc-modal></div>
     <div class="inline-loc-modal__dialog">
       <div class="inline-loc-modal__head">
@@ -259,10 +262,9 @@
           <h2 class="inline-loc-modal__title" id="inline-loc-modal-title">Add location</h2>
         </div>
         <button type="button" class="inline-loc-modal__close" data-close-loc-modal aria-label="Close modal">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-            stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
         </button>
       </div>
@@ -279,8 +281,7 @@
         </div>
 
         <div class="inline-loc-modal__actions">
-          <button type="button" class="inline-profile__btn inline-profile__btn--outline"
-            data-close-loc-modal>Cancel</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--outline" data-close-loc-modal>Cancel</button>
           <button type="submit" class="inline-profile__btn inline-profile__btn--primary">Save location</button>
         </div>
       </form>
@@ -288,34 +289,29 @@
   </div>
 
   <!-- ==================== LOCATION DELETE CONFIRMATION MODAL ==================== -->
-  <div class="inline-loc-modal" id="inline-loc-delete-modal" role="dialog" aria-modal="true"
-    aria-labelledby="inline-loc-delete-title" hidden>
+  <div class="inline-loc-modal" id="inline-loc-delete-modal" role="dialog" aria-modal="true" aria-labelledby="inline-loc-delete-title" hidden>
     <div class="inline-loc-modal__backdrop" data-close-loc-modal></div>
     <div class="inline-loc-modal__dialog inline-loc-modal__dialog--delete">
       <span class="inline-loc-modal__warn-badge" aria-hidden="true">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-          <line x1="12" y1="9" x2="12" y2="13" />
-          <line x1="12" y1="17" x2="12.01" y2="17" />
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
         </svg>
       </span>
 
       <h2 class="inline-loc-modal__delete-title" id="inline-loc-delete-title">Delete location?</h2>
-      <p class="inline-loc-modal__delete-desc" id="inline-loc-delete-desc">This removes the location. Any assets
-        assigned to it will need a new location.</p>
+      <p class="inline-loc-modal__delete-desc" id="inline-loc-delete-desc">This removes the location. Any assets assigned to it will need a new location.</p>
 
       <div class="inline-loc-modal__delete-actions">
-        <button type="button" class="inline-profile__btn inline-profile__btn--outline"
-          data-close-loc-modal>Cancel</button>
+        <button type="button" class="inline-profile__btn inline-profile__btn--outline" data-close-loc-modal>Cancel</button>
         <button type="button" class="inline-loc-modal__delete-btn" id="inline-loc-confirm-delete">Delete</button>
       </div>
     </div>
   </div>
 
   <!-- ==================== ENTER ADMIN MODE 2-STEP MODAL ==================== -->
-  <div class="inline-loc-modal" id="inline-admin-modal" role="dialog" aria-modal="true"
-    aria-labelledby="inline-admin-modal-title" hidden>
+  <div class="inline-loc-modal" id="inline-admin-modal" role="dialog" aria-modal="true" aria-labelledby="inline-admin-modal-title" hidden>
     <div class="inline-loc-modal__backdrop" data-close-admin-modal></div>
     <div class="inline-loc-modal__dialog inline-admin-modal__dialog">
       <!-- Top Row: Stepper + Close Button -->
@@ -327,10 +323,9 @@
         </div>
 
         <button type="button" class="inline-loc-modal__close" data-close-admin-modal aria-label="Close modal">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-            stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
         </button>
       </div>
@@ -345,9 +340,13 @@
 
         <div class="inline-profile__field inline-admin-modal__field">
           <label class="inline-profile__label" for="inline_admin_password">Password</label>
-          <input type="password" id="inline_admin_password" name="password"
-            class="inline-profile__input inline-admin-modal__input" placeholder="Enter your password"
-            autocomplete="current-password" required>
+          <input type="password"
+                 id="inline_admin_password"
+                 name="password"
+                 class="inline-profile__input inline-admin-modal__input"
+                 placeholder="Enter your password"
+                 autocomplete="current-password"
+                 required>
         </div>
 
         <div class="inline-admin-modal__callout">
@@ -357,15 +356,13 @@
         <p class="inline-admin-modal__error" id="inline-admin-step1-error" hidden></p>
 
         <div class="inline-loc-modal__actions">
-          <button type="button" class="inline-profile__btn inline-profile__btn--outline"
-            data-close-admin-modal>Cancel</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--outline" data-close-admin-modal>Cancel</button>
           <button type="submit" class="inline-profile__btn inline-profile__btn--primary">Continue</button>
         </div>
       </form>
 
       <!-- STEP 2 OF 2: Email Verification Code -->
-      <form class="inline-admin-modal__step" id="inline-admin-step-2" action="{{ u_admin|default:'#' }}" method="post"
-        hidden>
+      <form class="inline-admin-modal__step" id="inline-admin-step-2" action="{{ u_admin|default:'#' }}" method="post" hidden>
         {% csrf_token %}
         <p class="inline-loc-modal__eyebrow">STEP 2 OF 2</p>
         <h2 class="inline-loc-modal__title">Enter email verification code</h2>
@@ -373,9 +370,16 @@
 
         <div class="inline-profile__field inline-admin-modal__field">
           <label class="inline-profile__label" for="inline_admin_code">Verification code</label>
-          <input type="text" id="inline_admin_code" name="code"
-            class="inline-profile__input inline-admin-modal__input inline-admin-modal__input--code" placeholder="000000"
-            inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+          <input type="text"
+                 id="inline_admin_code"
+                 name="code"
+                 class="inline-profile__input inline-admin-modal__input inline-admin-modal__input--code"
+                 placeholder="000000"
+                 inputmode="numeric"
+                 pattern="[0-9]{6}"
+                 maxlength="6"
+                 autocomplete="one-time-code"
+                 required>
         </div>
 
         <div class="inline-admin-modal__callout">
@@ -385,11 +389,8 @@
         <p class="inline-admin-modal__error" id="inline-admin-step2-error" hidden></p>
 
         <div class="inline-loc-modal__actions">
-          <button type="button" class="inline-profile__btn inline-profile__btn--outline"
-            id="inline-admin-back-btn">Back</button>
-          <button type="submit"
-            class="inline-profile__btn inline-profile__btn--primary inline-admin-modal__enter-btn">Enter admin
-            mode</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--outline" id="inline-admin-back-btn">Back</button>
+          <button type="submit" class="inline-profile__btn inline-profile__btn--primary inline-admin-modal__enter-btn">Enter admin mode</button>
         </div>
       </form>
     </div>
@@ -427,9 +428,9 @@
                 <div class="inline-profile__avatar-wrap">
                   <div class="inline-profile__avatar" id="inline-avatar-preview">
                     {% if user.avatar %}
-                    <img src="{{ user.avatar.url }}" alt="">
+                      <img src="{{ user.avatar.url }}" alt="">
                     {% else %}
-                    <span>{{ user.initials }}</span>
+                      <span>{{ user.initials }}</span>
                     {% endif %}
                   </div>
                   <span class="inline-profile__avatar-dot" aria-hidden="true"></span>
@@ -443,10 +444,8 @@
               <div class="inline-profile__photo-actions">
                 <input type="file" name="avatar" id="inline_id_avatar" accept="image/*" hidden>
                 <input type="hidden" name="remove_avatar" id="inline_remove_avatar" value="0">
-                <label for="inline_id_avatar" class="inline-profile__btn inline-profile__btn--outline">Change
-                  photo</label>
-                <button type="button" class="inline-profile__btn inline-profile__btn--outline"
-                  id="inline-btn-remove-avatar">Remove</button>
+                <label for="inline_id_avatar" class="inline-profile__btn inline-profile__btn--outline">Change photo</label>
+                <button type="button" class="inline-profile__btn inline-profile__btn--outline" id="inline-btn-remove-avatar">Remove</button>
               </div>
             </div>
 
@@ -454,33 +453,31 @@
               <div class="inline-profile__field">
                 <label class="inline-profile__label" for="inline_full_name">Full name</label>
                 <input type="text" id="inline_full_name" name="full_name" class="inline-profile__input"
-                  value="{{ user.full_name }}" placeholder="Enter your full name" required>
+                       value="{{ user.full_name }}" placeholder="Enter your full name" required>
               </div>
 
               <div class="inline-profile__field">
                 <label class="inline-profile__label" for="inline_email">Email</label>
-                <input type="email" id="inline_email" name="email"
-                  class="inline-profile__input inline-profile__input--locked" value="{{ user.email }}"
-                  placeholder="name@example.com" readonly>
+                <input type="email" id="inline_email" name="email" class="inline-profile__input inline-profile__input--locked"
+                       value="{{ user.email }}" placeholder="name@example.com" readonly>
               </div>
 
               <div class="inline-profile__field">
                 <label class="inline-profile__label" for="inline_mobile">Mobile number (optional)</label>
                 <input type="tel" id="inline_mobile" name="mobile_number" class="inline-profile__input"
-                  value="{{ user.mobile_number|default:'' }}" placeholder="+63 9XX XXX XXXX">
+                       value="{{ user.mobile_number|default:'' }}" placeholder="+63 9XX XXX XXXX">
               </div>
 
               <div class="inline-profile__field">
                 <label class="inline-profile__label" for="inline_position">Position or ministry</label>
                 <div class="inline-profile__input-wrap">
                   <input type="text" id="inline_position" name="position"
-                    class="inline-profile__input inline-profile__input--locked"
-                    value="{{ menu_primary_role|default:'Viewer' }}" readonly>
+                         class="inline-profile__input inline-profile__input--locked"
+                         value="{{ menu_primary_role|default:'Viewer' }}" readonly>
                   <span class="inline-profile__lock" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                     </svg>
                   </span>
                 </div>
@@ -488,8 +485,7 @@
             </div>
 
             <div class="inline-profile__actions">
-              <button type="button" class="inline-profile__btn inline-profile__btn--outline"
-                data-close-inline-panels>Cancel</button>
+              <button type="button" class="inline-profile__btn inline-profile__btn--outline" data-close-inline-panels>Cancel</button>
               <button type="submit" class="inline-profile__btn inline-profile__btn--primary">Save changes</button>
             </div>
           </form>
@@ -502,10 +498,9 @@
               <p class="inline-settings__card-sub">Managed by an administrator.</p>
             </div>
             <span class="inline-profile__shield" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <polyline points="9 12 11 14 15 10" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <polyline points="9 12 11 14 15 10"/>
               </svg>
             </span>
           </div>
@@ -523,7 +518,7 @@
             <p class="inline-profile__roles-label">ROLES</p>
             <div class="inline-profile__roles-list">
               {% for role in menu_user_roles %}
-              {% include "components/role_tag.html" with role=role %}
+                {% include "components/role_tag.html" with role=role %}
               {% endfor %}
             </div>
           </div>
@@ -566,24 +561,21 @@
             <li>
               <a href="{% url 'accounts:security' %}" class="inline-security__row-btn">
                 <span class="inline-settings__row-badge" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                    <path d="M3 3v5h5" />
-                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-                    <rect x="9" y="11" width="6" height="5" rx="1" />
-                    <path d="M10.5 11V9.5a1.5 1.5 0 0 1 3 0V11" />
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                    <path d="M3 3v5h5"/>
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                    <rect x="9" y="11" width="6" height="5" rx="1"/>
+                    <path d="M10.5 11V9.5a1.5 1.5 0 0 1 3 0V11"/>
                   </svg>
                 </span>
                 <span class="inline-settings__row-copy">
                   <span class="inline-settings__row-title">Change Password</span>
-                  <span class="inline-settings__row-desc">Update your password. We verify your email before you set a
-                    new one.</span>
+                  <span class="inline-settings__row-desc">Update your password. We verify your email before you set a new one.</span>
                 </span>
                 <span class="inline-security__chevron" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6" />
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"/>
                   </svg>
                 </span>
               </a>
@@ -605,22 +597,19 @@
             <li>
               <a href="{% url 'accounts:security' %}" class="inline-security__row-btn">
                 <span class="inline-settings__row-badge" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="3" width="20" height="14" rx="2" />
-                    <line x1="8" y1="21" x2="16" y2="21" />
-                    <line x1="12" y1="17" x2="12" y2="21" />
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="14" rx="2"/>
+                    <line x1="8" y1="21" x2="16" y2="21"/>
+                    <line x1="12" y1="17" x2="12" y2="21"/>
                   </svg>
                 </span>
                 <span class="inline-settings__row-copy">
                   <span class="inline-settings__row-title">Active Sessions</span>
-                  <span class="inline-settings__row-desc">See the devices signed in to your account and sign them
-                    out.</span>
+                  <span class="inline-settings__row-desc">See the devices signed in to your account and sign them out.</span>
                 </span>
                 <span class="inline-security__chevron" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6" />
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"/>
                   </svg>
                 </span>
               </a>
@@ -629,22 +618,19 @@
             <li>
               <button type="button" class="inline-security__row-btn">
                 <span class="inline-settings__row-badge" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-                    <polyline points="10 17 15 12 10 7" />
-                    <line x1="15" y1="12" x2="3" y2="12" />
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                    <polyline points="10 17 15 12 10 7"/>
+                    <line x1="15" y1="12" x2="3" y2="12"/>
                   </svg>
                 </span>
                 <span class="inline-settings__row-copy">
                   <span class="inline-settings__row-title">Login Alerts</span>
-                  <span class="inline-settings__row-desc">Choose when to be notified about sign-ins to your
-                    account.</span>
+                  <span class="inline-settings__row-desc">Choose when to be notified about sign-ins to your account.</span>
                 </span>
                 <span class="inline-security__chevron" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6" />
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"/>
                   </svg>
                 </span>
               </button>
@@ -653,20 +639,17 @@
             <li>
               <button type="button" class="inline-security__row-btn">
                 <span class="inline-settings__row-badge" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                   </svg>
                 </span>
                 <span class="inline-settings__row-copy">
                   <span class="inline-settings__row-title">Recent Security Activity</span>
-                  <span class="inline-settings__row-desc">Review password changes, sign-ins and admin mode
-                    access.</span>
+                  <span class="inline-settings__row-desc">Review password changes, sign-ins and admin mode access.</span>
                 </span>
                 <span class="inline-security__chevron" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6" />
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"/>
                   </svg>
                 </span>
               </button>
@@ -695,8 +678,7 @@
   </section>
 
   <!-- ==================== 3. NOTIFICATIONS PANEL ==================== -->
-  <section class="inline-settings-panel" id="inline-notifications-panel" aria-labelledby="inline-notifications-heading"
-    hidden>
+  <section class="inline-settings-panel" id="inline-notifications-panel" aria-labelledby="inline-notifications-heading" hidden>
     <div class="inline-settings__inner">
       <header class="inline-settings__head">
         <div>
@@ -723,11 +705,10 @@
           <ul class="inline-settings__rows">
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                  <polyline points="15 3 21 3 21 9" />
-                  <line x1="10" y1="14" x2="21" y2="3" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/>
+                  <line x1="10" y1="14" x2="21" y2="3"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
@@ -742,14 +723,13 @@
 
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" />
-                  <line x1="16" y1="2" x2="16" y2="6" />
-                  <line x1="8" y1="2" x2="8" y2="6" />
-                  <line x1="3" y1="10" x2="21" y2="10" />
-                  <line x1="12" y1="14" x2="12" y2="17" />
-                  <circle cx="12" cy="19.5" r="0.6" fill="currentColor" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2"/>
+                  <line x1="16" y1="2" x2="16" y2="6"/>
+                  <line x1="8" y1="2" x2="8" y2="6"/>
+                  <line x1="3" y1="10" x2="21" y2="10"/>
+                  <line x1="12" y1="14" x2="12" y2="17"/>
+                  <circle cx="12" cy="19.5" r="0.6" fill="currentColor"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
@@ -764,17 +744,15 @@
 
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="4" />
-                  <line x1="9" y1="9" x2="15" y2="15" />
-                  <line x1="15" y1="9" x2="9" y2="15" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="4"/>
+                  <line x1="9" y1="9" x2="15" y2="15"/>
+                  <line x1="15" y1="9" x2="9" y2="15"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
                 <label class="inline-settings__row-title" for="notif_unusable">Unusable assets</label>
-                <span class="inline-settings__row-desc">Receive notifications of assets that need attention or are
-                  unusable</span>
+                <span class="inline-settings__row-desc">Receive notifications of assets that need attention or are unusable</span>
               </div>
               <label class="inline-switch">
                 <input type="checkbox" id="notif_unusable" checked>
@@ -797,12 +775,11 @@
           <ul class="inline-settings__rows">
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                  <rect x="8" y="2" width="8" height="4" rx="1" />
-                  <line x1="9" y1="12" x2="15" y2="12" />
-                  <line x1="9" y1="16" x2="13" y2="16" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                  <rect x="8" y="2" width="8" height="4" rx="1"/>
+                  <line x1="9" y1="12" x2="15" y2="12"/>
+                  <line x1="9" y1="16" x2="13" y2="16"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
@@ -817,17 +794,15 @@
 
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <line x1="12" y1="8" x2="12" y2="12" />
-                  <circle cx="12" cy="16" r="0.6" fill="currentColor" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                  <line x1="12" y1="8" x2="12" y2="12"/>
+                  <circle cx="12" cy="16" r="0.6" fill="currentColor"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
                 <label class="inline-settings__row-title" for="notif_not_verified">Not verified assets</label>
-                <span class="inline-settings__row-desc">Receive notifications for assets not verified within 90
-                  days</span>
+                <span class="inline-settings__row-desc">Receive notifications for assets not verified within 90 days</span>
               </div>
               <label class="inline-switch">
                 <input type="checkbox" id="notif_not_verified" checked>
@@ -850,12 +825,11 @@
           <ul class="inline-settings__rows">
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="17 1 21 5 17 9" />
-                  <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-                  <polyline points="7 23 3 19 7 15" />
-                  <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="17 1 21 5 17 9"/>
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                  <polyline points="7 23 3 19 7 15"/>
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
@@ -870,16 +844,14 @@
 
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="5" y="2" width="14" height="20" rx="2" />
-                  <line x1="12" y1="18" x2="12.01" y2="18" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="5" y="2" width="14" height="20" rx="2"/>
+                  <line x1="12" y1="18" x2="12.01" y2="18"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
                 <label class="inline-settings__row-title" for="notif_new_login">Login on another device</label>
-                <span class="inline-settings__row-desc">Get notified when a new login is detected on another
-                  device</span>
+                <span class="inline-settings__row-desc">Get notified when a new login is detected on another device</span>
               </div>
               <label class="inline-switch">
                 <input type="checkbox" id="notif_new_login" checked>
@@ -889,17 +861,15 @@
 
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <circle cx="12" cy="10" r="2.2" />
-                  <path d="M8.5 16c.8-1.5 2-2.2 3.5-2.2s2.7.7 3.5 2.2" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                  <circle cx="12" cy="10" r="2.2"/>
+                  <path d="M8.5 16c.8-1.5 2-2.2 3.5-2.2s2.7.7 3.5 2.2"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
                 <label class="inline-settings__row-title" for="notif_admin_mode">Admin mode entered</label>
-                <span class="inline-settings__row-desc">Get notified when admin mode is entered using your
-                  account</span>
+                <span class="inline-settings__row-desc">Get notified when admin mode is entered using your account</span>
               </div>
               <label class="inline-switch">
                 <input type="checkbox" id="notif_admin_mode" checked>
@@ -922,10 +892,9 @@
           <ul class="inline-settings__rows">
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  <line x1="3" y1="3" x2="21" y2="21" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                  <line x1="3" y1="3" x2="21" y2="21"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
@@ -940,11 +909,10 @@
 
             <li class="inline-notif__row">
               <span class="inline-settings__row-badge" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9" />
-                  <polyline points="16 12 12 8 8 12" />
-                  <line x1="12" y1="16" x2="12" y2="8" />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <polyline points="16 12 12 8 8 12"/>
+                  <line x1="12" y1="16" x2="12" y2="8"/>
                 </svg>
               </span>
               <div class="inline-settings__row-copy">
@@ -963,8 +931,12 @@
   </section>
 
   <!-- ==================== 4. MANAGE LABELS PANEL ==================== -->
-  <section class="inline-settings-panel" id="inline-labels-panel" aria-labelledby="inline-labels-heading"
-    data-labels-data-url="{% url 'assets:labels_data' %}" data-labels-pdf-url="{% url 'assets:labels_pdf' %}" hidden>
+  <section class="inline-settings-panel"
+           id="inline-labels-panel"
+           aria-labelledby="inline-labels-heading"
+           data-labels-data-url="{% url 'assets:labels_data' %}"
+           data-labels-pdf-url="{% url 'assets:labels_pdf' %}"
+           hidden>
     <div class="inline-settings__inner">
       <header class="inline-settings__head">
         <div>
@@ -988,8 +960,7 @@
         </div>
       </div>
 
-      <div class="inline-settings__card inline-labels__setup-card" id="inline-labels-setup-card"
-        data-source-mode="range">
+      <div class="inline-settings__card inline-labels__setup-card" id="inline-labels-setup-card" data-source-mode="range">
         <div class="inline-settings__card-head">
           <div>
             <h2 class="inline-settings__card-title">PDF EXPORT SETUP</h2>
@@ -1004,53 +975,44 @@
             <span class="inline-labels__control-label">LABEL SOURCE</span>
             <div class="inline-labels__segmented" role="group" aria-label="Label source">
               <button type="button" class="inline-labels__seg-btn is-active" data-label-source="range">By range</button>
-              <button type="button" class="inline-labels__seg-btn" data-label-source="selected">Selected (<span
-                  id="inline-labels-selected-count">0</span>)</button>
+              <button type="button" class="inline-labels__seg-btn" data-label-source="selected">Selected (<span id="inline-labels-selected-count">0</span>)</button>
             </div>
           </div>
 
           <div class="inline-labels__control-group inline-labels__control-group--include">
             <span class="inline-labels__control-label">INCLUDE</span>
             <div class="inline-labels__pills">
-              <button type="button" class="inline-labels__filter-pill is-active"
-                data-include-toggle="unused">Unused</button>
+              <button type="button" class="inline-labels__filter-pill is-active" data-include-toggle="unused">Unused</button>
               <button type="button" class="inline-labels__filter-pill" data-include-toggle="used">Used</button>
             </div>
           </div>
 
           <div class="inline-labels__control-group inline-labels__range-group">
-            <label class="inline-labels__control-label inline-labels__control-label--normal"
-              for="inline_label_from">From</label>
-            <input type="text" id="inline_label_from" class="inline-labels__range-input" value=""
-              placeholder="MNL-00001">
+            <label class="inline-labels__control-label inline-labels__control-label--normal" for="inline_label_from">From</label>
+            <input type="text" id="inline_label_from" class="inline-labels__range-input" value="" placeholder="MNL-00001">
           </div>
 
           <div class="inline-labels__control-group inline-labels__range-group">
-            <label class="inline-labels__control-label inline-labels__control-label--normal"
-              for="inline_label_to">To</label>
+            <label class="inline-labels__control-label inline-labels__control-label--normal" for="inline_label_to">To</label>
             <input type="text" id="inline_label_to" class="inline-labels__range-input" value="" placeholder="MNL-00036">
           </div>
 
-          <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-labels__preview-btn"
-            id="inline-open-pdf-preview">PREVIEW PDF</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-labels__preview-btn" id="inline-open-pdf-preview">PREVIEW PDF</button>
         </div>
       </div>
 
       <div class="inline-settings__card">
         <div class="inline-labels__toolbar">
           <div class="inline-settings__search">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input type="search" id="inline-labels-search" placeholder="Search QR code or asset"
-              aria-label="Search QR code or asset">
+            <input type="search" id="inline-labels-search" placeholder="Search QR code or asset" aria-label="Search QR code or asset">
           </div>
 
           <div class="inline-labels__pills" role="group" aria-label="Filter QR labels by status">
-            <button type="button" class="inline-labels__filter-pill is-active"
-              data-label-status-filter="all">All</button>
+            <button type="button" class="inline-labels__filter-pill is-active" data-label-status-filter="all">All</button>
             <button type="button" class="inline-labels__filter-pill" data-label-status-filter="unused">Unused</button>
             <button type="button" class="inline-labels__filter-pill" data-label-status-filter="used">Used</button>
           </div>
@@ -1059,9 +1021,7 @@
         <div class="inline-settings__card-head">
           <div>
             <h2 class="inline-settings__card-title">QR LABELS</h2>
-            <p class="inline-settings__card-sub" id="inline-labels-status-note"><span
-                id="inline-labels-sub-count">0</span> selected &middot; Used labels can be reprinted if damaged or
-              unreadable.</p>
+            <p class="inline-settings__card-sub" id="inline-labels-status-note"><span id="inline-labels-sub-count">0</span> selected &middot; Used labels can be reprinted if damaged or unreadable.</p>
           </div>
         </div>
 
@@ -1089,8 +1049,7 @@
   </section>
 
   <!-- ==================== PDF PREVIEW MODAL ==================== -->
-  <div class="inline-pdf-modal" id="inline-pdf-modal" role="dialog" aria-modal="true"
-    aria-labelledby="inline-pdf-modal-title" hidden>
+  <div class="inline-pdf-modal" id="inline-pdf-modal" role="dialog" aria-modal="true" aria-labelledby="inline-pdf-modal-title" hidden>
     <div class="inline-pdf-modal__backdrop" data-close-pdf-modal></div>
     <div class="inline-pdf-modal__dialog">
       <header class="inline-pdf-modal__head">
@@ -1100,10 +1059,8 @@
           <p class="inline-pdf-modal__meta" id="inline-pdf-modal-meta">2 labels ready on A4 (210 &times; 297 mm)</p>
         </div>
         <div class="inline-pdf-modal__actions">
-          <button type="button" class="inline-profile__btn inline-profile__btn--outline"
-            data-close-pdf-modal>Close</button>
-          <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-pdf-print-btn">PRINT
-            / SAVE PDF</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--outline" data-close-pdf-modal>Close</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-pdf-print-btn">PRINT / SAVE PDF</button>
         </div>
       </header>
 
@@ -1150,8 +1107,7 @@
               <span class="inline-reports__radio-dot" aria-hidden="true"></span>
               <span class="inline-reports__radio-copy">
                 <span class="inline-reports__radio-title">Dashboard data</span>
-                <span class="inline-reports__radio-desc">Totals, status breakdown and activity shown on the
-                  dashboard</span>
+                <span class="inline-reports__radio-desc">Totals, status breakdown and activity shown on the dashboard</span>
               </span>
             </label>
 
@@ -1160,8 +1116,7 @@
               <span class="inline-reports__radio-dot" aria-hidden="true"></span>
               <span class="inline-reports__radio-copy">
                 <span class="inline-reports__radio-title">Asset information</span>
-                <span class="inline-reports__radio-desc">Full asset list with custodian, serial number, location and
-                  status</span>
+                <span class="inline-reports__radio-desc">Full asset list with custodian, serial number, location and status</span>
               </span>
             </label>
           </div>
@@ -1201,9 +1156,8 @@
                   <option value="storage2">Storage Room 2</option>
                 </select>
                 <span class="inline-reports__select-arrow" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9" />
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"/>
                   </svg>
                 </span>
               </div>
@@ -1219,9 +1173,8 @@
                   <option value="unusable">Unusable</option>
                 </select>
                 <span class="inline-reports__select-arrow" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9" />
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"/>
                   </svg>
                 </span>
               </div>
@@ -1230,29 +1183,28 @@
             <div class="inline-profile__field inline-reports__date-field">
               <label class="inline-profile__label" for="export_date_range">Date range</label>
               <div class="inline-reports__date-wrap">
-                <input type="text" id="export_date_range" class="inline-profile__input inline-reports__date-input"
-                  placeholder="Select date range" readonly aria-haspopup="dialog" aria-expanded="false">
-                <button type="button" class="inline-reports__date-btn" id="export_date_trigger"
-                  aria-label="Choose date range">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
+                <input type="text"
+                       id="export_date_range"
+                       class="inline-profile__input inline-reports__date-input"
+                       placeholder="Select date range"
+                       readonly
+                       aria-haspopup="dialog"
+                       aria-expanded="false">
+                <button type="button" class="inline-reports__date-btn" id="export_date_trigger" aria-label="Choose date range">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2"/>
+                    <line x1="16" y1="2" x2="16" y2="6"/>
+                    <line x1="8" y1="2" x2="8" y2="6"/>
+                    <line x1="3" y1="10" x2="21" y2="10"/>
                   </svg>
                 </button>
 
-                <div class="inline-reports__date-popover" id="export_date_popover" role="dialog"
-                  aria-label="Select export date range" hidden>
+                <div class="inline-reports__date-popover" id="export_date_popover" role="dialog" aria-label="Select export date range" hidden>
                   <div class="inline-reports__date-presets">
                     <button type="button" class="inline-reports__preset-btn" data-date-preset="7d">Last 7 days</button>
-                    <button type="button" class="inline-reports__preset-btn" data-date-preset="30d">Last 30
-                      days</button>
-                    <button type="button" class="inline-reports__preset-btn" data-date-preset="month">This
-                      month</button>
-                    <button type="button" class="inline-reports__preset-btn" data-date-preset="ytd">Year to
-                      date</button>
+                    <button type="button" class="inline-reports__preset-btn" data-date-preset="30d">Last 30 days</button>
+                    <button type="button" class="inline-reports__preset-btn" data-date-preset="month">This month</button>
+                    <button type="button" class="inline-reports__preset-btn" data-date-preset="ytd">Year to date</button>
                   </div>
 
                   <div class="inline-reports__date-inputs">
@@ -1268,9 +1220,7 @@
 
                   <div class="inline-reports__date-actions">
                     <button type="button" class="inline-reports__text-btn" id="export_date_clear">Clear</button>
-                    <button type="button"
-                      class="inline-profile__btn inline-profile__btn--primary inline-reports__apply-btn"
-                      id="export_date_apply">Apply</button>
+                    <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-reports__apply-btn" id="export_date_apply">Apply</button>
                   </div>
                 </div>
               </div>
@@ -1278,12 +1228,11 @@
 
             <div class="inline-reports__format-box">
               <span class="inline-reports__format-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />
-                  <polyline points="13 3 13 9 19 9" />
-                  <line x1="9" y1="15" x2="15" y2="15" />
-                  <polyline points="12.5 12.5 15 15 12.5 17.5" />
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/>
+                  <polyline points="13 3 13 9 19 9"/>
+                  <line x1="9" y1="15" x2="15" y2="15"/>
+                  <polyline points="12.5 12.5 15 15 12.5 17.5"/>
                 </svg>
               </span>
               <div>
@@ -1292,8 +1241,7 @@
               </div>
             </div>
 
-            <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-reports__submit">EXPORT
-              TO EXCEL</button>
+            <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-reports__submit">EXPORT TO EXCEL</button>
           </div>
         </div>
       </div>
@@ -1317,27 +1265,22 @@
       <div class="inline-settings__card">
         <div class="inline-locations__toolbar">
           <div class="inline-settings__search">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input type="search" id="inline-locations-search" placeholder="Search locations"
-              aria-label="Search locations">
+            <input type="search" id="inline-locations-search" placeholder="Search locations" aria-label="Search locations">
           </div>
 
           {% if can_manage_locations %}
-          <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-add-location-btn">+
-            ADD LOCATION</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-add-location-btn">+ ADD LOCATION</button>
           {% endif %}
         </div>
 
         <div class="inline-settings__card-head">
           <div>
-            <h2 class="inline-settings__card-title">LOCATIONS (<span id="inline-locations-count">{{
-                menu_locations|length }}</span>)</h2>
-            <p class="inline-settings__card-sub">{% if can_manage_locations %}Edit a location to rename it, or delete it
-              when it is no longer used.{% else %}Active asset counts grouped by location.{% endif %}</p>
+            <h2 class="inline-settings__card-title">LOCATIONS (<span id="inline-locations-count">{{ menu_locations|length }}</span>)</h2>
+            <p class="inline-settings__card-sub">{% if can_manage_locations %}Edit a location to rename it, or delete it when it is no longer used.{% else %}Active asset counts grouped by location.{% endif %}</p>
           </div>
         </div>
 
@@ -1361,10 +1304,9 @@
                 <td>
                   <div class="inline-locations__name-cell">
                     <span class="inline-locations__pin" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 21.5c-4.5-3.8-7.5-7.4-7.5-11.2a7.5 7.5 0 0 1 15 0c0 3.8-3 7.4-7.5 11.2z" />
-                        <circle cx="12" cy="10.2" r="2.6" />
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 21.5c-4.5-3.8-7.5-7.4-7.5-11.2a7.5 7.5 0 0 1 15 0c0 3.8-3 7.4-7.5 11.2z"/>
+                        <circle cx="12" cy="10.2" r="2.6"/>
                       </svg>
                     </span>
                     <strong class="inline-locations__title">{{ loc.name }}</strong>
@@ -1375,23 +1317,19 @@
                 {% if can_manage_locations %}
                 <td class="inline-locations__col-actions">
                   <div class="inline-locations__actions">
-                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Rename location"
-                      aria-label="Rename {{ loc.name }}">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6" />
-                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Rename location" aria-label="Rename {{ loc.name }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                       </svg>
                     </button>
-                    <button type="button" class="inline-locations__icon-btn" data-delete-location
-                      title="Delete location" aria-label="Delete {{ loc.name }}">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 7h16" />
-                        <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" />
-                        <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7" />
-                        <line x1="10" y1="11" x2="10" y2="17" />
-                        <line x1="14" y1="11" x2="14" y2="17" />
+                    <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location" aria-label="Delete {{ loc.name }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 7h16"/>
+                        <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
+                        <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7"/>
+                        <line x1="10" y1="11" x2="10" y2="17"/>
+                        <line x1="14" y1="11" x2="14" y2="17"/>
                       </svg>
                     </button>
                   </div>
@@ -1400,8 +1338,7 @@
               </tr>
               {% empty %}
               <tr>
-                <td colspan="{% if can_manage_locations %}4{% else %}3{% endif %}" class="inline-settings__muted">No
-                  active asset locations recorded yet.</td>
+                <td colspan="{% if can_manage_locations %}4{% else %}3{% endif %}" class="inline-settings__muted">No active asset locations recorded yet.</td>
               </tr>
               {% endfor %}
             </tbody>
@@ -1431,25 +1368,22 @@
           <div class="inline-about__brand">
             <span class="inline-about__brand-mark" aria-hidden="true">
               <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
-                <path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8" stroke="#F48200" stroke-width="1.8" stroke-linecap="round" />
-                <path d="M20 3h3.5A1.5 1.5 0 0 1 25 4.5V8" stroke="#F48200" stroke-width="1.8" stroke-linecap="round" />
-                <path d="M25 20v3.5A1.5 1.5 0 0 1 23.5 25H20" stroke="#F48200" stroke-width="1.8"
-                  stroke-linecap="round" />
-                <path d="M8 25H4.5A1.5 1.5 0 0 1 3 23.5V20" stroke="#F48200" stroke-width="1.8"
-                  stroke-linecap="round" />
-                <polygon points="14,5 22,9.2 14,13.4 6,9.2" fill="#F6B067" />
-                <polygon points="6,9.2 14,13.4 14,22.5 6,18.3" fill="#F48200" />
-                <polygon points="22,9.2 14,13.4 14,22.5 22,18.3" fill="#4E5370" />
-                <rect x="8.5" y="13.5" width="2.8" height="2.8" rx="0.4" fill="#FFF8F3" />
-                <rect x="16.5" y="13.5" width="2.2" height="4.8" rx="0.4" fill="#F6B067" />
+                <path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8" stroke="#F48200" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M20 3h3.5A1.5 1.5 0 0 1 25 4.5V8" stroke="#F48200" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M25 20v3.5A1.5 1.5 0 0 1 23.5 25H20" stroke="#F48200" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M8 25H4.5A1.5 1.5 0 0 1 3 23.5V20" stroke="#F48200" stroke-width="1.8" stroke-linecap="round"/>
+                <polygon points="14,5 22,9.2 14,13.4 6,9.2" fill="#F6B067"/>
+                <polygon points="6,9.2 14,13.4 14,22.5 6,18.3" fill="#F48200"/>
+                <polygon points="22,9.2 14,13.4 14,22.5 22,18.3" fill="#4E5370"/>
+                <rect x="8.5" y="13.5" width="2.8" height="2.8" rx="0.4" fill="#FFF8F3"/>
+                <rect x="16.5" y="13.5" width="2.2" height="4.8" rx="0.4" fill="#F6B067"/>
               </svg>
             </span>
             <span class="inline-about__brand-name">SNAPBOX</span>
           </div>
 
           <h2 class="inline-about__headline">Asset accountability made simple.</h2>
-          <p class="inline-about__lead">SnapBOX helps teams know what they own, where it is, who is responsible for it,
-            and what needs attention next.</p>
+          <p class="inline-about__lead">SnapBOX helps teams know what they own, where it is, who is responsible for it, and what needs attention next.</p>
 
           <div class="inline-about__version-row">
             <span class="inline-about__version-label">Current version</span>
@@ -1472,23 +1406,19 @@
             <div class="inline-about__pillars">
               <div class="inline-about__pillar">
                 <h3 class="inline-about__pillar-title">Inventory clarity</h3>
-                <p class="inline-about__pillar-desc">Track asset condition, location, labels, warranty, and
-                  availability.</p>
+                <p class="inline-about__pillar-desc">Track asset condition, location, labels, warranty, and availability.</p>
               </div>
               <div class="inline-about__pillar">
                 <h3 class="inline-about__pillar-title">Responsible custody</h3>
-                <p class="inline-about__pillar-desc">Connect every checked-out asset with a custodian and return date.
-                </p>
+                <p class="inline-about__pillar-desc">Connect every checked-out asset with a custodian and return date.</p>
               </div>
               <div class="inline-about__pillar">
                 <h3 class="inline-about__pillar-title">Audit readiness</h3>
-                <p class="inline-about__pillar-desc">Keep verification history and suspicious activity visible to your
-                  team.</p>
+                <p class="inline-about__pillar-desc">Keep verification history and suspicious activity visible to your team.</p>
               </div>
               <div class="inline-about__pillar">
                 <h3 class="inline-about__pillar-title">Useful reporting</h3>
-                <p class="inline-about__pillar-desc">Export labels and operational reports without rebuilding
-                  spreadsheets.</p>
+                <p class="inline-about__pillar-desc">Export labels and operational reports without rebuilding spreadsheets.</p>
               </div>
             </div>
           </div>
@@ -1499,8 +1429,7 @@
               <h2 class="inline-about__contact-title">Talk to the SnapBOX team</h2>
               <p class="inline-about__contact-sub">Questions, feedback, and partnership inquiries are welcome.</p>
             </div>
-            <button type="button" class="inline-profile__btn inline-profile__btn--primary"
-              data-inline-panel-target="inline-help-panel">CONTACT US</button>
+            <button type="button" class="inline-profile__btn inline-profile__btn--primary" data-inline-panel-target="inline-help-panel">CONTACT US</button>
           </div>
         </div>
       </div>
@@ -1514,8 +1443,7 @@
         <div>
           <p class="inline-settings__eyebrow">SUPPORT</p>
           <h1 class="inline-settings__title" id="inline-privacy-heading">PRIVACY POLICY</h1>
-          <p class="inline-settings__subtitle">Review how SnapBOX collects, protects, and uses workspace information.
-          </p>
+          <p class="inline-settings__subtitle">Review how SnapBOX collects, protects, and uses workspace information.</p>
         </div>
         <span class="inline-settings__pill">SNAPBOX SETTINGS</span>
       </header>
@@ -1527,8 +1455,7 @@
         <aside class="inline-settings__card">
           <p class="inline-privacy__eyebrow">POLICY OVERVIEW</p>
           <h2 class="inline-privacy__headline">Your workspace data stays focused on inventory operations.</h2>
-          <p class="inline-privacy__lead">This summary explains the core policy in clear language. Your organization's
-            own retention rules may also apply.</p>
+          <p class="inline-privacy__lead">This summary explains the core policy in clear language. Your organization's own retention rules may also apply.</p>
 
           <hr class="inline-settings__card-hr">
 
@@ -1544,8 +1471,7 @@
             <span class="inline-privacy__meta-val">1.0</span>
           </div>
 
-          <button type="button" class="inline-profile__btn inline-profile__btn--outline inline-privacy__download-btn"
-            id="inline-download-policy-btn">Download policy</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--outline inline-privacy__download-btn" id="inline-download-policy-btn">Download policy</button>
         </aside>
 
         <!-- Right Numbered Policy Sections Card -->
@@ -1555,49 +1481,42 @@
               <span class="inline-privacy__num">01</span>
               <div>
                 <h3 class="inline-privacy__item-title">Information we collect</h3>
-                <p class="inline-privacy__item-desc">Account and profile details, asset records, custody assignments,
-                  audit events, device and sign-in information needed to operate and secure your workspace.</p>
+                <p class="inline-privacy__item-desc">Account and profile details, asset records, custody assignments, audit events, device and sign-in information needed to operate and secure your workspace.</p>
               </div>
             </li>
             <li class="inline-privacy__item">
               <span class="inline-privacy__num">02</span>
               <div>
                 <h3 class="inline-privacy__item-title">How information is used</h3>
-                <p class="inline-privacy__item-desc">To provide inventory features, maintain an audit trail, deliver
-                  requested notifications, generate reports, and protect accounts from unauthorized access.</p>
+                <p class="inline-privacy__item-desc">To provide inventory features, maintain an audit trail, deliver requested notifications, generate reports, and protect accounts from unauthorized access.</p>
               </div>
             </li>
             <li class="inline-privacy__item">
               <span class="inline-privacy__num">03</span>
               <div>
                 <h3 class="inline-privacy__item-title">Data sharing</h3>
-                <p class="inline-privacy__item-desc">Workspace information is not sold. Access is limited to authorized
-                  workspace members, administrators, and service providers required to operate SnapBOX.</p>
+                <p class="inline-privacy__item-desc">Workspace information is not sold. Access is limited to authorized workspace members, administrators, and service providers required to operate SnapBOX.</p>
               </div>
             </li>
             <li class="inline-privacy__item">
               <span class="inline-privacy__num">04</span>
               <div>
                 <h3 class="inline-privacy__item-title">Retention and deletion</h3>
-                <p class="inline-privacy__item-desc">Records are retained while your workspace is active and according
-                  to your organization's audit requirements. Administrators can request account or workspace deletion.
-                </p>
+                <p class="inline-privacy__item-desc">Records are retained while your workspace is active and according to your organization's audit requirements. Administrators can request account or workspace deletion.</p>
               </div>
             </li>
             <li class="inline-privacy__item">
               <span class="inline-privacy__num">05</span>
               <div>
                 <h3 class="inline-privacy__item-title">Your controls</h3>
-                <p class="inline-privacy__item-desc">You can update profile details and notification preferences.
-                  Contact a workspace administrator to change roles, access, or managed inventory records.</p>
+                <p class="inline-privacy__item-desc">You can update profile details and notification preferences. Contact a workspace administrator to change roles, access, or managed inventory records.</p>
               </div>
             </li>
             <li class="inline-privacy__item">
               <span class="inline-privacy__num">06</span>
               <div>
                 <h3 class="inline-privacy__item-title">Security</h3>
-                <p class="inline-privacy__item-desc">SnapBOX uses access controls, session monitoring, and activity
-                  logging to help protect your information. No system can guarantee absolute security.</p>
+                <p class="inline-privacy__item-desc">SnapBOX uses access controls, session monitoring, and activity logging to help protect your information. No system can guarantee absolute security.</p>
               </div>
             </li>
           </ol>
@@ -1624,13 +1543,11 @@
         <!-- Left FAQ Card -->
         <div class="inline-settings__card">
           <div class="inline-settings__search inline-help__search">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input type="search" id="inline-help-search" placeholder="Search help topics"
-              aria-label="Search help topics">
+            <input type="search" id="inline-help-search" placeholder="Search help topics" aria-label="Search help topics">
           </div>
 
           <div class="inline-help__tags" role="group" aria-label="Filter help topics by category">
@@ -1656,8 +1573,7 @@
                 <span>How do I check out an asset?</span>
                 <span class="inline-help__faq-symbol" aria-hidden="true"></span>
               </summary>
-              <p class="inline-help__faq-a">Open Inventory, select the asset, and use its custody action to assign a
-                custodian and return date.</p>
+              <p class="inline-help__faq-a">Open Inventory, select the asset, and use its custody action to assign a custodian and return date.</p>
             </details>
 
             <details class="inline-help__faq" data-tags="getting-started assets reports">
@@ -1665,8 +1581,7 @@
                 <span>How do I print QR labels?</span>
                 <span class="inline-help__faq-symbol" aria-hidden="true"></span>
               </summary>
-              <p class="inline-help__faq-a">Open Manage Labels from Work Tools, choose a label range or select
-                individual QR codes, and click Preview PDF to generate a printable A4 sheet.</p>
+              <p class="inline-help__faq-a">Open Manage Labels from Work Tools, choose a label range or select individual QR codes, and click Preview PDF to generate a printable A4 sheet.</p>
             </details>
 
             <details class="inline-help__faq" data-tags="assets custodians reports">
@@ -1674,8 +1589,7 @@
                 <span>Where can I review overdue items?</span>
                 <span class="inline-help__faq-symbol" aria-hidden="true"></span>
               </summary>
-              <p class="inline-help__faq-a">Check the Overdue card on your Dashboard or filter Inventory by overdue
-                status to see items past their return date and their assigned custodians.</p>
+              <p class="inline-help__faq-a">Check the Overdue card on your Dashboard or filter Inventory by overdue status to see items past their return date and their assigned custodians.</p>
             </details>
 
             <details class="inline-help__faq" data-tags="assets">
@@ -1683,8 +1597,7 @@
                 <span>Can I edit an asset ID?</span>
                 <span class="inline-help__faq-symbol" aria-hidden="true"></span>
               </summary>
-              <p class="inline-help__faq-a">Asset IDs are permanently bound to their signed QR labels to preserve audit
-                integrity. If a label is damaged, reprint the same label code in Manage Labels.</p>
+              <p class="inline-help__faq-a">Asset IDs are permanently bound to their signed QR labels to preserve audit integrity. If a label is damaged, reprint the same label code in Manage Labels.</p>
             </details>
 
             <details class="inline-help__faq" data-tags="account">
@@ -1692,8 +1605,7 @@
                 <span>How do I change someone's role?</span>
                 <span class="inline-help__faq-symbol" aria-hidden="true"></span>
               </summary>
-              <p class="inline-help__faq-a">Enter Admin Mode from the sidebar, open user management, and update the
-                member's assigned workspace roles.</p>
+              <p class="inline-help__faq-a">Enter Admin Mode from the sidebar, open user management, and update the member's assigned workspace roles.</p>
             </details>
           </div>
         </div>
@@ -1702,26 +1614,21 @@
         <aside class="inline-settings__card">
           <p class="inline-help__contact-eyebrow">NEED MORE HELP?</p>
           <h2 class="inline-help__contact-title">Contact support</h2>
-          <p class="inline-help__contact-sub">Send the support team a summary of your issue. Include an asset ID when
-            your question is about a specific record.</p>
+          <p class="inline-help__contact-sub">Send the support team a summary of your issue. Include an asset ID when your question is about a specific record.</p>
 
           <form class="inline-help__form" id="inline-help-contact-form">
             <div class="inline-profile__field">
               <label class="inline-profile__label" for="help_subject">Subject</label>
-              <input type="text" id="help_subject" class="inline-profile__input"
-                placeholder="What do you need help with?" required>
+              <input type="text" id="help_subject" class="inline-profile__input" placeholder="What do you need help with?" required>
             </div>
 
             <div class="inline-profile__field">
               <label class="inline-profile__label" for="help_message">Message</label>
-              <textarea id="help_message" class="inline-help__textarea"
-                placeholder="Describe the issue and what you expected to happen." required></textarea>
+              <textarea id="help_message" class="inline-help__textarea" placeholder="Describe the issue and what you expected to happen." required></textarea>
             </div>
 
-            <button type="submit" class="inline-profile__btn inline-profile__btn--primary inline-help__submit">SEND
-              SUPPORT REQUEST</button>
-            <p class="inline-help__response-note" id="inline-help-status">Typical response time: within one business
-              day.</p>
+            <button type="submit" class="inline-profile__btn inline-profile__btn--primary inline-help__submit">SEND SUPPORT REQUEST</button>
+            <p class="inline-help__response-note" id="inline-help-status">Typical response time: within one business day.</p>
           </form>
         </aside>
       </div>
