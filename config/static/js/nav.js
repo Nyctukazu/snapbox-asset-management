@@ -6,11 +6,28 @@
 
   const $ = (sel, root = document) => root.querySelector(sel);
 
-  /* ---------- Notification popover ---------- */
+  /* ---------- Notification & User Profile popovers ---------- */
   function setNotif(open) {
     const btn = $("#notif-toggle-btn");
     const pop = $("#notif-popover");
     if (!btn || !pop) return;
+    if (open) setUserMenu(false);
+    pop.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+  }
+
+  function setUserMenu(open) {
+    const btn = $("#user-menu-toggle-btn");
+    const pop = $("#user-popover");
+    if (!btn || !pop) return;
+    if (open) {
+      const notifBtn = $("#notif-toggle-btn");
+      const notifPop = $("#notif-popover");
+      if (notifBtn && notifPop) {
+        notifPop.hidden = true;
+        notifBtn.setAttribute("aria-expanded", "false");
+      }
+    }
     pop.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
   }
@@ -110,8 +127,21 @@
       return;
     }
 
-    // Click outside the popover closes it
+    // User profile popover toggle
+    if (t.closest("#user-menu-toggle-btn")) {
+      const pop = $("#user-popover");
+      setUserMenu(pop ? pop.hidden : false);
+      return;
+    }
+
+    // Close user popover after clicking an item inside it
+    if (t.closest(".user-popover__item")) {
+      setUserMenu(false);
+    }
+
+    // Click outside the popovers closes them
     if (!t.closest("#notif-popover")) setNotif(false);
+    if (!t.closest("#user-popover")) setUserMenu(false);
 
     // Drawer open / close
     const menuButton = t.closest("#nav-menu-btn, #menu-drawer-open");
@@ -135,6 +165,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       setNotif(false);
+      setUserMenu(false);
       const drawer = $("#activity-menu-drawer");
       if (drawer && desktopSidebar.matches && drawer.classList.contains("is-expanded")) {
         setDrawer(false);
@@ -159,6 +190,7 @@
   /* ---------- Changing primary input: don't leave overlays open ---------- */
   window.matchMedia("(hover: none) and (pointer: coarse)").addEventListener("change", function () {
     setNotif(false);
+    setUserMenu(false);
   });
 })();
 
