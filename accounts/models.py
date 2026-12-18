@@ -218,6 +218,7 @@ class User(AbstractBaseUser):
         )
         self.user_roles.all().delete()
         self.idempotency_keys.all().delete()
+        self.tracked_sessions.all().delete()
 
 
 class UserRole(models.Model):
@@ -247,3 +248,28 @@ class UserRole(models.Model):
 
     def __str__(self):
         return f"{self.user} -> {self.role}"
+
+
+class UserSession(models.Model):
+    """Indexed active-session metadata so counts avoid decoding all django_session rows."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="tracked_sessions",
+    )
+    session_key = models.CharField(max_length=40, unique=True)
+    session_version = models.UUIDField()
+    admin_mode_expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "user_sessions"
+        indexes = [
+            models.Index(fields=["user", "expires_at"], name="idx_usersess_user_exp"),
+        ]
+
+    def __str__(self):
+        return f"Session {self.session_key[:8]} for user #{self.user_id}"

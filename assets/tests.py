@@ -748,3 +748,119 @@ class QRLabelPrintAndHmacTests(TestCase):
         )
         self.assertEqual(viewer_pdf.status_code, 403)
 
+
+class InventoryPerformanceAndPhotoLimitTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            email="perf-im@example.com",
+            password="test-password",
+            first_name="Perf",
+            last_name="Tester",
+        )
+        im_role, _ = Role.objects.get_or_create(
+            name=Role.INVENTORY_MANAGER,
+            defaults={"is_admin": False},
+        )
+        UserRole.objects.create(user=self.user, role=im_role)
+        self.category = Category.objects.create(name="Microphones")
+        self.holder = Holder.objects.create(
+            first_name="Alex",
+            last_name="Rivera",
+            ministry="Media",
+            email="alex@example.com",
+        )
+        self.client.force_login(self.user)
+
+    def _create_assigned_assets(self, start, count):
+        for idx in range(start, start + count):
+            asset = Asset.objects.create(
+                name=f"Alpha Beta Gamma Delta Epsilon Mic {idx}",
+                unit_number=f"MIC-{idx:03d}",
+                category=self.category,
+                model=f"Model-{idx}",
+                status="checked_out",
+                condition="good",
+            )
+            Assignment.objects.create(
+                asset=asset,
+                holder=self.holder,
+                assigned_by=self.user,
+                assignment_type="temporary",
+            )
+
+    def test_inventory_avoids_n_plus_one_queries_and_caps_page(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self._create_assigned_assets(1, 2)
+        inventory_url = reverse("assets:inventory")
+        with CaptureQueriesContext(connection) as small_ctx:
+            resp_small = self.client.get(inventory_url)
+        self.assertEqual(resp_small.status_code, 200)
+
+        self._create_assigned_assets(3, 5)
+        with CaptureQueriesContext(connection) as larger_ctx:
+            resp_large = self.client.get(inventory_url)
+        self.assertEqual(resp_large.status_code, 200)
+        # Constant number of queries regardless of row count (no per-row Assignment N+1)
+        self.assertEqual(len(larger_ctx), len(small_ctx))
+
+        capped = self.client.get(inventory_url, {"page": "100000"})
+        self.assertEqual(capped.status_code, 200)
+        self.assertEqual(capped.context["page"], 50)
+
+    def test_inventory_search_caps_terms(self):
+        self._create_assigned_assets(1, 1)
+        resp = self.client.get(
+            reverse("assets:inventory"),
+            {"q": "Alpha Beta Gamma Delta Epsilon SixthTermNotInAsset"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        # 6th term is dropped by MAX_SEARCH_TERMS=5 so the match on first 5 words still succeeds
+        self.assertContains(resp, "MIC-001")
+
+    def test_asset_create_rejects_oversized_and_invalid_photo(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from assets.forms import MAX_ASSET_PHOTO_BYTES
+
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8), color=(20, 40, 60)).save(buf, format="PNG")
+        valid_png = buf.getvalue()
+
+        create_url = reverse("assets:asset_create")
+
+        # Non-image content disguised as .jpg is rejected
+        bad_img = SimpleUploadedFile("bad.jpg", b"not-an-image", content_type="image/jpeg")
+        resp_bad = self.client.post(
+            create_url,
+            {"name": "Bad Photo Asset", "category": str(self.category.pk), "status": "available", "photo": bad_img},
+        )
+        self.assertEqual(resp_bad.status_code, 200)
+        self.assertTrue(resp_bad.context["form"].errors.get("photo"))
+
+        # Disallowed format/extension (.gif) is rejected
+        gif_buf = io.BytesIO()
+        Image.new("RGB", (8, 8), color=(10, 20, 30)).save(gif_buf, format="GIF")
+        gif_file = SimpleUploadedFile("anim.gif", gif_buf.getvalue(), content_type="image/gif")
+        resp_gif = self.client.post(
+            create_url,
+            {"name": "Gif Photo Asset", "category": str(self.category.pk), "status": "available", "photo": gif_file},
+        )
+        self.assertEqual(resp_gif.status_code, 200)
+        self.assertIn("JPG, PNG, or WebP", " ".join(resp_gif.context["form"].errors.get("photo", [])))
+
+        # Oversized upload (> 5 MB) is rejected cleanly by form validation
+        oversized = SimpleUploadedFile(
+            "huge.png",
+            valid_png + b"0" * (MAX_ASSET_PHOTO_BYTES + 1),
+            content_type="image/png",
+        )
+        resp_big = self.client.post(
+            create_url,
+            {"name": "Huge Photo Asset", "category": str(self.category.pk), "status": "available", "photo": oversized},
+        )
+        self.assertEqual(resp_big.status_code, 200)
+        self.assertIn("5 MB", " ".join(resp_big.context["form"].errors.get("photo", [])))
+

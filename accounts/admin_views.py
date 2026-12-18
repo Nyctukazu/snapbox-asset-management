@@ -3,7 +3,6 @@ import uuid
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.sessions.models import Session
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import CharField, Count, Q, Value
@@ -17,7 +16,7 @@ from integrity.models import ActivityLog
 from integrity.services import log_activity
 
 from .decorators import admin_mode_required
-from .models import Role, User
+from .models import Role, User, UserSession
 
 STATUS_FILTERS = (
     ("all", "All"),
@@ -204,26 +203,11 @@ def admin_users(request):
 
 
 def _active_session_count(user):
-    if settings.SESSION_ENGINE not in {
-        "django.contrib.sessions.backends.db",
-        "django.contrib.sessions.backends.cached_db",
-    }:
-        return None
-
-    valid_hashes = {user.get_session_auth_hash()}
-    valid_hashes.update(user.get_session_auth_fallback_hash())
-    sessions = Session.objects.filter(expire_date__gt=timezone.now()).only(
-        "session_data"
-    )
-    count = 0
-    for session in sessions.iterator():
-        data = session.get_decoded()
-        if (
-            data.get("_auth_user_id") == str(user.pk)
-            and data.get("_auth_user_hash") in valid_hashes
-        ):
-            count += 1
-    return count
+    return UserSession.objects.filter(
+        user=user,
+        session_version=user.session_version,
+        expires_at__gt=timezone.now(),
+    ).count()
 
 
 def _format_activity(action):
@@ -347,6 +331,9 @@ def _save_roles(request, account):
             account.roles.add(*added)
         account.session_version = uuid.uuid4()
         account.save(update_fields=["session_version"])
+        UserSession.objects.filter(user=account).exclude(
+            session_version=account.session_version
+        ).delete()
         _log_account_action(
             request,
             account,
@@ -405,6 +392,7 @@ def _handle_account_action(request, account):
             account.is_active = False
             account.session_version = uuid.uuid4()
             account.save(update_fields=["account_status", "is_active", "session_version"])
+            UserSession.objects.filter(user=account).delete()
             _log_account_action(
                 request,
                 account,
@@ -432,6 +420,7 @@ def _handle_account_action(request, account):
             account.ban_reason = reason
             account.session_version = uuid.uuid4()
             account.save(update_fields=["account_status", "is_active", "ban_reason", "session_version"])
+            UserSession.objects.filter(user=account).delete()
             _log_account_action(
                 request,
                 account,
@@ -466,6 +455,7 @@ def _handle_account_action(request, account):
         with transaction.atomic():
             account.session_version = uuid.uuid4()
             account.save(update_fields=["session_version"])
+            UserSession.objects.filter(user=account).delete()
             _log_account_action(
                 request,
                 account,

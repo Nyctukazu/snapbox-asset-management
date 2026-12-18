@@ -873,3 +873,80 @@ class OperationsScannerTests(TestCase):
             )
         self.assertEqual(resp_missing.status_code, 404)
         self.assertEqual(resp_missing.json()["error"], "not_found")
+
+    def test_reusing_idempotency_key_with_different_payload_returns_409_conflict(self):
+        other_asset = self.asset_two
+        self.client.force_login(self.officer)
+        idem = uuid.uuid4()
+        signed_first = build_qr_payload("MNL-00001", label_kind="asset")
+        signed_second = build_qr_payload("MNL-00002", label_kind="asset")
+
+        first = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": signed_first,
+                "expected_version": 1,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=idem,
+        )
+        self.assertEqual(first.status_code, 200)
+
+        # Exact same payload replays cleanly
+        replay = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": signed_first,
+                "expected_version": 1,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=idem,
+        )
+        self.assertEqual(replay.status_code, 200)
+        self.assertTrue(replay.json()["replayed"])
+
+        # Same Idempotency-Key & same mode, but different asset payload -> 409 conflict
+        mismatch = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": signed_second,
+                "expected_version": other_asset.version,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=idem,
+        )
+        self.assertEqual(mismatch.status_code, 409)
+        self.assertEqual(mismatch.json()["error"], "idempotency_conflict")
+
+        # Same behavior on batch scan
+        batch_idem = uuid.uuid4()
+        signed_b1 = build_qr_payload("MNL-00010", label_kind="batch")
+        signed_b2 = build_qr_payload("MNL-00011", label_kind="batch")
+        self.client.force_login(self.manager)
+        b_ok = self._post_json(
+            self.batch_url,
+            {
+                "mode": "encode",
+                "name": "Mic",
+                "category_id": self.category.pk,
+                "items": [{"raw_payload": signed_b1}],
+            },
+            idem_key=batch_idem,
+        )
+        self.assertEqual(b_ok.status_code, 200)
+
+        b_mismatch = self._post_json(
+            self.batch_url,
+            {
+                "mode": "encode",
+                "name": "Mic",
+                "category_id": self.category.pk,
+                "items": [{"raw_payload": signed_b2}],
+            },
+            idem_key=batch_idem,
+        )
+        self.assertEqual(b_mismatch.status_code, 409)
+        self.assertEqual(b_mismatch.json()["error"], "idempotency_conflict")

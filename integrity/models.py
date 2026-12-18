@@ -1,14 +1,27 @@
-import hashlib
 import json
 from datetime import timezone as dt_timezone
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, models, transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 GENESIS_HASH = "0" * 64
 _CHAIN_LOCK_KEY = 874201  # any fixed integer, used only for this table's lock
+AUDIT_LOG_HMAC_SALT = "snapbox.integrity.activity_log.v1"
+
+
+def _audit_hmac_secret():
+    secret = getattr(settings, "AUDIT_LOG_HMAC_SECRET", "") or ""
+    if secret:
+        return secret
+    if settings.DEBUG or getattr(settings, "RUNNING_TESTS", False):
+        return settings.SECRET_KEY
+    raise ImproperlyConfigured(
+        "AUDIT_LOG_HMAC_SECRET must be set when DEBUG is False."
+    )
 
 
 class IdempotencyKey(models.Model):
@@ -26,6 +39,7 @@ class IdempotencyKey(models.Model):
     # Plain integer, not a FK, so integrity does not depend on custody.
     holder_id = models.BigIntegerField(null=True, blank=True)
     action = models.CharField(max_length=200)
+    request_hash = models.CharField(max_length=64, blank=True, default="")
     response_status = models.PositiveSmallIntegerField(null=True, blank=True)
     response_body = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -128,7 +142,12 @@ class ActivityLog(models.Model):
             separators=(',', ':'),
             default=str,
         )
-        return hashlib.sha256(payload.encode()).hexdigest()
+        return salted_hmac(
+            AUDIT_LOG_HMAC_SALT,
+            payload,
+            secret=_audit_hmac_secret(),
+            algorithm="sha256",
+        ).hexdigest()
 
     @classmethod
     def record(cls, *, action, entity, entity_id, user=None, role=None,
@@ -169,7 +188,10 @@ class ActivityLog(models.Model):
                 row.prev_hash, row.user_id, row.role_id, row.holder_id,
                 row.action, row.entity, row.entity_id, row.logged_at, row.details,
             )
-            if row.prev_hash != expected_prev or row.entry_hash != recomputed:
+            if (
+                not constant_time_compare(row.prev_hash, expected_prev)
+                or not constant_time_compare(row.entry_hash, recomputed)
+            ):
                 return row.id
             expected_prev = row.entry_hash
         return None

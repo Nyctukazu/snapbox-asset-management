@@ -2,7 +2,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
-from django.db.models import F, Q
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 from accounts.models import Role
 from integrity.services import log_activity
@@ -20,6 +20,7 @@ from django.http import FileResponse, Http404
 from django.urls import NoReverseMatch, reverse
 from django.views.decorators.http import require_safe
 from .models import Asset
+from custody.models import Assignment
 from custody.views import sample_mode, sample_records, SAMPLE_ASSETS
 
 FILTERS = [('all','All'), ('available','Available'), ('checked_out','Checked Out'), ('stored','Stored'), ('unusable','Unusable')]
@@ -32,6 +33,8 @@ SORTS = [
     ("code_desc", "Asset ID Z–A"),
 ]
 PAGE_SIZE = 7
+MAX_PAGE = 50
+MAX_SEARCH_TERMS = 5
 SAMPLE_DESKTOP_PHOTOS = {
     "Camera": "assets/images/sample-equipment.png",
     "Projector": "assets/images/sample-equipment.png",
@@ -104,7 +107,10 @@ def _inventory_acting_role(user):
 
 def real_asset(asset):
     current, past = None, []
-    for a in asset.assignments.select_related('holder','assigned_by').order_by('-assigned_at','-pk'):
+    assignments = getattr(asset, "prefetched_assignments", None)
+    if assignments is None:
+        assignments = asset.assignments.select_related("holder", "assigned_by").order_by("-assigned_at", "-pk")
+    for a in assignments:
         row = dict(holder=person(a.holder), assigned_at=a.assigned_at, returned_at=a.returned_at, condition=a.return_condition, assigned_by=(a.assigned_by.full_name or "Staff"))
         if a.returned_at is None:
             current = row
@@ -175,12 +181,12 @@ def inventory(request):
     category = request.GET.get("category", "")
     if category not in {value for value, _ in category_choices}:
         category = ""
-    try: page = max(1, int(request.GET.get('page',1)))
+    try: page = min(MAX_PAGE, max(1, int(request.GET.get('page',1))))
     except (ValueError, TypeError): page = 1
     if sample_mode():
         rows = [a for a in samples(request) if status == 'all' or a['status'] == status]
         if query:
-            terms = query.casefold().split()
+            terms = list(dict.fromkeys(query.casefold().split()))[:MAX_SEARCH_TERMS]
             rows = [
                 asset for asset in rows
                 if all(term in " ".join(str(asset.get(key, "")) for key in (
@@ -205,7 +211,12 @@ def inventory(request):
         total = len(rows)
         rows = rows[:page*PAGE_SIZE]
     else:
-        qs = Asset.objects.filter(is_archived=False).select_related('category')
+        assignments_prefetch = Prefetch(
+            "assignments",
+            queryset=Assignment.objects.select_related("holder", "assigned_by").order_by("-assigned_at", "-pk"),
+            to_attr="prefetched_assignments",
+        )
+        qs = Asset.objects.filter(is_archived=False).select_related("category").prefetch_related(assignments_prefetch)
         if status != 'all': qs = qs.filter(status=status)
         if category:
             qs = qs.filter(category_id=category)
@@ -214,7 +225,8 @@ def inventory(request):
         elif condition:
             qs = qs.filter(condition=condition)
         if query:
-            for term in query.split():
+            terms = list(dict.fromkeys(query.split()))[:MAX_SEARCH_TERMS]
+            for term in terms:
                 qs = qs.filter(
                     Q(unit_number__icontains=term)
                     | Q(name__icontains=term)
@@ -223,7 +235,8 @@ def inventory(request):
                     | Q(location__icontains=term)
                     | Q(assignments__returned_at__isnull=True, assignments__holder__first_name__icontains=term)
                     | Q(assignments__returned_at__isnull=True, assignments__holder__last_name__icontains=term)
-                ).distinct()
+                )
+            qs = qs.distinct()
         ordering = {
             "name_asc": ("model", "unit_number"),
             "name_desc": ("-model", "unit_number"),
@@ -264,7 +277,7 @@ def inventory(request):
         selected_asset=selected_asset,
         filter_query=filter_query,
         can_add=can_edit_asset(request),
-        next_page=page+1 if len(rows)<total else None,
+        next_page=page + 1 if len(rows) < total and page < MAX_PAGE else None,
     )
     partial = request.headers.get('HX-Request') and not request.headers.get('HX-History-Restore-Request')
     return render(request, 'assets/partials/list.html' if partial else 'assets/inventory.html', ctx)

@@ -410,3 +410,85 @@ class ActivityViewTests(TestCase):
         feed_resp = self.client.get(self.url, {"date": "2026-12-10"})
         self.assertEqual(feed_resp.status_code, 200)
         self.assertEqual(feed_resp.context["critical_count"], 0)
+
+    def test_activity_log_uses_keyed_hmac_and_detects_wrong_secret_or_tampering(self):
+        import hashlib
+        import json
+        from datetime import timezone as dt_tz
+        from django.core.exceptions import ImproperlyConfigured
+        from django.test import override_settings
+
+        with override_settings(AUDIT_LOG_HMAC_SECRET="audit-secret-v1"):
+            entry = log_activity(
+                user=self.user,
+                action="asset.verify",
+                entity="asset",
+                entity_id=999,
+                details={"ok": True},
+            )
+            payload = json.dumps(
+                {
+                    "prev": entry.prev_hash,
+                    "user": entry.user_id,
+                    "role": entry.role_id,
+                    "holder": entry.holder_id,
+                    "action": entry.action,
+                    "entity": entry.entity,
+                    "entity_id": entry.entity_id,
+                    "at": entry.logged_at.astimezone(dt_tz.utc).isoformat(),
+                    "details": entry.details,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+                default=str,
+            )
+            plain_sha256 = hashlib.sha256(payload.encode()).hexdigest()
+            self.assertNotEqual(entry.entry_hash, plain_sha256)
+            self.assertIsNone(ActivityLog.verify_chain())
+
+        with override_settings(AUDIT_LOG_HMAC_SECRET="wrong-audit-secret"):
+            self.assertEqual(ActivityLog.verify_chain(), entry.pk)
+
+        with override_settings(DEBUG=False, RUNNING_TESTS=False, AUDIT_LOG_HMAC_SECRET=""):
+            with self.assertRaises(ImproperlyConfigured):
+                ActivityLog.verify_chain()
+
+    def test_qr_hmac_uses_dedicated_secret_independent_of_secret_key(self):
+        from django.core.exceptions import ImproperlyConfigured
+        from django.test import override_settings
+        from integrity.services import build_qr_payload, verify_qr_payload
+
+        with override_settings(SECRET_KEY="key-one", QR_HMAC_SECRET="dedicated-qr-secret"):
+            signed = build_qr_payload("MNL-00777", label_kind="batch")
+
+        with override_settings(SECRET_KEY="key-two", QR_HMAC_SECRET="dedicated-qr-secret"):
+            ok, reason = verify_qr_payload(signed, expected_identifiers=["MNL-00777"])
+            self.assertTrue(ok)
+            self.assertEqual(reason, "verified")
+
+        with override_settings(DEBUG=False, RUNNING_TESTS=False, QR_HMAC_SECRET=""):
+            with self.assertRaises(ImproperlyConfigured):
+                build_qr_payload("MNL-00777", label_kind="batch")
+
+    def test_deploy_checks_warn_when_integrity_secrets_missing_and_roles_sql_hardened(self):
+        from pathlib import Path
+        from django.conf import settings
+        from django.test import override_settings
+        from integrity.checks import check_integrity_secrets
+
+        with override_settings(DEBUG=False, QR_HMAC_SECRET="", AUDIT_LOG_HMAC_SECRET=""):
+            warning_ids = {w.id for w in check_integrity_secrets(None)}
+            self.assertEqual(warning_ids, {"integrity.W001", "integrity.W002"})
+
+        with override_settings(
+            DEBUG=False,
+            QR_HMAC_SECRET="qr-set",
+            AUDIT_LOG_HMAC_SECRET="audit-set",
+        ):
+            self.assertEqual(check_integrity_secrets(None), [])
+
+        roles_sql = (Path(settings.BASE_DIR) / "database" / "roles.sql").read_text(encoding="utf-8")
+        self.assertNotIn("change_me", roles_sql)
+        self.assertNotIn("pg_read_server_files", roles_sql)
+        self.assertNotIn("demo_system_admin", roles_sql)
+        self.assertNotRegex(roles_sql, r"\bSUPERUSER\b")

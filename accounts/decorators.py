@@ -5,6 +5,8 @@ from django.shortcuts import redirect
 from django.utils import timezone
 
 from .admin_mode import ADMIN_LAST_ACTIVITY, ADMIN_MODE_EXPIRES, ADMIN_MODE_TTL
+from .models import UserSession
+from .signals import track_user_session
 
 
 def admin_mode_required(view):
@@ -25,10 +27,20 @@ def admin_mode_required(view):
         if is_expired:
             request.session.pop(ADMIN_MODE_EXPIRES, None)
             request.session.pop(ADMIN_LAST_ACTIVITY, None)
+            if request.session.session_key:
+                UserSession.objects.filter(session_key=request.session.session_key).update(
+                    admin_mode_expires_at=None
+                )
             return redirect("accounts:admin_enter")
 
+        now_dt = timezone.now()
         request.session[ADMIN_LAST_ACTIVITY] = now
         request.session[ADMIN_MODE_EXPIRES] = now + ADMIN_MODE_TTL.total_seconds()
+        track_user_session(
+            request,
+            request.user,
+            admin_mode_expires_at=now_dt + ADMIN_MODE_TTL,
+        )
         return view(request, *args, **kwargs)
 
     return wrapped

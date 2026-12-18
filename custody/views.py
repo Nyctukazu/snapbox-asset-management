@@ -33,6 +33,8 @@ SORTS = [
 ]
 
 PAGE_SIZE = 5
+MAX_PAGE = 50
+MAX_SEARCH_TERMS = 5
 
 
 # Temporary fictional records for local UI testing.
@@ -127,7 +129,7 @@ def custodian(request):
         sort = "name_asc"
 
     try:
-        page = max(int(request.GET.get("page", 1)), 1)
+        page = min(MAX_PAGE, max(int(request.GET.get("page", 1)), 1))
     except (ValueError, TypeError):
         page = 1
 
@@ -192,7 +194,7 @@ def custodian(request):
         if ministry:
             records = [c for c in records if c["ministry"] == ministry]
         if query:
-            terms = query.casefold().split()
+            terms = list(dict.fromkeys(query.casefold().split()))[:MAX_SEARCH_TERMS]
             search_keys = (
                 ("name", "email", "ministry", "phone")
                 if show_contact
@@ -248,7 +250,7 @@ def custodian(request):
         if ministry:
             queryset = queryset.filter(ministry=ministry)
         if query:
-            for term in query.split():
+            for term in list(dict.fromkeys(query.split()))[:MAX_SEARCH_TERMS]:
                 term_filter = (
                     Q(first_name__icontains=term)
                     | Q(last_name__icontains=term)
@@ -377,7 +379,7 @@ def custodian(request):
         "can_add": can_edit_holder(request),
         "next_page": (
             page + 1
-            if len(custodians) < total
+            if len(custodians) < total and page < MAX_PAGE
             else None
         ),
     }

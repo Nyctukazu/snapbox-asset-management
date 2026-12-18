@@ -1046,6 +1046,12 @@ def execute_single_scan_action(
                 key=idem_uuid,
                 action=action_name,
                 user=user,
+                request_payload={
+                    "mode": normalized_mode,
+                    "code": resolved.parsed.code.strip().upper(),
+                    "expected_version": parsed_version,
+                    "params": params or {},
+                },
             )
             if is_replay:
                 body = dict(idem_record.response_body or {})
@@ -1215,6 +1221,14 @@ def execute_batch_scan_action(
                     key=idem_uuid,
                     action=action_name,
                     user=user,
+                    request_payload={
+                        "mode": "encode",
+                        "codes": sorted(
+                            seen_codes
+                            | {c["unit_number"].strip().upper() for c in already_linked}
+                        ),
+                        "shared_params": shared_params,
+                    },
                 )
                 if is_replay:
                     body = dict(idem_record.response_body or {})
@@ -1326,6 +1340,18 @@ def execute_batch_scan_action(
                 key=idem_uuid,
                 action=action_name,
                 user=user,
+                request_payload={
+                    "mode": normalized_mode,
+                    "items": [
+                        {
+                            "asset_id": r.asset.pk,
+                            "expected_version": ver,
+                            "overrides": overrides,
+                        }
+                        for r, ver, overrides in prepared
+                    ],
+                    "shared_params": shared_params,
+                },
             )
             if is_replay:
                 body = dict(idem_record.response_body or {})

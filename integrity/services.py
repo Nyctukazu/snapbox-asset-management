@@ -17,11 +17,13 @@ record roll back with it.
 """
 
 from dataclasses import dataclass
+import hashlib
 import json
 from urllib.parse import parse_qs, urlparse
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
 from django.utils.crypto import constant_time_compare, salted_hmac
 
@@ -61,7 +63,14 @@ class ParsedQRPayload:
 
 
 def _qr_hmac_secret():
-    return getattr(settings, "QR_HMAC_SECRET", None) or settings.SECRET_KEY
+    secret = getattr(settings, "QR_HMAC_SECRET", "") or ""
+    if secret:
+        return secret
+    if settings.DEBUG or getattr(settings, "RUNNING_TESTS", False):
+        return settings.SECRET_KEY
+    raise ImproperlyConfigured(
+        "QR_HMAC_SECRET must be set when DEBUG is False so rotating SECRET_KEY does not invalidate printed QR labels."
+    )
 
 
 def _normalize_qr_code(identifier: str) -> str:
@@ -298,6 +307,11 @@ class IdempotencyConflictError(Exception):
     """Raised when an existing Idempotency-Key is reused for a different action."""
 
 
+def compute_idempotency_request_hash(payload) -> str:
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def parse_idempotency_key(raw_key):
     """Validate and parse a client-supplied Idempotency-Key string as a UUID."""
     if not raw_key or not isinstance(raw_key, str):
@@ -308,12 +322,12 @@ def parse_idempotency_key(raw_key):
         raise InvalidIdempotencyKeyError("Idempotency-Key must be a valid UUID.") from exc
 
 
-def claim_idempotency_key(*, key, action, user=None, holder_id=None):
+def claim_idempotency_key(*, key, action, user=None, holder_id=None, request_payload=None):
     """Claim an idempotency key inside an active ``transaction.atomic()`` block.
 
     Returns ``(record, is_replay)``:
     - If the key already exists for the same actor, returns ``(record, True)``
-      (or raises ``IdempotencyConflictError`` if ``action`` does not match).
+      (or raises ``IdempotencyConflictError`` if ``action`` or ``request_payload`` does not match).
     - Otherwise creates the record and returns ``(record, False)``.
     """
     if (user is None) == (holder_id is None):
@@ -321,6 +335,12 @@ def claim_idempotency_key(*, key, action, user=None, holder_id=None):
 
     if not isinstance(key, uuid.UUID):
         key = parse_idempotency_key(str(key))
+
+    req_hash = (
+        compute_idempotency_request_hash(request_payload)
+        if request_payload is not None
+        else ""
+    )
 
     lookup = {"key": key}
     if user is not None:
@@ -334,6 +354,12 @@ def claim_idempotency_key(*, key, action, user=None, holder_id=None):
             raise IdempotencyConflictError(
                 "Idempotency-Key was already used for a different action."
             )
+        if (existing.request_hash or req_hash) and not constant_time_compare(
+            existing.request_hash or "", req_hash
+        ):
+            raise IdempotencyConflictError(
+                "Idempotency-Key was already used with a different request payload."
+            )
         return existing, True
 
     try:
@@ -343,6 +369,7 @@ def claim_idempotency_key(*, key, action, user=None, holder_id=None):
                 user=user,
                 holder_id=holder_id,
                 action=action,
+                request_hash=req_hash,
             )
             return record, False
     except IntegrityError:
@@ -350,6 +377,12 @@ def claim_idempotency_key(*, key, action, user=None, holder_id=None):
         if existing.action != action:
             raise IdempotencyConflictError(
                 "Idempotency-Key was already used for a different action."
+            )
+        if (existing.request_hash or req_hash) and not constant_time_compare(
+            existing.request_hash or "", req_hash
+        ):
+            raise IdempotencyConflictError(
+                "Idempotency-Key was already used with a different request payload."
             )
         return existing, True
 

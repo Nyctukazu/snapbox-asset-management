@@ -50,7 +50,8 @@ from .admin_mode import (
     ADMIN_TRUSTED_BROWSER_TTL,
 )
 from .forms import EmailLoginForm, ProfileUpdateForm, RegisterForm
-from .models import Role, User
+from .models import Role, User, UserSession
+from .signals import track_user_session
 from .rate_limit import (
     LOGIN_IP_MAX_ATTEMPTS,
     LOGIN_LOCKOUT_SECONDS,
@@ -277,6 +278,10 @@ def _clear_admin_auth(request):
         ADMIN_LAST_ACTIVITY,
     ):
         request.session.pop(key, None)
+    if request.session.session_key:
+        UserSession.objects.filter(session_key=request.session.session_key).update(
+            admin_mode_expires_at=None
+        )
 
 
 def _trusted_browser_is_valid(request):
@@ -307,10 +312,16 @@ def _trusted_browser_is_valid(request):
 
 
 def _unlock_admin_mode(request):
-    now = timezone.now().timestamp()
+    now_dt = timezone.now()
+    now = now_dt.timestamp()
     request.session[ADMIN_LAST_ACTIVITY] = now
     request.session[ADMIN_MODE_EXPIRES] = (
         now + ADMIN_MODE_TTL.total_seconds()
+    )
+    track_user_session(
+        request,
+        request.user,
+        admin_mode_expires_at=now_dt + ADMIN_MODE_TTL,
     )
     _clear_admin_challenge(request)
     log_activity(
@@ -713,6 +724,7 @@ def password_reset_confirm(request):
         user.set_password(p1)
         user.session_version = uuid.uuid4()
         user.save(update_fields=["password", "session_version"])
+        UserSession.objects.filter(user=user).delete()
         log_activity(
             action="auth.password_reset",
             entity="account",
@@ -772,7 +784,11 @@ def security_view(request):
             with transaction.atomic():
                 request.user.session_version = uuid.uuid4()
                 request.user.save(update_fields=["session_version"])
+                UserSession.objects.filter(user=request.user).exclude(
+                    session_version=request.user.session_version
+                ).delete()
                 update_session_auth_hash(request, request.user)
+                track_user_session(request, request.user)
                 log_activity(
                     action="account.sessions.revoke",
                     entity="account",
@@ -790,7 +806,11 @@ def security_view(request):
                 user = form.save()
                 user.session_version = uuid.uuid4()
                 user.save(update_fields=["session_version"])
+                UserSession.objects.filter(user=user).exclude(
+                    session_version=user.session_version
+                ).delete()
                 update_session_auth_hash(request, user)
+                track_user_session(request, user)
                 log_activity(
                     action="auth.password_change",
                     entity="account",

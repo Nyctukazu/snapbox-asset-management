@@ -285,3 +285,22 @@ class CustodianListAndCreateTests(TestCase):
             ).exists()
         )
         self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_custodian_list_caps_page_and_search_terms(self):
+        Holder.objects.create(
+            first_name="Alpha",
+            last_name="Beta",
+            ministry="Gamma Delta Epsilon",
+            contact_number="09170009999",
+            email="ab@example.com",
+        )
+        capped = self.client.get(reverse("custody:custodian"), {"page": "100000"})
+        self.assertEqual(capped.status_code, 200)
+        self.assertEqual(capped.context["page"], 50)
+
+        searched = self.client.get(
+            reverse("custody:custodian"),
+            {"q": "Alpha Beta Gamma Delta Epsilon SixthTermNotPresent"},
+        )
+        self.assertEqual(searched.status_code, 200)
+        self.assertContains(searched, "Alpha Beta")

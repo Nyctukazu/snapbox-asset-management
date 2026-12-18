@@ -1038,3 +1038,45 @@ class AuthFlowsAndAccessTests(TestCase):
             resp = self.client.get(protected_url)
             self.assertEqual(resp.status_code, 302)
             self.assertIn(reverse("accounts:login"), resp.url)
+
+    def test_active_session_count_uses_indexed_user_session_without_decoding_sessions(self):
+        from django.contrib.sessions.models import Session
+        from accounts.admin_views import _active_session_count
+        from accounts.models import UserSession
+        from core.views.admin import _active_admin_session_count
+
+        super_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN, defaults={"is_admin": True}
+        )
+        super_role.is_admin = True
+        super_role.save(update_fields=["is_admin"])
+        self.user.roles.add(super_role)
+
+        self.assertEqual(_active_session_count(self.user), 0)
+        self.client.post(
+            reverse("accounts:login"),
+            {"username": "flow@example.com", "password": "InitialPassword!123"},
+        )
+        self.assertEqual(UserSession.objects.filter(user=self.user).count(), 1)
+
+        with patch.object(
+            Session,
+            "get_decoded",
+            side_effect=AssertionError("Must not decode django_session rows"),
+        ):
+            self.assertEqual(_active_session_count(self.user), 1)
+            self.assertGreaterEqual(_active_admin_session_count(timezone.now()), 1)
+
+        # Enter Admin Mode and verify admin session count tracks it
+        self.client.post(
+            reverse("accounts:admin_enter"), {"password": "InitialPassword!123"}
+        )
+        code = re.search(r"\b\d{6}\b", mail.outbox[-1].body).group()
+        self.client.post(reverse("accounts:admin_verify"), {"code": code})
+        self.assertIsNotNone(
+            UserSession.objects.get(user=self.user).admin_mode_expires_at
+        )
+
+        # Logout deletes the tracked session cleanly
+        self.client.post(reverse("accounts:logout"))
+        self.assertEqual(_active_session_count(self.user), 0)

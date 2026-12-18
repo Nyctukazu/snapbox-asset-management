@@ -1,5 +1,11 @@
+from pathlib import Path
+
 from django import forms
 from .models import Category, validate_unit_number
+
+MAX_ASSET_PHOTO_BYTES = 5 * 1024 * 1024
+ALLOWED_PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_PHOTO_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 CONDITIONS = [("", "Not set"), ("good", "Good"), ("fair", "Fair"), ("needs_repair", "Needs repair"), ("damaged", "Damaged")]
 ASSET_STATUSES = [
@@ -40,7 +46,10 @@ class AssetCreateForm(AssetEditForm):
     name = forms.CharField(label="Name", max_length=100, required=False)
     unit_number = forms.CharField(label="Unit number", max_length=50, required=False)
     model = forms.CharField(label="Model", max_length=50, required=False)
-    photo = forms.ImageField(required=False)
+    photo = forms.ImageField(
+        required=False,
+        widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+    )
     metadata = forms.JSONField(required=False, widget=forms.HiddenInput, initial=dict)
     status = forms.ChoiceField(
         choices=ASSET_STATUSES,
@@ -72,6 +81,21 @@ class AssetCreateForm(AssetEditForm):
         elif not name:
             self.add_error("name", "Enter an asset name.")
         return cleaned_data
+
+    def clean_photo(self):
+        photo = self.cleaned_data.get("photo")
+        if not photo:
+            return None
+        if getattr(photo, "size", 0) > MAX_ASSET_PHOTO_BYTES:
+            raise forms.ValidationError("Photo must be 5 MB or smaller.")
+        ext = Path(getattr(photo, "name", "") or "").suffix.lower()
+        if ext not in ALLOWED_PHOTO_EXTENSIONS:
+            raise forms.ValidationError("Upload a JPG, PNG, or WebP image.")
+        img = getattr(photo, "image", None)
+        img_format = (getattr(img, "format", "") or "").upper()
+        if img_format not in ALLOWED_PHOTO_FORMATS:
+            raise forms.ValidationError("Upload a valid JPG, PNG, or WebP image.")
+        return photo
 
     def clean_metadata(self):
         metadata = self.cleaned_data.get("metadata") or {}

@@ -202,6 +202,9 @@ if os.getenv("USE_X_FORWARDED_PROTO", "True" if not DEBUG else "False") == "True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 _running_tests = len(sys.argv) > 1 and sys.argv[1] == "test"
+RUNNING_TESTS = _running_tests
+QR_HMAC_SECRET = os.getenv("QR_HMAC_SECRET", "").strip()
+AUDIT_LOG_HMAC_SECRET = os.getenv("AUDIT_LOG_HMAC_SECRET", "").strip()
 if not DEBUG:
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "True") == "True"
     CSRF_COOKIE_SECURE = os.getenv("CSRF_COOKIE_SECURE", "True") == "True"

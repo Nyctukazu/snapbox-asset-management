@@ -2,8 +2,7 @@ from datetime import datetime, timedelta
 import shutil
 
 from django.conf import settings
-from django.contrib.sessions.models import Session
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.shortcuts import render
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
@@ -11,7 +10,7 @@ from django.utils.timesince import timesince
 
 from accounts.admin_mode import ADMIN_MODE_EXPIRES
 from accounts.decorators import admin_mode_required
-from accounts.models import Role, User
+from accounts.models import Role, User, UserSession
 from assets.models import Asset
 from integrity.models import ActivityLog
 
@@ -52,18 +51,11 @@ def _format_remaining(expires_ts):
 
 
 def _active_admin_session_count(now):
-    if settings.SESSION_ENGINE not in {
-        "django.contrib.sessions.backends.db",
-        "django.contrib.sessions.backends.cached_db",
-    }:
-        return 1
-
-    now_ts = now.timestamp()
-    count = 0
-    for session in Session.objects.filter(expire_date__gt=now).only("session_data").iterator():
-        data = session.get_decoded()
-        if data.get(ADMIN_MODE_EXPIRES, 0) > now_ts:
-            count += 1
+    count = UserSession.objects.filter(
+        expires_at__gt=now,
+        admin_mode_expires_at__gt=now,
+        session_version=F("user__session_version"),
+    ).count()
     return max(1, count)
 
 
