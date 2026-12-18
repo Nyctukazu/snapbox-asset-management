@@ -5,7 +5,7 @@
 {% block header %}
 {% include "components/desktop_nav.html" with active_nav="inventory" %}
 {% endblock %}
-{% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}">{% endblock %}
+{% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_create.css' %}">{% endblock %}
 {% block content %}
 <section class="ae ae-create">
   <header class="ad-head">
@@ -18,7 +18,14 @@
   </header>
   {% if not categories_available %}
     <p class="ae-note">Add a category before creating an asset.</p>
-    <div class="ae-actions"><a href="{% url 'assets:inventory' %}">Back to inventory</a></div>
+    <div class="ae-actions">
+      <button
+        type="button"
+        id="ae-open-category-dialog"
+        aria-haspopup="dialog"
+        aria-controls="ae-category-dialog"
+      >Add a category</button>
+    </div>
   {% else %}
     <form method="post" enctype="multipart/form-data" class="ae-form" id="asset-create-form">
       {% csrf_token %}
@@ -78,5 +85,41 @@
       </div>
     </form>
   {% endif %}
+
+  <dialog
+    class="ae-category-dialog"
+    id="ae-category-dialog"
+    aria-modal="true"
+    aria-labelledby="ae-category-dialog-title"
+    {% if category_form.errors %}data-reopen{% endif %}
+  >
+    <form method="post" class="ae-category-dialog__form">
+      {% csrf_token %}
+      <input type="hidden" name="add_category" value="1">
+      <div>
+        <h2 id="ae-category-dialog-title">Add a category</h2>
+        <p>Create a category so you can assign assets to it.</p>
+      </div>
+      {% for field in category_form %}
+        <div class="ae-category-dialog__field">
+          <label for="{{ field.id_for_label }}">
+            {{ field.label }}{% if field.name == "description" %} <span>(optional)</span>{% endif %}
+          </label>
+          {{ field }}
+          {{ field.errors }}
+        </div>
+      {% endfor %}
+      {{ category_form.non_field_errors }}
+      <div class="ae-category-dialog__actions">
+        <button type="button" data-close-category-dialog>Cancel</button>
+        <button type="submit">Create category</button>
+      </div>
+    </form>
+  </dialog>
 </section>
+{% endblock %}
+
+{% block page_js %}
+  {{ block.super }}
+  <script src="{% static 'assets/js/asset-create.js' %}" defer></script>
 {% endblock %}

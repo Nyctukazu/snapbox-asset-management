@@ -1,4 +1,23 @@
 (() => {
+  const categoryDialog = document.getElementById("ae-category-dialog");
+  const openCategoryDialogButton = document.getElementById("ae-open-category-dialog");
+  const closeCategoryDialogButton = document.querySelector("[data-close-category-dialog]");
+
+  if (categoryDialog) {
+    if (openCategoryDialogButton) {
+      openCategoryDialogButton.addEventListener("click", () => categoryDialog.showModal());
+    }
+    if (closeCategoryDialogButton) {
+      closeCategoryDialogButton.addEventListener("click", () => categoryDialog.close());
+    }
+    categoryDialog.addEventListener("click", (event) => {
+      if (event.target === categoryDialog) categoryDialog.close();
+    });
+    if (categoryDialog.hasAttribute("data-reopen")) {
+      categoryDialog.showModal();
+    }
+  }
+
   const form = document.getElementById("asset-create-form");
   if (!form) return;
 

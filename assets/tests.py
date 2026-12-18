@@ -81,6 +81,42 @@ class AssetInventoryTests(TestCase):
         self.assertEqual(asset.model, "New Camera")
         self.assertEqual(asset.category, self.category)
 
+    def test_asset_create_adds_category_and_preselects_it(self):
+        self.category.delete()
+
+        response = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "add_category": "1",
+                "name": "Audio Equipment",
+                "description": "Microphones and speakers.",
+            },
+        )
+
+        category = Category.objects.get(name="Audio Equipment")
+        self.assertRedirects(
+            response,
+            f"{reverse('assets:asset_create')}?category={category.pk}",
+        )
+        self.assertContains(
+            self.client.get(response.url),
+            f'<option value="{category.pk}" selected>Audio Equipment</option>',
+            html=True,
+        )
+
+    def test_asset_create_reopens_category_dialog_when_name_is_missing(self):
+        self.category.delete()
+
+        response = self.client.post(
+            reverse("assets:asset_create"),
+            {"add_category": "1", "name": "", "description": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="ae-category-dialog"')
+        self.assertContains(response, "data-reopen")
+        self.assertContains(response, "This field is required.")
+
     def test_asset_create_generates_optional_unit_number_and_saves_metadata(self):
         response = self.client.post(
             reverse("assets:asset_create"),

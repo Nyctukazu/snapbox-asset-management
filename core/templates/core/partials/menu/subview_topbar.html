@@ -1,8 +1,13 @@
+{% load static %}
 <header class="subview-page__topbar">
   <button type="button" class="subview-page__back" data-back-to-menu aria-label="Back to menu">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="15 18 9 12 15 6"></polyline>
-    </svg>
+    {% if back_icon_path %}
+      <img src="{% static back_icon_path %}" width="24" height="24" alt="">
+    {% else %}
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+    {% endif %}
   </button>
   <h1 class="subview-page__title">{{ title }}</h1>
 </header>

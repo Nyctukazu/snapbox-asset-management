@@ -8,6 +8,16 @@ ASSET_STATUSES = [
     ("unusable", "Unusable"),
 ]
 
+class CategoryCreateForm(forms.ModelForm):
+    class Meta:
+        model = Category
+        fields = ("name", "description")
+        widgets = {
+            "name": forms.TextInput(attrs={"autocomplete": "off"}),
+            "description": forms.Textarea(attrs={"rows": 3}),
+        }
+
+
 class AssetEditForm(forms.Form):
     model = forms.CharField(label="Name or model", max_length=50)
     category = forms.ChoiceField(label="Category")

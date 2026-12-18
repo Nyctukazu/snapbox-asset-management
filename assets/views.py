@@ -5,7 +5,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 from accounts.models import Role
 from .models import Category
-from .forms import CONDITIONS, AssetCreateForm, AssetEditForm
+from .forms import CONDITIONS, AssetCreateForm, AssetEditForm, CategoryCreateForm
 from .label_display import label_context
 from .repair_display import repair_context
 from .activity_display import activity_context
@@ -263,12 +263,27 @@ def asset_create(request):
         if demo
         else [(str(pk), name) for pk, name in Category.objects.values_list("pk", "name")]
     )
-    form = AssetCreateForm(
-        request.POST if request.method == "POST" else None,
-        request.FILES if request.method == "POST" else None,
-        categories=categories,
+    is_category_post = (
+        request.method == "POST" and request.POST.get("add_category") == "1"
     )
-    if request.method == "POST" and form.is_valid():
+    category_form = CategoryCreateForm(request.POST if is_category_post else None)
+    if is_category_post and category_form.is_valid():
+        category = category_form.save()
+        return redirect(
+            f"{reverse('assets:asset_create')}?{urlencode({'category': category.pk})}"
+        )
+
+    initial = {}
+    selected_category = request.GET.get("category", "")
+    if selected_category in {value for value, _ in categories}:
+        initial["category"] = selected_category
+    form = AssetCreateForm(
+        request.POST if request.method == "POST" and not is_category_post else None,
+        request.FILES if request.method == "POST" and not is_category_post else None,
+        categories=categories,
+        initial=initial,
+    )
+    if request.method == "POST" and not is_category_post and form.is_valid():
         data = form.cleaned_data
         code = data["unit_number"].strip()
         if not code:
@@ -319,6 +334,7 @@ def asset_create(request):
 
     return render(request, "assets/asset_create.html", {
         "form": form,
+        "category_form": category_form,
         "active_nav": "inventory",
         "categories_available": bool(categories),
         "demo_mode": demo,

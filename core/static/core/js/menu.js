@@ -4,6 +4,7 @@
   var securityView = document.getElementById("securityView");
   var notificationsView = document.getElementById("notificationsView");
   var locationsView = document.getElementById("manageLocationsView");
+  var categoriesView = document.getElementById("manageCategoriesView");
   var exportView = document.getElementById("exportReportsView");
   var labelsView = document.getElementById("manageLabelsView");
   var helpCenterView = document.getElementById("helpCenterView");
@@ -15,6 +16,7 @@
     securityView,
     notificationsView,
     locationsView,
+    categoriesView,
     exportView,
     labelsView,
     helpCenterView,
@@ -114,6 +116,13 @@
     ) {
       event.preventDefault();
       openSubview(locationsView);
+    } else if (
+      text === "manage categories" ||
+      text === "categories" ||
+      href.indexOf("category") !== -1
+    ) {
+      event.preventDefault();
+      openSubview(categoriesView);
     } else if (
       text === "export reports" ||
       text === "export" ||
@@ -344,6 +353,105 @@
       activeLocationRow.remove();
       updateLocationsCount();
       closeAllSheets();
+    });
+  }
+
+  /* ---- Manage Categories ---- */
+  var categoriesList = document.getElementById("categoriesList");
+  var categorySearchInput = document.getElementById("categorySearchInput");
+  var categoriesCountLabel = document.getElementById("categoriesCountLabel");
+  var addCategoryBtn = document.getElementById("addCategoryBtn");
+
+  function updateCategoriesCount() {
+    if (!categoriesList || !categoriesCountLabel) return;
+    var total = categoriesList.querySelectorAll(".category-row").length;
+    categoriesCountLabel.textContent = "CATEGORIES (" + total + ")";
+  }
+
+  function filterCategories() {
+    if (!categoriesList || !categorySearchInput) return;
+    var query = categorySearchInput.value.trim().toLowerCase();
+    categoriesList.querySelectorAll(".category-row").forEach(function (row) {
+      var searchText = ((row.dataset.name || "") + " " + (row.dataset.desc || "")).toLowerCase();
+      row.hidden = query !== "" && searchText.indexOf(query) === -1;
+    });
+  }
+
+  function buildCategoryRow(name, desc, assetsCount) {
+    if (!categoriesList) return null;
+    var templateRow = categoriesList.querySelector(".category-row");
+    if (!templateRow) return null;
+
+    var row = templateRow.cloneNode(true);
+    row.dataset.name = name;
+    row.dataset.desc = desc || "";
+    row.dataset.assets = String(assetsCount || 0);
+    row.querySelector(".category-row__name").textContent = name;
+    var description = row.querySelector(".category-row__description");
+    description.textContent = desc || "No description";
+    description.classList.toggle("category-row__description--empty", !desc);
+    row.querySelector(".category-row__meta").textContent = (assetsCount || 0) + " assets";
+    row.querySelector("[data-edit-category]").setAttribute("aria-label", "Edit " + name);
+    row.querySelector("[data-delete-category]").setAttribute("aria-label", "Delete " + name);
+    return row;
+  }
+
+  if (categorySearchInput) {
+    categorySearchInput.addEventListener("input", filterCategories);
+  }
+
+  if (addCategoryBtn && categoriesList) {
+    addCategoryBtn.addEventListener("click", function () {
+      var newName = window.prompt("Enter new category name:");
+      if (!newName || !newName.trim()) return;
+      var newDesc = window.prompt("Enter category description (optional):") || "";
+      var row = buildCategoryRow(newName.trim(), newDesc.trim(), 0);
+      if (!row) return;
+      categoriesList.appendChild(row);
+      updateCategoriesCount();
+      filterCategories();
+    });
+  }
+
+  if (categoriesList) {
+    categoriesList.addEventListener("click", function (event) {
+      var editBtn = event.target.closest("[data-edit-category]");
+      var deleteBtn = event.target.closest("[data-delete-category]");
+      var row = event.target.closest(".category-row");
+      if (!row) return;
+
+      if (editBtn) {
+        var currentName = row.dataset.name || "";
+        var updatedName = window.prompt("Category name:", currentName);
+        if (!updatedName || !updatedName.trim()) return;
+        var updatedDesc = window.prompt("Category description (optional):", row.dataset.desc || "");
+        if (updatedDesc === null) return;
+
+        updatedName = updatedName.trim();
+        updatedDesc = updatedDesc.trim();
+        row.dataset.name = updatedName;
+        row.dataset.desc = updatedDesc;
+        row.querySelector(".category-row__name").textContent = updatedName;
+        var description = row.querySelector(".category-row__description");
+        description.textContent = updatedDesc || "No description";
+        description.classList.toggle("category-row__description--empty", !updatedDesc);
+        editBtn.setAttribute("aria-label", "Edit " + updatedName);
+        row.querySelector("[data-delete-category]").setAttribute("aria-label", "Delete " + updatedName);
+        filterCategories();
+      } else if (deleteBtn) {
+        var categoryName = row.dataset.name || "Category";
+        var assetsCount = parseInt(row.dataset.assets || "0", 10);
+        var confirmation =
+          "Delete " +
+          categoryName +
+          "?" +
+          (assetsCount
+            ? "\n" + assetsCount + " assigned assets will no longer have this category."
+            : "");
+        if (!window.confirm(confirmation)) return;
+        row.remove();
+        updateCategoriesCount();
+      }
     });
   }
 

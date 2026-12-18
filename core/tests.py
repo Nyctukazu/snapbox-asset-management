@@ -29,3 +29,13 @@ class RoleBadgeTests(TestCase):
 
         self.assertContains(response, "role-tag--viewer")
         self.assertContains(response, "Viewer")
+
+    def test_menu_renders_category_management_view(self):
+        response = self.client.get(reverse("core:menu"))
+
+        self.assertContains(response, 'aria-label="Manage Categories"')
+        self.assertContains(response, 'id="categorySearchInput"')
+        self.assertContains(response, "CATEGORIES (4)")
+        self.assertContains(response, "Microphones, speakers, and mixers.")
+        self.assertContains(response, "Cameras, lenses, tripods, and lighting.")
+        self.assertNotContains(response, "core/js/admin_modal.js")
