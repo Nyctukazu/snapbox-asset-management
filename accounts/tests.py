@@ -3,6 +3,7 @@ import re
 from unittest.mock import patch
 
 from django.conf import settings
+from django.contrib.auth import HASH_SESSION_KEY
 from django.contrib import admin as django_admin
 from django.core import mail
 from django.core.cache import cache
@@ -23,7 +24,7 @@ from .admin_mode import (
     ADMIN_TRUSTED_BROWSER_COOKIE,
 )
 from .forms import RegisterForm
-from .models import Role, User, UserRole
+from .models import Role, User, UserRole, UserSession
 
 
 @override_settings(
@@ -96,6 +97,36 @@ class AdminModeTests(TestCase):
         self.assertNotContains(response, 'class="bottom-nav"')
         self.assertIn(ADMIN_LAST_ACTIVITY, self.client.session)
         self.assertNotIn(ADMIN_TRUSTED_BROWSER_COOKIE, response.cookies)
+
+    def test_admin_verification_initializes_legacy_null_session_version(self):
+        self.user.session_version = None
+        self.user.save(update_fields=["session_version"])
+        session = self.client.session
+        session[HASH_SESSION_KEY] = self.user._get_session_auth_hash()
+        session.save()
+
+        response = self.client.post(
+            reverse("accounts:admin_enter"),
+            {"password": "test-password"},
+        )
+        self.assertRedirects(response, reverse("accounts:admin_verify"))
+
+        response = self.client.post(
+            reverse("accounts:admin_verify"),
+            {"code": self._email_code()},
+        )
+        self.assertRedirects(response, reverse("core:admin_dashboard"))
+
+        self.user.refresh_from_db()
+        tracked_session = UserSession.objects.get(
+            session_key=self.client.session.session_key
+        )
+        self.assertIsNotNone(self.user.session_version)
+        self.assertEqual(tracked_session.session_version, self.user.session_version)
+        self.assertEqual(
+            self.client.get(reverse("core:admin_dashboard")).status_code,
+            200,
+        )
 
     def test_invalid_password_does_not_send_email_code(self):
         response = self.client.post(

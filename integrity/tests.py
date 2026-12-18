@@ -240,8 +240,15 @@ class ActivityViewTests(TestCase):
             entity_id=im.pk,
             details={"reason": "Confidential ban reason"},
         )
-        log_activity(
+        other_checkout = log_activity(
             user=self.user,
+            action="custody.checkout",
+            entity="asset",
+            entity_id=asset.pk,
+            details={"holder_id": holder.pk, "description": "Another user checkout"},
+        )
+        log_activity(
+            user=im,
             action="custody.checkout",
             entity="asset",
             entity_id=asset.pk,
@@ -256,13 +263,18 @@ class ActivityViewTests(TestCase):
         self.assertContains(resp, "Elena Reyes")
         self.assertContains(resp, "Media Ministry")
         self.assertNotContains(resp, "Account ban")
+        self.assertNotContains(resp, "Another user checkout")
         self.assertNotContains(resp, "09170001111")
         self.assertNotContains(resp, "elena@example.com")
         self.assertNotContains(resp, "Export activity")
 
-        # Cannot access account log review or export CSV
+        # Cannot access account log review, another user's log, or export CSV
         self.assertEqual(
             self.client.get(reverse("integrity:activity_review", args=[str(account_log.pk)])).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(reverse("integrity:activity_review", args=[str(other_checkout.pk)])).status_code,
             404,
         )
         self.assertEqual(self.client.get(self.url, {"export": "csv"}).status_code, 403)
@@ -304,6 +316,13 @@ class ActivityViewTests(TestCase):
             action="custody.checkout",
             entity="asset",
             entity_id=asset.pk,
+            details={"holder_id": holder.pk, "description": "Admin-only checkout entry"},
+        )
+        log_activity(
+            user=ao,
+            action="custody.checkout",
+            entity="asset",
+            entity_id=asset.pk,
             details={"holder_id": holder.pk},
         )
 
@@ -313,6 +332,7 @@ class ActivityViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "09170001111")
         self.assertNotContains(resp, "Account approve")
+        self.assertNotContains(resp, "Admin-only checkout entry")
         self.assertEqual(self.client.get(self.url, {"export": "csv"}).status_code, 403)
 
     def test_csv_export_neutralizes_spreadsheet_formula_injection(self):
@@ -492,3 +512,238 @@ class ActivityViewTests(TestCase):
         self.assertNotIn("pg_read_server_files", roles_sql)
         self.assertNotIn("demo_system_admin", roles_sql)
         self.assertNotRegex(roles_sql, r"\bSUPERUSER\b")
+
+
+class AdminSystemActivityViewTests(TestCase):
+    def setUp(self):
+        from accounts.admin_mode import ADMIN_LAST_ACTIVITY, ADMIN_MODE_EXPIRES, ADMIN_MODE_TTL
+
+        self._admin_last_key = ADMIN_LAST_ACTIVITY
+        self._admin_exp_key = ADMIN_MODE_EXPIRES
+        self._admin_ttl = ADMIN_MODE_TTL
+
+        self.admin = User.objects.create_user(
+            email="alyssa@example.com",
+            password="test-password-123",
+            first_name="Alyssa",
+            last_name="Cuerpo",
+        )
+        super_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN,
+            defaults={"is_admin": True},
+        )
+        super_role.is_admin = True
+        super_role.save(update_fields=["is_admin"])
+        UserRole.objects.create(user=self.admin, role=super_role)
+
+        self.staff_ahron = User.objects.create_user(
+            email="ahron@example.com",
+            password="test-password-123",
+            first_name="Ahron",
+            last_name="Ocampo",
+        )
+        im_role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        UserRole.objects.create(user=self.staff_ahron, role=im_role)
+
+        self.staff_laurence = User.objects.create_user(
+            email="laurence@example.com",
+            password="test-password-123",
+            first_name="Laurence",
+            last_name="Cruz",
+        )
+        ao_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
+        UserRole.objects.create(user=self.staff_laurence, role=ao_role)
+
+        self.url = reverse("integrity:admin_system_activity")
+
+    def _enter_admin_mode(self, user=None):
+        user = user or self.admin
+        self.client.force_login(user)
+        session = self.client.session
+        now = timezone.now()
+        session[self._admin_last_key] = now.timestamp()
+        session[self._admin_exp_key] = (now + self._admin_ttl).timestamp()
+        session.save()
+
+    def test_guards_unauthenticated_non_admin_and_inactive_admin_mode(self):
+        # Anonymous -> login
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp.url)
+
+        # Non-admin -> home
+        self.client.force_login(self.staff_ahron)
+        resp_staff = self.client.get(self.url)
+        self.assertEqual(resp_staff.status_code, 302)
+        self.assertIn(reverse("core:home"), resp_staff.url)
+
+        # Admin without active Admin Mode session -> admin_enter
+        self.client.force_login(self.admin)
+        resp_expired = self.client.get(self.url)
+        self.assertEqual(resp_expired.status_code, 302)
+        self.assertIn(reverse("accounts:admin_enter"), resp_expired.url)
+
+    def test_system_wide_visibility_filters_anomalies_pagination_and_csv(self):
+        category = Category.objects.create(name="Devices")
+        asset_1 = Asset.objects.create(
+            unit_number="SAM-00123",
+            category=category,
+            model="Samsung A53",
+            status="checked_out",
+            condition="good",
+        )
+        asset_2 = Asset.objects.create(
+            unit_number="SAM-00012",
+            category=category,
+            model="Canon EOS",
+            status="checked_out",
+            condition="good",
+        )
+        holder = Holder.objects.create(
+            first_name="Ruth",
+            last_name="Esteban",
+            ministry="Media Ministry",
+            contact_number="09171234567",
+            email="ruth@example.com",
+        )
+
+        # 3 failed admin sign-ins within 10 minutes -> High anomaly
+        base_dt = datetime(2026, 12, 14, 8, 10, tzinfo=dt_timezone.utc)
+        for minute_offset in (0, 1, 2):
+            with patch(
+                "integrity.models.timezone.now",
+                return_value=base_dt + timedelta(minutes=minute_offset),
+            ):
+                failed_log = log_activity(
+                    user=self.admin,
+                    action="admin_mode.failed",
+                    entity="account",
+                    entity_id=self.admin.pk,
+                    details={"device": "Android, Chrome", "network": "Church Wi-Fi"},
+                )
+
+        # Self-assigned asset within 10 minutes by Ahron -> Medium anomaly
+        with patch(
+            "integrity.models.timezone.now",
+            return_value=datetime(2026, 12, 14, 8, 34, tzinfo=dt_timezone.utc),
+        ):
+            log_activity(
+                user=self.staff_ahron,
+                action="asset.register",
+                entity="asset",
+                entity_id=asset_1.pk,
+            )
+        with patch(
+            "integrity.models.timezone.now",
+            return_value=datetime(2026, 12, 14, 8, 36, tzinfo=dt_timezone.utc),
+        ):
+            self_assign_log = log_activity(
+                user=self.staff_ahron,
+                action="custody.checkout",
+                entity="asset",
+                entity_id=asset_1.pk,
+                details={"holder_id": holder.pk},
+            )
+
+        # Normal account approval + checkout by Laurence Cruz
+        with patch(
+            "integrity.models.timezone.now",
+            return_value=datetime(2026, 12, 14, 9, 0, tzinfo=dt_timezone.utc),
+        ):
+            log_activity(
+                user=self.admin,
+                action="account.approve",
+                entity="account",
+                entity_id=self.staff_laurence.pk,
+            )
+        with patch(
+            "integrity.models.timezone.now",
+            return_value=datetime(2026, 12, 13, 12, 21, tzinfo=dt_timezone.utc),
+        ):
+            log_activity(
+                user=self.staff_laurence,
+                action="custody.checkout",
+                entity="asset",
+                entity_id=asset_2.pk,
+                details={"holder_id": holder.pk},
+            )
+
+        self._enter_admin_mode()
+        resp = self.client.get(self.url, {"date": "2026-12-14"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "System Activities")
+        self.assertContains(resp, "Needs attention")
+        self.assertContains(resp, "2 open")
+        self.assertContains(resp, "Failed admin logins")
+        self.assertContains(resp, "Self-assigned asset")
+        # All actors visible across the system
+        self.assertContains(resp, "Alyssa C.")
+        self.assertContains(resp, "Ahron O.")
+        self.assertContains(resp, "Laurence C.")
+        self.assertContains(resp, "SAM-00123")
+        self.assertContains(resp, "SAM-00012")
+        self.assertContains(resp, "Showing 7 of 7")
+
+        # Filter by user dropdown (Ahron only)
+        user_resp = self.client.get(
+            self.url,
+            {"date": "2026-12-14", "user": str(self.staff_ahron.pk)},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(user_resp.status_code, 200)
+        self.assertContains(user_resp, "SAM-00123")
+        self.assertNotContains(user_resp, "SAM-00012")
+
+        # Pagination via limit
+        page_resp = self.client.get(self.url, {"date": "2026-12-14", "limit": "2"})
+        self.assertEqual(page_resp.status_code, 200)
+        self.assertContains(page_resp, "Showing 2 of 7")
+        self.assertContains(page_resp, "Load more")
+
+        # CSV export
+        csv_resp = self.client.get(self.url, {"date": "2026-12-14", "export": "csv"})
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertEqual(csv_resp["Content-Type"], "text/csv")
+        self.assertEqual(csv_resp["X-Content-Type-Options"], "nosniff")
+        self.assertIn("Timestamp,Title,Category,Status,Actor,Role,Anomaly,Description", csv_resp.content.decode("utf-8"))
+
+        # Anomaly detail page (1076:5543) for failed admin logins
+        detail_url = reverse("integrity:admin_anomaly_detail", args=[failed_log.pk])
+        detail_resp = self.client.get(detail_url)
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, "What happened")
+        self.assertContains(detail_resp, "Timeline")
+        self.assertContains(detail_resp, "Related")
+        self.assertContains(detail_resp, "Review")
+        self.assertContains(detail_resp, "Android, Chrome")
+        self.assertContains(detail_resp, "Church Wi-Fi")
+        self.assertContains(detail_resp, "Alyssa Cuerpo")
+        self.assertContains(detail_resp, reverse("accounts:admin_user_detail", args=[self.admin.pk]))
+
+        # Empty note rejected with 400
+        bad_post = self.client.post(detail_url, {"action": "review", "note": "   "})
+        self.assertEqual(bad_post.status_code, 400)
+        self.assertContains(bad_post, "Please write a note", status_code=400)
+
+        # Valid note saves ActivityReview + hash-chained ActivityLog entry
+        ok_post = self.client.post(
+            detail_url,
+            {"action": "review", "note": "Confirmed Alyssa mistyped password on mobile."},
+        )
+        self.assertEqual(ok_post.status_code, 302)
+        review_obj = ActivityReview.objects.get(activity_log=failed_log)
+        self.assertEqual(review_obj.note, "Confirmed Alyssa mistyped password on mobile.")
+        self.assertTrue(
+            ActivityLog.objects.filter(action="activity.review", entity_id=failed_log.pk).exists()
+        )
+
+        # System activity counts update (1 open, 1 reviewed)
+        after_resp = self.client.get(self.url, {"date": "2026-12-14"})
+        self.assertContains(after_resp, "1 open")
+        self.assertContains(after_resp, "Reviewed anomalies (1)")
+
+        # Reopen anomaly
+        reopen_post = self.client.post(detail_url, {"action": "unreview"})
+        self.assertEqual(reopen_post.status_code, 302)
+        self.assertFalse(ActivityReview.objects.filter(activity_log=failed_log).exists())
+        self.assertIsNotNone(self_assign_log)

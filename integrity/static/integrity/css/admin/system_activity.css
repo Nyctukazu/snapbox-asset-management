@@ -1,0 +1,1166 @@
+/* Admin System Activities & Anomaly Detail
+   Tokens from config/static/css/tokens.css ([data-theme="admin"]).
+   Mobile vs desktop layout separation uses input-capability media queries:
+   - Mobile / touch: @media (hover: none) and (pointer: coarse)
+   - Desktop / pointer: @media (hover: hover) and (pointer: fine) */
+
+.has-shell--admin .menu-drawer {
+  display: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Page containers (mobile default 393px–430px) ---------- */
+.sysact-page,
+.anomaly-page {
+  width: 100%;
+  max-width: var(--mobile-max-width);
+  margin: 0 auto;
+  padding: 12px 24px 130px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--text);
+}
+
+.sysact-page h1,
+.sysact-page h2,
+.sysact-page h3,
+.sysact-page p,
+.anomaly-page h1,
+.anomaly-page h2,
+.anomaly-page p,
+.anomaly-page dl,
+.anomaly-page dd,
+.anomaly-page dt {
+  margin: 0;
+}
+
+/* ---------- System Activities Header ---------- */
+.sysact-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.sysact-header__title {
+  font-size: var(--h1-size);
+  font-weight: var(--h1-weight);
+  letter-spacing: 0.5em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.sysact-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 8px 18px;
+  border-radius: 20px;
+  background: var(--accent);
+  color: var(--text-accent);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: normal;
+  text-decoration: none;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.sysact-export-btn:hover {
+  background: var(--button-hover);
+  transform: translateY(-1px);
+}
+
+.sysact-export-btn:focus-visible,
+.sysact-icon-btn:focus-visible,
+.sysact-calendar-btn:focus-visible,
+.sysact-date-pill:focus-visible,
+.sysact-review-all-btn:focus-visible,
+.sysact-reviewed-link:focus-visible,
+.sysact-tab:focus-visible,
+.sysact-select:focus-visible,
+.sysact-anomaly-box__review:focus-visible,
+.sysact-subject-row:focus-visible,
+.sysact-event-card__detail-link:focus-visible,
+.sysact-load-more:focus-visible,
+.anomaly-back:focus-visible,
+.anomaly-related-link:focus-visible,
+.anomaly-note-input:focus-visible,
+.anomaly-review-submit:focus-visible,
+.anomaly-reopen-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sysact-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- Month row + 7-day date strip ---------- */
+.sysact-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sysact-month-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sysact-month-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.sysact-month-label__month {
+  color: var(--text);
+}
+
+.sysact-month-label__year {
+  color: var(--accent);
+}
+
+.sysact-month-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sysact-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.sysact-icon-btn:hover {
+  background: var(--surface);
+}
+
+.sysact-calendar-picker {
+  position: relative;
+  display: inline-flex;
+}
+
+.sysact-calendar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sysact-calendar-btn:hover {
+  border-color: var(--accent);
+}
+
+.sysact-calendar-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sysact-date-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+}
+
+.sysact-date-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 44px;
+  height: 64px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  color: var(--text);
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.sysact-date-pill__dow {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.sysact-date-pill__num {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sysact-date-pill.is-future {
+  opacity: 0.45;
+}
+
+.sysact-date-pill.is-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-accent);
+  opacity: 1;
+}
+
+.sysact-date-pill.is-selected .sysact-date-pill__dow {
+  color: var(--text-accent);
+}
+
+/* ---------- Main 2-column layout wrapper (contents on mobile) ---------- */
+.sysact-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sysact-attention-col,
+.sysact-timeline-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ---------- Needs attention card ---------- */
+.sysact-attention-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+}
+
+.sysact-attention-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sysact-attention-card__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--error-color);
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+
+.sysact-attention-card__title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sysact-open-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 10px;
+  background: var(--error-color);
+  color: var(--text-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sysact-attention-card__subtitle {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.sysact-anomaly-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sysact-anomaly-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  background: var(--bg);
+  border: 1px solid var(--warn-color);
+  border-radius: 16px;
+}
+
+.sysact-anomaly-box--high {
+  border-color: var(--error-color);
+}
+
+.sysact-anomaly-box--medium {
+  border-color: var(--warn-color);
+}
+
+.sysact-anomaly-box__time {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warn-color);
+}
+
+.sysact-anomaly-box__time--high {
+  color: var(--error-color);
+}
+
+.sysact-anomaly-box__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sysact-anomaly-box__desc {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.sysact-anomaly-box__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sysact-anomaly-box__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sysact-mini-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sysact-anomaly-box__review {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--warn-color);
+}
+
+.sysact-anomaly-box__review--high {
+  color: var(--error-color);
+}
+
+.sysact-anomaly-box__review:hover {
+  text-decoration: underline;
+}
+
+.sysact-review-all-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 16px;
+  border: 1.5px solid var(--text);
+  border-radius: 22px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.sysact-review-all-btn:hover,
+.sysact-review-all-btn.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sysact-reviewed-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.sysact-reviewed-link svg {
+  color: var(--pass-color);
+}
+
+.sysact-reviewed-link:hover,
+.sysact-reviewed-link.is-active {
+  color: var(--text);
+}
+
+/* ---------- Timeline header, tabs, dropdowns ---------- */
+.sysact-day-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+}
+
+.sysact-day-head__title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sysact-day-head__count {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.sysact-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  width: 100%;
+}
+
+.sysact-tab {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 34px;
+  padding: 8px 4px;
+  border-radius: 20px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.sysact-tab.is-active {
+  background: var(--accent);
+  color: var(--text-accent);
+}
+
+.sysact-dropdowns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.sysact-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sysact-select {
+  appearance: none;
+  min-height: 38px;
+  padding: 8px 34px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M6 9L12 15L18 9' stroke='%23FFF8F3' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sysact-select:hover {
+  border-color: var(--accent);
+}
+
+/* ---------- Event cards ---------- */
+.sysact-events-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sysact-event-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+
+.sysact-event-card--warn {
+  border: 1.5px solid var(--warn-color);
+}
+
+.sysact-event-card--error {
+  border: 1.5px solid var(--error-color);
+}
+
+.sysact-event-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sysact-event-card__time {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sysact-event-card__time.is-error {
+  color: var(--error-color);
+}
+
+.sysact-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sysact-cat-pill--admin {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sysact-cat-pill--critical {
+  border-color: var(--error-color);
+  background: var(--error-color);
+  color: var(--text-accent);
+}
+
+.sysact-event-card__title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.sysact-event-card__desc {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.sysact-event-card__divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--border);
+}
+
+.sysact-subject-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.sysact-subject-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.sysact-subject-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.sysact-subject-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sysact-subject-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sysact-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--text-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sysact-event-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sysact-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-accent);
+}
+
+.sysact-status-pill--ok {
+  background: var(--pass-color);
+}
+
+.sysact-status-pill--flagged {
+  background: var(--warn-color);
+}
+
+.sysact-status-pill--failed {
+  background: var(--error-color);
+}
+
+.sysact-event-card__actor {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.sysact-event-card__detail-link {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.sysact-event-card__detail-link:hover {
+  text-decoration: underline;
+}
+
+.sysact-empty-box {
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sysact-reset-link {
+  margin-left: 8px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---------- Footer pagination ---------- */
+.sysact-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 4px;
+  font-size: 14px;
+}
+
+.sysact-footer__count {
+  color: var(--text-muted);
+}
+
+.sysact-load-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.sysact-load-more:hover {
+  text-decoration: underline;
+}
+
+/* ============================================================
+   Anomaly Detail Page (Figma 1076:5543)
+   ============================================================ */
+.anomaly-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  align-self: flex-start;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.anomaly-back:hover {
+  color: var(--accent);
+}
+
+.anomaly-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.anomaly-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.anomaly-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.anomaly-chip--severity.anomaly-chip--high {
+  background: var(--error-color);
+  color: var(--text-accent);
+}
+
+.anomaly-chip--severity.anomaly-chip--medium {
+  background: var(--warn-color);
+  color: var(--text-accent);
+}
+
+.anomaly-chip--status {
+  border: 1.5px solid var(--accent);
+  color: var(--text);
+}
+
+.anomaly-chip--status.is-reviewed {
+  border-color: var(--pass-color);
+  color: var(--pass-color);
+}
+
+.anomaly-header__title {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.anomaly-header__time {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.anomaly-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.anomaly-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.anomaly-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+}
+
+.anomaly-card__heading {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.anomaly-card__summary {
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.anomaly-card__divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--border);
+  opacity: 0.5;
+}
+
+.anomaly-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.anomaly-kv-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  font-size: 16px;
+}
+
+.anomaly-kv-row dt {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.anomaly-kv-row dd {
+  font-weight: 600;
+  color: var(--text);
+  text-align: right;
+  word-break: break-word;
+}
+
+.anomaly-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.anomaly-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.anomaly-step__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--surface-raised);
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.anomaly-step__icon.is-flagged {
+  background: var(--warn-color);
+  color: var(--text-accent);
+}
+
+.anomaly-step__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.anomaly-step__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.anomaly-step__time {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.anomaly-related-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.anomaly-related-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 0;
+  color: var(--text);
+  font-size: 16px;
+  text-decoration: none;
+}
+
+.anomaly-related-link:hover {
+  color: var(--accent);
+}
+
+.anomaly-related-link__label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.anomaly-card__helper {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.anomaly-review-error {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--error-color);
+  background: rgba(255, 107, 91, 0.12);
+  color: var(--error-color);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.anomaly-review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.anomaly-note-input {
+  width: 100%;
+  min-height: 96px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.anomaly-note-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.anomaly-review-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: not-allowed;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.anomaly-review-submit.is-ready,
+.anomaly-review-submit:not(:disabled) {
+  background: var(--accent);
+  color: var(--text-accent);
+  cursor: pointer;
+}
+
+.anomaly-review-submit.is-ready:hover,
+.anomaly-review-submit:not(:disabled):hover {
+  background: var(--button-hover);
+}
+
+.anomaly-saved-note {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.anomaly-reopen-btn {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.anomaly-reopen-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ============================================================
+   Input-capability layout separation:
+   - Mobile / touch: @media (hover: none) and (pointer: coarse)
+   - Desktop / pointer: @media (hover: hover) and (pointer: fine)
+   ============================================================ */
+@media (hover: none) and (pointer: coarse) {
+  .sysact-page,
+  .anomaly-page {
+    max-width: var(--mobile-max-width);
+    padding: 12px 24px 130px;
+  }
+
+  .sysact-tab,
+  .sysact-select,
+  .sysact-export-btn,
+  .sysact-calendar-btn,
+  .sysact-icon-btn {
+    min-height: 44px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sysact-page,
+  .anomaly-page {
+    max-width: 1200px;
+    padding: clamp(24px, 3vw, 40px);
+    gap: 20px;
+  }
+
+  .sysact-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sysact-header__title {
+    font-size: clamp(26px, 3vw, 34px);
+    letter-spacing: 0.35em;
+  }
+
+  .sysact-date-strip {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  .sysact-date-pill {
+    width: 64px;
+    height: 68px;
+  }
+
+  .sysact-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .sysact-timeline-col {
+    order: 1;
+  }
+
+  .sysact-attention-col {
+    order: 2;
+    position: sticky;
+    top: 24px;
+  }
+
+  .anomaly-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr);
+    gap: 20px;
+    align-items: start;
+  }
+}

@@ -15,7 +15,13 @@
     <div class="activity__header-text">
       <p class="activity__eyebrow">Security &amp; Audit Log</p>
       <h1 class="activity__title">Activity</h1>
-      <p class="activity__subtitle">Review asset, custodian, and account activity across your workspace.</p>
+      <p class="activity__subtitle">
+        {% if only_own_events %}
+        Review your own asset and custody activity.
+        {% else %}
+        Review asset, custodian, and account activity across your workspace.
+        {% endif %}
+      </p>
     </div>
     {% if can_export_activity %}
     <a

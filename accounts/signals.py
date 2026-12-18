@@ -1,3 +1,6 @@
+import uuid
+
+from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.dispatch import receiver
 from django.utils import timezone
@@ -9,6 +12,10 @@ def track_user_session(request, user, *, admin_mode_expires_at=None, clear_admin
     """Upsert indexed session metadata for the current authenticated session."""
     if request is None or user is None or not getattr(user, "is_authenticated", False):
         return None
+    if user.session_version is None:
+        user.session_version = uuid.uuid4()
+        user.save(update_fields=["session_version"])
+        update_session_auth_hash(request, user)
     if not request.session.session_key:
         request.session.save()
     session_key = request.session.session_key

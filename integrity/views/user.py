@@ -310,8 +310,11 @@ def _build_real_events(
     *,
     include_account_events=False,
     show_contact=False,
+    actor_user=None,
 ):
     qs = ActivityLog.objects.select_related("user", "role")
+    if actor_user is not None:
+        qs = qs.filter(user=actor_user)
     if not include_account_events:
         qs = qs.exclude(
             Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
@@ -653,6 +656,7 @@ def _get_activity_context(request, selected_date=None):
     can_export = can_export_activity(request.user)
     show_contact = can_view_holder_contact(request.user)
 
+    only_own_events = not request.user.can_enter_admin_mode
     has_real_logs = ActivityLog.objects.exists()
     using_demo = not has_real_logs
     if using_demo:
@@ -667,6 +671,7 @@ def _get_activity_context(request, selected_date=None):
             selected_date,
             include_account_events=include_account_events,
             show_contact=show_contact,
+            actor_user=request.user if only_own_events else None,
         )
 
     q = (request.GET.get("q") or "").strip()
@@ -722,6 +727,7 @@ def _get_activity_context(request, selected_date=None):
         "nav_user_role": role_label,
         "can_view_account_activity": include_account_events,
         "can_export_activity": can_export,
+        "only_own_events": only_own_events,
     }
 
 
@@ -790,6 +796,8 @@ def activity_review(request, event_id):
         except (TypeError, ValueError) as exc:
             raise Http404("Activity event not found.") from exc
         qs = ActivityLog.objects.select_related("user", "role")
+        if not request.user.can_enter_admin_mode:
+            qs = qs.filter(user=request.user)
         if not include_account_events:
             qs = qs.exclude(
                 Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")

@@ -1,0 +1,174 @@
+{% extends "admin_base.html" %}
+{% load static %}
+
+{% block title %}{{ anomaly.title }} · System Activities{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'integrity/css/admin/system_activity.css' %}">
+{% endblock %}
+
+{% block menu_drawer %}{% endblock %}
+
+{% block content %}
+<div class="anomaly-page">
+  <a class="anomaly-back" href="{{ back_url }}">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>System Activities</span>
+  </a>
+
+  <header class="anomaly-header">
+    <div class="anomaly-chips">
+      <span class="anomaly-chip anomaly-chip--severity anomaly-chip--{{ anomaly.severity }}">
+        {% if anomaly.severity == 'high' %}
+        <img src="{% static 'core/img/admin/icon-tri-dark.svg' %}" width="12" height="12" alt="">
+        {% else %}
+        <img src="{% static 'core/img/admin/icon-alert.svg' %}" width="12" height="12" alt="">
+        {% endif %}
+        <span>{{ anomaly.severity_label }}</span>
+      </span>
+
+      <span class="anomaly-chip anomaly-chip--status{% if event.is_reviewed %} is-reviewed{% endif %}">
+        {% if event.is_reviewed %}Reviewed{% else %}Open{% endif %}
+      </span>
+    </div>
+
+    <h1 class="anomaly-header__title">{{ anomaly.title }}</h1>
+    <p class="anomaly-header__time">{{ event.relative_timestamp }}</p>
+  </header>
+
+  <div class="anomaly-grid">
+    <div class="anomaly-col">
+      <!-- WHAT HAPPENED -->
+      <section class="anomaly-card" aria-labelledby="anomaly-what-title">
+        <h2 class="anomaly-card__heading" id="anomaly-what-title">What happened</h2>
+        <p class="anomaly-card__summary">{{ anomaly.detail_summary }}</p>
+        <hr class="anomaly-card__divider">
+        <dl class="anomaly-kv-list">
+          {% for row in what_happened_rows %}
+          <div class="anomaly-kv-row">
+            <dt>{{ row.label }}</dt>
+            <dd>{{ row.value }}</dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </section>
+
+      <!-- TIMELINE -->
+      <section class="anomaly-card" aria-labelledby="anomaly-timeline-title">
+        <h2 class="anomaly-card__heading" id="anomaly-timeline-title">Timeline</h2>
+        <div class="anomaly-timeline">
+          {% for step in timeline_steps %}
+          <div class="anomaly-step">
+            <div class="anomaly-step__icon{% if step.is_flagged_step %} is-flagged{% endif %}" aria-hidden="true">
+              {% if step.icon_kind == 'flag' %}
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M5 21V4M5 4H16L14 8L16 12H5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              {% elif step.icon_kind == 'x' %}
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+              {% else %}
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="5" fill="currentColor"/>
+              </svg>
+              {% endif %}
+            </div>
+            <div class="anomaly-step__text">
+              <p class="anomaly-step__title">{{ step.title }}</p>
+              <p class="anomaly-step__time">{{ step.time_display }}</p>
+            </div>
+          </div>
+          {% if not forloop.last %}<hr class="anomaly-card__divider">{% endif %}
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <div class="anomaly-col">
+      <!-- RELATED -->
+      {% if related_links %}
+      <section class="anomaly-card" aria-labelledby="anomaly-related-title">
+        <h2 class="anomaly-card__heading" id="anomaly-related-title">Related</h2>
+        <div class="anomaly-related-list">
+          {% for item in related_links %}
+          <a class="anomaly-related-link" href="{{ item.href }}">
+            <span class="anomaly-related-link__label">
+              {% if item.icon == 'users' %}
+              <img src="{% static 'core/img/admin/icon-users.svg' %}" width="20" height="20" alt="">
+              {% elif item.icon == 'clock' %}
+              <img src="{% static 'core/img/admin/icon-clock.svg' %}" width="20" height="20" alt="">
+              {% else %}
+              <img src="{% static 'core/img/admin/icon-box.svg' %}" width="20" height="20" alt="">
+              {% endif %}
+              <span>{{ item.label }}</span>
+            </span>
+            <img src="{% static 'core/img/admin/icon-chev-muted.svg' %}" width="18" height="18" alt="">
+          </a>
+          {% if not forloop.last %}<hr class="anomaly-card__divider">{% endif %}
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+
+      <!-- REVIEW -->
+      <section class="anomaly-card" aria-labelledby="anomaly-review-title">
+        <h2 class="anomaly-card__heading" id="anomaly-review-title">Review</h2>
+
+        {% if event.is_reviewed %}
+        <p class="anomaly-card__helper">
+          Reviewed by <strong>{{ event.review.reviewed_by_name }}</strong> · {{ event.review.reviewed_at_display }}
+        </p>
+        <div class="anomaly-saved-note">
+          {{ event.review.note|linebreaksbr }}
+        </div>
+        <form method="post" class="anomaly-review-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="unreview">
+          <button type="submit" class="anomaly-reopen-btn">Reopen anomaly</button>
+        </form>
+        {% else %}
+        <p class="anomaly-card__helper">
+          Add a note about what you checked. It is saved with your name and the time.
+        </p>
+
+        {% if review_error %}
+        <p class="anomaly-review-error" role="alert">{{ review_error }}</p>
+        {% endif %}
+
+        <form method="post" class="anomaly-review-form" id="anomaly-review-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="review">
+          <label class="sr-only" for="anomaly-review-note">Review note</label>
+          <textarea
+            id="anomaly-review-note"
+            name="note"
+            class="anomaly-note-input"
+            placeholder="Write your note (required)"
+            required
+          >{{ draft_note }}</textarea>
+          <button
+            type="submit"
+            id="anomaly-review-submit"
+            class="anomaly-review-submit{% if draft_note %} is-ready{% endif %}"
+            {% if not draft_note %}disabled{% endif %}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 13L9 17L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Mark as reviewed</span>
+          </button>
+          <p class="anomaly-card__helper">The button turns on once a note is written.</p>
+        </form>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% static 'integrity/js/admin/system_activity.js' %}"></script>
+{% endblock %}

@@ -140,7 +140,7 @@ def dashboard(request):
         Q(status="unusable") | Q(condition__in=("damaged", "needs_repair"))
     ).count()
 
-    activity_url = _safe_url("integrity:activity")
+    activity_url = _safe_url("integrity:admin_system_activity")
     inventory_url = _safe_url("assets:inventory")
 
     failed_24h = ActivityLog.objects.filter(

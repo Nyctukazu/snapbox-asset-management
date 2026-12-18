@@ -1,0 +1,34 @@
+{% extends "admin_base.html" %}
+{% load static %}
+
+{% block title %}System Activities{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{% static 'integrity/css/admin/system_activity.css' %}">
+{% endblock %}
+
+{% block menu_drawer %}{% endblock %}
+
+{% block content %}
+<div class="sysact-page">
+  <header class="sysact-header">
+    <h1 class="sysact-header__title">System Activities</h1>
+    <a
+      href="{% url 'integrity:admin_system_activity' %}?date={{ selected_date_iso }}&amp;export=csv{% if tab != 'all' %}&amp;tab={{ tab }}{% endif %}{% if anomaly_status %}&amp;anomaly_status={{ anomaly_status }}{% endif %}{% if user_filter %}&amp;user={{ user_filter }}{% endif %}{% if action_filter %}&amp;action={{ action_filter }}{% endif %}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+      class="sysact-export-btn"
+      id="sysact-export-btn"
+      data-export-base="{% url 'integrity:admin_system_activity' %}"
+    >
+      Export activity
+    </a>
+  </header>
+
+  <div id="sysact-content">
+    {% include "integrity/admin/partials/system_activity_content.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script src="{% static 'integrity/js/admin/system_activity.js' %}"></script>
+{% endblock %}

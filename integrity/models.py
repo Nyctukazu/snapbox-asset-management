@@ -211,6 +211,7 @@ class ActivityReview(models.Model):
         related_name="activity_reviews",
     )
     reviewed_at = models.DateTimeField(default=timezone.now)
+    note = models.TextField(blank=True, default="")
 
     class Meta:
         db_table = "activity_reviews"
