@@ -3,9 +3,9 @@ body { background: var(--bg); }
 /* SnapBox · Inventory (mobile, 390px design). Tokens only; no token redefined. */
 
 .inv {
-  max-width: 430px; margin: 0 auto;
-  padding: 24px 24px 150px;            /* room for the floating bottom nav */
-  display: flex; flex-direction: column; gap: 14px;
+  max-width: var(--mobile-max-width); margin: 0 auto;
+  padding: var(--mobile-page-padding);            /* room for the floating bottom nav */
+  display: flex; flex-direction: column; gap: var(--page-gap-mobile);
   color: var(--text);
 }
 .inv * { box-sizing: border-box; }
@@ -55,8 +55,9 @@ body { background: var(--bg); }
 /* Asset card */
 .inv-card {
   display: flex; gap: 12px; padding: 12px 14px 12px 12px;
-  border: 1px solid transparent;
-  background: var(--surface); border-radius: 20px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 .inv-card__photo {
   flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px;
@@ -106,7 +107,7 @@ body { background: var(--bg); }
   .inv-card { transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }
   .inv-card:hover {
     border-color: var(--accent);
-    box-shadow: 0 5px 14px rgba(51, 53, 72, .12);
+    box-shadow: var(--shadow-card-hover);
     transform: translateY(-2px);
   }
   .inv-card:active { transform: scale(0.98); }
@@ -470,9 +471,9 @@ body { background: var(--bg); }
 
 @media (hover: hover) and (pointer: fine) {
   .inv {
-    max-width: 1500px;
-    padding: 42px clamp(24px, 3vw, 42px) 48px;
-    gap: 18px;
+    max-width: var(--desktop-max-width);
+    padding: var(--desktop-page-padding);
+    gap: var(--page-gap-desktop);
   }
   .inv-heading {
     align-items: center;
@@ -485,16 +486,16 @@ body { background: var(--bg); }
     display: block;
     margin: 0 0 4px;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: var(--eyebrow-size);
     font-weight: 600;
-    letter-spacing: 1.6px;
+    letter-spacing: var(--eyebrow-spacing);
     text-transform: uppercase;
   }
   .inv .inv__title {
     margin: 0;
-    font-size: 52px;
+    font-size: var(--desktop-title-size);
     line-height: 1.12;
-    letter-spacing: 9px;
+    letter-spacing: var(--desktop-title-spacing);
   }
   .inv-description {
     display: block;
@@ -507,7 +508,7 @@ body { background: var(--bg); }
     min-height: 46px;
     padding: 0 20px;
     background: var(--accent);
-    box-shadow: 0 8px 10px rgba(255, 136, 0, .2);
+    box-shadow: var(--shadow-accent);
     color: #fff !important;
   }
   .inv .inv-seg { display: none; }
@@ -522,9 +523,9 @@ body { background: var(--bg); }
     gap: 4px;
     min-height: 52px;
     padding: 5px 7px;
-    border-radius: 28px;
-    background: rgba(255, 248, 243, .76);
-    box-shadow: 0 10px 30px rgba(52, 55, 75, .05);
+    border-radius: var(--radius-bar);
+    background: var(--surface-soft);
+    box-shadow: var(--shadow-bar);
   }
   .inv .inv-filter {
     min-height: 42px;

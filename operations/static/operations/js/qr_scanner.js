@@ -1,10 +1,10 @@
 /**
  * Operations QR Scanner Module (@zxing/browser)
  *
- * Isolates camera lifecycle, QR decoding, desktop device switching, debounce,
- * and HTMX/Fetch submission with Idempotency-Key headers inside `operations`.
- * Contains zero domain business logic (HMAC verification, permissions, OCC,
- * and custody transitions are enforced server-side).
+ * Isolates camera lifecycle, @zxing/browser QR decoding, desktop device switching,
+ * pause/resume, debounce, and HTMX/Fetch submission with Idempotency-Key headers
+ * inside `operations`. Contains zero domain business logic (HMAC verification,
+ * RBAC permissions, OCC checks, and custody transitions are enforced server-side).
  */
 (function () {
   "use strict";
@@ -31,15 +31,24 @@
   const ACTION_URL = overlay.dataset.actionUrl || "/operations/scanner/action/";
   const BATCH_URL = overlay.dataset.batchUrl || "/operations/scanner/batch/";
   const HOLDERS_URL = overlay.dataset.holdersUrl || "/operations/scanner/holders/";
+  const ENCODE_OPTIONS_URL =
+    overlay.dataset.encodeOptionsUrl || "/operations/scanner/encode-options/";
   const ZXING_SRC = overlay.dataset.zxingSrc || "";
 
+  const DECODE_INTERVAL_MS = 160;
   const BATCH_DEBOUNCE_MS = 3000;
   const DECODE_HINT_COOLDOWN_MS = 2500;
-  const BATCH_MODES = new Set(["check-in", "check-out", "verify"]);
+  const MAX_CANVAS_DIM = 960;
+  const TRY_HARDER_HINT_KEY = 3; // DecodeHintType.TRY_HARDER in @zxing/library
+  const BATCH_MODES = new Set(["encode", "check-in", "check-out", "verify"]);
 
   let zxingLoadPromise = null;
   let codeReader = null;
-  let activeControls = null;
+  let cameraStream = null;
+  let decodeTimer = null;
+  let scanCanvas = null;
+  let scanCtx = null;
+  let decodeTick = 0;
   let sessionGen = 0;
   let isOpen = false;
   let isPaused = false;
@@ -48,13 +57,17 @@
   let selectedDeviceId = "";
   let workflow = overlay.dataset.scanWorkflow === "batch" ? "batch" : "single";
   let lastDecodedPayload = "";
+  let lastInputSource = "qr";
   let inFlightScan = false;
   let lastDecodeHintAt = 0;
   let statusTimer = null;
+  let linkSearchTimer = null;
   let holdersLoaded = false;
   let holdersCache = [];
+  let categoriesLoaded = false;
+  let categoriesCache = [];
 
-  // Map<unitNumber, { raw_payload, unit_number, name, version, status_display, conflictMessage? }>
+  // Map<code, { raw_payload, unit_number, name, version, status_display, is_unlinked, conflictMessage? }>
   const batchQueue = new Map();
   // Map<rawPayload, timestampMs>
   const recentScans = new Map();
@@ -93,7 +106,7 @@
         const parsed = JSON.parse(hxHeaders);
         if (parsed["X-CSRFToken"]) return parsed["X-CSRFToken"];
       } catch (_) {
-        // Ignore invalid attribute JSON
+        // Ignore malformed attribute JSON
       }
     }
     return "";
@@ -130,6 +143,46 @@
     }
   }
 
+  function showRejectionCard(title, message, scannedPreview) {
+    if (!resultSlot) return;
+    resultSlot.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "scanner-feedback scanner-feedback--error";
+    card.setAttribute("role", "alert");
+    card.setAttribute("aria-live", "assertive");
+
+    const head = document.createElement("div");
+    head.className = "scanner-feedback__head";
+    const badge = document.createElement("span");
+    badge.className = "scanner-badge scanner-badge--error";
+    badge.textContent = title || "QR Not Accepted";
+    head.appendChild(badge);
+    if (scannedPreview) {
+      const codeEl = document.createElement("strong");
+      codeEl.className = "scanner-feedback__code";
+      codeEl.textContent = scannedPreview;
+      head.appendChild(codeEl);
+    }
+    card.appendChild(head);
+
+    const msgEl = document.createElement("p");
+    msgEl.className = "scanner-feedback__message";
+    msgEl.textContent = message;
+    card.appendChild(msgEl);
+
+    const actions = document.createElement("div");
+    actions.className = "scanner-feedback__actions";
+    const dismissBtn = document.createElement("button");
+    dismissBtn.type = "button";
+    dismissBtn.className = "scanner-action-btn";
+    dismissBtn.dataset.scannerClearResult = "true";
+    dismissBtn.textContent = "Dismiss";
+    actions.appendChild(dismissBtn);
+    card.appendChild(actions);
+
+    resultSlot.appendChild(card);
+  }
+
   function updateTorchUi(enabled) {
     torchEnabled = Boolean(enabled);
     if (!torchBtn) return;
@@ -151,33 +204,23 @@
   }
 
   function getActiveVideoTrack() {
-    const stream = video && video.srcObject;
+    const stream = cameraStream || (video && video.srcObject);
     if (!stream || typeof stream.getVideoTracks !== "function") return null;
     return stream.getVideoTracks()[0] || null;
   }
 
-  function stopVideoTracks() {
-    const stream = video && video.srcObject;
-    if (stream && typeof stream.getTracks === "function") {
-      stream.getTracks().forEach((track) => {
-        try {
-          track.stop();
-        } catch (_) {
-          // Best-effort track teardown
-        }
-      });
-    }
-    if (video) {
+  function stopStreamTracks(stream) {
+    if (!stream || typeof stream.getTracks !== "function") return;
+    stream.getTracks().forEach((track) => {
       try {
-        video.pause();
+        track.stop();
       } catch (_) {
-        // Ignore pause errors on unattached elements
+        // Best-effort track teardown
       }
-      video.srcObject = null;
-    }
+    });
   }
 
-  /* ---------- @zxing/browser Loader & Lifecycle ---------- */
+  /* ---------- @zxing/browser Loader & Canvas Decode Loop ---------- */
 
   function loadZxingBrowser() {
     if (window.ZXingBrowser && window.ZXingBrowser.BrowserQRCodeReader) {
@@ -194,10 +237,14 @@
           if (window.ZXingBrowser && window.ZXingBrowser.BrowserQRCodeReader) {
             resolve(window.ZXingBrowser);
           } else {
+            zxingLoadPromise = null;
             reject(new Error("ZXING_GLOBAL_MISSING"));
           }
         }, { once: true });
-        existing.addEventListener("error", () => reject(new Error("ZXING_LOAD_FAILED")), { once: true });
+        existing.addEventListener("error", () => {
+          zxingLoadPromise = null;
+          reject(new Error("ZXING_LOAD_FAILED"));
+        }, { once: true });
         return;
       }
       const script = document.createElement("script");
@@ -221,18 +268,95 @@
     return zxingLoadPromise;
   }
 
-  function teardownCamera() {
-    sessionGen += 1;
-    window.clearTimeout(statusTimer);
-    const controls = activeControls;
-    activeControls = null;
-    if (controls && typeof controls.stop === "function") {
-      try {
-        controls.stop();
-      } catch (_) {
-        // Ignore errors during stop
+  function stopDecodeLoop() {
+    window.clearTimeout(decodeTimer);
+    decodeTimer = null;
+  }
+
+  function ensureScanCanvas(width, height) {
+    if (!scanCanvas) {
+      scanCanvas = document.createElement("canvas");
+      scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true }) || scanCanvas.getContext("2d");
+    }
+    if (scanCanvas.width !== width || scanCanvas.height !== height) {
+      scanCanvas.width = width;
+      scanCanvas.height = height;
+    }
+    return scanCanvas;
+  }
+
+  function decodeCurrentVideoFrame() {
+    if (!codeReader || !video || video.readyState < 2) return;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return;
+
+    // Alternate full-frame and center-square crop so both arm's-length and close-up 30x40mm labels decode fast.
+    decodeTick += 1;
+    const useCenterCrop = decodeTick % 2 === 1;
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+    if (useCenterCrop) {
+      const side = Math.round(Math.min(vw, vh) * 0.72);
+      sx = Math.round((vw - side) / 2);
+      sy = Math.round((vh - side) / 2);
+      sw = side;
+      sh = side;
+    }
+
+    const scale = Math.min(1, MAX_CANVAS_DIM / Math.max(sw, sh));
+    const dw = Math.max(1, Math.round(sw * scale));
+    const dh = Math.max(1, Math.round(sh * scale));
+
+    const canvas = ensureScanCanvas(dw, dh);
+    if (!scanCtx) return;
+    scanCtx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+
+    try {
+      const result = codeReader.decodeFromCanvas(canvas);
+      if (result) {
+        const text = typeof result.getText === "function" ? result.getText() : String(result);
+        handleDecodedText(text, "qr");
+      }
+    } catch (error) {
+      const errName = (error && error.name) || "";
+      if (errName === "NotFoundException" || errName === "NotFoundException2") return;
+      if (errName === "ChecksumException" || errName === "FormatException") {
+        const now = Date.now();
+        if (now - lastDecodeHintAt > DECODE_HINT_COOLDOWN_MS && !isPaused) {
+          lastDecodeHintAt = now;
+          setStatus("QR code unreadable — hold steady or toggle flashlight.", "warning", 2400);
+        }
       }
     }
+  }
+
+  function scheduleNextDecode(gen) {
+    stopDecodeLoop();
+    if (gen !== sessionGen || !isOpen || !cameraStream || !codeReader) return;
+    decodeTimer = window.setTimeout(() => {
+      if (gen !== sessionGen || !isOpen || !cameraStream) return;
+      if (!isPaused && !inFlightScan && !(workflow === "single" && pausedForSingleReview)) {
+        decodeCurrentVideoFrame();
+      }
+      scheduleNextDecode(gen);
+    }, DECODE_INTERVAL_MS);
+  }
+
+  function teardownCamera() {
+    sessionGen += 1;
+    stopDecodeLoop();
+    window.clearTimeout(statusTimer);
+
+    const stream = cameraStream;
+    cameraStream = null;
+    stopStreamTracks(stream);
+    if (video && video.srcObject && video.srcObject !== stream) {
+      stopStreamTracks(video.srcObject);
+    }
+
     if (codeReader && typeof codeReader.reset === "function") {
       try {
         codeReader.reset();
@@ -252,7 +376,14 @@
         // Ignore cleanup errors
       }
     }
-    stopVideoTracks();
+    if (video) {
+      try {
+        video.pause();
+      } catch (_) {
+        // Ignore pause errors
+      }
+      video.srcObject = null;
+    }
     if (viewfinder) viewfinder.dataset.cameraState = "idle";
     if (torchBtn) {
       torchBtn.disabled = true;
@@ -287,11 +418,53 @@
     return "Unable to start the camera. Check permissions and tap Retry camera, or type the Asset ID below.";
   }
 
+  async function requestCameraStream(targetDevice) {
+    const mediaDevices = navigator.mediaDevices;
+    const primaryVideo = targetDevice
+      ? { deviceId: { exact: targetDevice }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
+    try {
+      return await mediaDevices.getUserMedia({ audio: false, video: primaryVideo });
+    } catch (err) {
+      if (err && (err.name === "OverconstrainedError" || err.name === "NotFoundError")) {
+        const fallbackVideo = targetDevice
+          ? { deviceId: { exact: targetDevice } }
+          : { facingMode: "environment" };
+        try {
+          return await mediaDevices.getUserMedia({ audio: false, video: fallbackVideo });
+        } catch (_) {
+          return await mediaDevices.getUserMedia({ audio: false, video: true });
+        }
+      }
+      throw err;
+    }
+  }
+
+  function waitForVideoDimensions(videoEl, timeoutMs) {
+    if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        videoEl.removeEventListener("loadedmetadata", finish);
+        videoEl.removeEventListener("canplay", finish);
+        window.clearTimeout(timer);
+        resolve();
+      };
+      const timer = window.setTimeout(finish, timeoutMs || 3000);
+      videoEl.addEventListener("loadedmetadata", finish, { once: true });
+      videoEl.addEventListener("canplay", finish, { once: true });
+    });
+  }
+
   async function populateCameraDevices(ZXing) {
     if (!cameraSelect || !cameraSelectWrap) return;
     try {
       let devices = [];
-      if (ZXing.BrowserCodeReader && typeof ZXing.BrowserCodeReader.listVideoInputDevices === "function") {
+      if (ZXing && ZXing.BrowserCodeReader && typeof ZXing.BrowserCodeReader.listVideoInputDevices === "function") {
         devices = await ZXing.BrowserCodeReader.listVideoInputDevices();
       } else if (navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === "function") {
         const all = await navigator.mediaDevices.enumerateDevices();
@@ -325,6 +498,7 @@
 
   async function startCamera(deviceIdOverride) {
     const gen = ++sessionGen;
+    stopDecodeLoop();
     showRetryButton(false);
     if (torchBtn) {
       torchBtn.disabled = true;
@@ -341,86 +515,69 @@
       return;
     }
 
-    let ZXing;
+    let stream = null;
     try {
-      ZXing = await loadZxingBrowser();
-    } catch (error) {
-      if (gen !== sessionGen || !isOpen) return;
-      if (viewfinder) viewfinder.dataset.cameraState = "error";
-      setStatus(mapCameraError(error), "error");
-      showRetryButton(true);
-      return;
-    }
-
-    if (gen !== sessionGen || !isOpen) return;
-
-    try {
-      codeReader = new ZXing.BrowserQRCodeReader(undefined, {
-        delayBetweenScanAttempts: 250,
-        delayBetweenScanSuccess: 1500,
-      });
-
-      const onDecode = (result, error) => {
-        if (gen !== sessionGen || !isOpen) return;
-        if (result) {
-          const text = typeof result.getText === "function" ? result.getText() : String(result);
-          handleDecodedText(text);
-          return;
-        }
-        if (error) {
-          const errName = error.name || "";
-          // NotFoundException fires on every frame without a QR code; ignore it.
-          if (errName === "NotFoundException" || errName === "NotFoundException2") return;
-          if (errName === "ChecksumException" || errName === "FormatException") {
-            const now = Date.now();
-            if (now - lastDecodeHintAt > DECODE_HINT_COOLDOWN_MS && !isPaused) {
-              lastDecodeHintAt = now;
-              setStatus("QR code unreadable — steady the camera or toggle flashlight.", "warning", 2400);
-            }
-          }
-        }
-      };
-
       const targetDevice = deviceIdOverride !== undefined ? deviceIdOverride : selectedDeviceId;
-      let controls;
-      if (targetDevice) {
-        controls = await codeReader.decodeFromVideoDevice(targetDevice, video, onDecode);
-      } else {
-        controls = await codeReader.decodeFromConstraints(
-          { audio: false, video: { facingMode: { ideal: "environment" } } },
-          video,
-          onDecode
-        );
-      }
+      // Start camera stream and load @zxing/browser in parallel for fast startup.
+      const [acquiredStream, ZXing] = await Promise.all([
+        requestCameraStream(targetDevice),
+        loadZxingBrowser(),
+      ]);
+      stream = acquiredStream;
 
       if (gen !== sessionGen || !isOpen) {
-        if (controls && typeof controls.stop === "function") controls.stop();
-        stopVideoTracks();
+        stopStreamTracks(stream);
         return;
       }
 
-      activeControls = controls;
+      const track = stream.getVideoTracks()[0];
+      if (!track) throw new Error("The camera stream has no video track.");
+
+      cameraStream = stream;
+      video.srcObject = stream;
+      await video.play();
+      await waitForVideoDimensions(video, 2500);
+
+      if (gen !== sessionGen || !isOpen) {
+        stopStreamTracks(stream);
+        if (cameraStream === stream) cameraStream = null;
+        return;
+      }
+
+      const hints = new Map();
+      hints.set(TRY_HARDER_HINT_KEY, true);
+      codeReader = new ZXing.BrowserQRCodeReader(hints);
+
       if (viewfinder) viewfinder.dataset.cameraState = isPaused ? "paused" : "live";
       if (torchBtn) torchBtn.disabled = false;
       if (pauseBtn) {
         pauseBtn.disabled = false;
         updatePauseUi();
       }
-      setStatus(isPaused ? "Scanning paused. Tap Resume scan to continue." : "", "info");
-
-      const track = getActiveVideoTrack();
-      if (track) {
-        track.addEventListener("ended", () => {
-          if (gen !== sessionGen || !isOpen) return;
-          teardownCamera();
-          if (viewfinder) viewfinder.dataset.cameraState = "error";
-          setStatus("Camera stream ended unexpectedly. Tap Retry camera.", "error");
-          showRetryButton(true);
-        }, { once: true });
+      if (isPaused) {
+        try {
+          video.pause();
+        } catch (_) {
+          // Ignore
+        }
+        setStatus("Scanning paused. Tap Resume scan to continue.", "info");
+      } else {
+        setStatus("", "info");
       }
 
+      track.addEventListener("ended", () => {
+        if (gen !== sessionGen || !isOpen) return;
+        teardownCamera();
+        if (viewfinder) viewfinder.dataset.cameraState = "error";
+        setStatus("Camera stream ended unexpectedly. Tap Retry camera.", "error");
+        showRetryButton(true);
+      }, { once: true });
+
+      scheduleNextDecode(gen);
       await populateCameraDevices(ZXing);
     } catch (error) {
+      if (stream) stopStreamTracks(stream);
+      if (cameraStream === stream) cameraStream = null;
       if (gen !== sessionGen || !isOpen) return;
       teardownCamera();
       if (viewfinder) viewfinder.dataset.cameraState = "error";
@@ -431,20 +588,14 @@
 
   async function toggleTorch() {
     const track = getActiveVideoTrack();
-    if (!track && !(activeControls && typeof activeControls.switchTorch === "function")) {
+    if (!track) {
       setStatus("Wait for the camera to start before using the flashlight.", "warning", 2800);
       return;
     }
 
     const nextState = !torchEnabled;
     try {
-      if (activeControls && typeof activeControls.switchTorch === "function") {
-        await activeControls.switchTorch(nextState);
-        updateTorchUi(nextState);
-        setStatus("", "info");
-        return;
-      }
-      if (!track || typeof track.getCapabilities !== "function" || !track.getCapabilities().torch) {
+      if (typeof track.getCapabilities !== "function" || !track.getCapabilities().torch) {
         setStatus("Flashlight is not available on this camera.", "warning", 2800);
         return;
       }
@@ -453,6 +604,26 @@
       setStatus("", "info");
     } catch (_) {
       setStatus("Unable to toggle flashlight on this camera.", "warning", 2800);
+    }
+  }
+
+  function togglePause() {
+    if (!cameraStream) return;
+    isPaused = !isPaused;
+    updatePauseUi();
+    if (isPaused) {
+      try {
+        video.pause();
+      } catch (_) {
+        // Ignore
+      }
+      if (viewfinder) viewfinder.dataset.cameraState = "paused";
+      setStatus("Scanning paused. Tap Resume scan to continue.", "info");
+    } else {
+      video.play().catch(() => {});
+      if (viewfinder) viewfinder.dataset.cameraState = "live";
+      setStatus("", "info");
+      scheduleNextDecode(sessionGen);
     }
   }
 
@@ -465,7 +636,6 @@
       return true;
     }
     recentScans.set(rawText, now);
-    // Keep map bounded
     if (recentScans.size > 100) {
       for (const [key, ts] of recentScans.entries()) {
         if (now - ts > BATCH_DEBOUNCE_MS * 2) recentScans.delete(key);
@@ -474,36 +644,130 @@
     return false;
   }
 
-  function handleDecodedText(rawText) {
+  function handleDecodedText(rawText, inputSource) {
     const cleaned = (rawText || "").trim();
     if (!cleaned || isPaused || inFlightScan) return;
     if (workflow === "single" && pausedForSingleReview) return;
     if (isDebounced(cleaned)) return;
 
     lastDecodedPayload = cleaned;
+    lastInputSource = inputSource || "qr";
     if (workflow === "batch") {
-      resolveForBatch(cleaned);
+      resolveForBatch(cleaned, lastInputSource);
     } else {
-      resolveForSingle(cleaned);
+      resolveForSingle(cleaned, lastInputSource);
     }
+  }
+
+  /* ---------- Remote Option Loaders (Holders & Encode Categories/Assets) ---------- */
+
+  async function loadHoldersInto(selectEl) {
+    if (!selectEl) return;
+    if (!holdersLoaded) {
+      try {
+        const resp = await fetch(HOLDERS_URL, {
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        holdersCache = data.holders || [];
+        holdersLoaded = true;
+      } catch (_) {
+        return;
+      }
+    }
+    const previous = selectEl.value;
+    selectEl.innerHTML = '<option value="">Select a custodian</option>';
+    holdersCache.forEach((holder) => {
+      const opt = document.createElement("option");
+      opt.value = String(holder.id);
+      opt.textContent = holder.name + (holder.ministry ? " (" + holder.ministry + ")" : "");
+      if (opt.value === previous) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+
+  async function loadEncodeCategoriesInto(selectEl) {
+    if (!selectEl) return;
+    if (!categoriesLoaded) {
+      try {
+        const resp = await fetch(ENCODE_OPTIONS_URL, {
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        categoriesCache = data.categories || [];
+        categoriesLoaded = true;
+      } catch (_) {
+        return;
+      }
+    }
+    const previous = selectEl.value;
+    selectEl.innerHTML = '<option value="">Select category</option>';
+    categoriesCache.forEach((cat) => {
+      const opt = document.createElement("option");
+      opt.value = String(cat.id);
+      opt.textContent = cat.name;
+      if (opt.value === previous) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+
+  async function refreshLinkableAssetOptions(query, selectEl, versionInput) {
+    if (!selectEl) return;
+    try {
+      const params = new URLSearchParams();
+      if (query) params.set("q", query);
+      const resp = await fetch(ENCODE_OPTIONS_URL + "?" + params.toString(), {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const assets = data.assets || [];
+      const previous = selectEl.value;
+      selectEl.innerHTML = '<option value="">Select an existing asset</option>';
+      assets.forEach((item) => {
+        const opt = document.createElement("option");
+        opt.value = String(item.id);
+        opt.dataset.version = String(item.version);
+        const tagLabel = item.unit_number ? " (" + item.unit_number + ")" : " (Un-tagged)";
+        const locLabel = item.location ? " · " + item.location : "";
+        opt.textContent = item.name + tagLabel + locLabel;
+        if (opt.value === previous) opt.selected = true;
+        selectEl.appendChild(opt);
+      });
+      syncSelectedLinkVersion(selectEl, versionInput);
+    } catch (_) {
+      // Keep current options on transient search error
+    }
+  }
+
+  function syncSelectedLinkVersion(selectEl, versionInput) {
+    if (!selectEl || !versionInput) return;
+    const selectedOpt = selectEl.options[selectEl.selectedIndex];
+    versionInput.value = (selectedOpt && selectedOpt.dataset && selectedOpt.dataset.version) || "";
   }
 
   /* ---------- Single-Scan Flow ---------- */
 
-  async function resolveForSingle(rawPayload) {
+  async function resolveForSingle(rawPayload, inputSource) {
     if (!resultSlot) return;
     inFlightScan = true;
     pausedForSingleReview = true;
     if (viewfinder && viewfinder.dataset.cameraState === "live") {
       viewfinder.dataset.cameraState = "paused";
     }
-    setStatus("Checking asset...", "info");
+    setStatus("QR detected — validating...", "info");
 
     try {
       const formData = new URLSearchParams();
       formData.set("raw_payload", rawPayload);
       formData.set("mode", currentMode());
       formData.set("workflow", "single");
+      formData.set("input_source", inputSource || lastInputSource || "qr");
 
       const response = await fetch(RESOLVE_URL, {
         method: "POST",
@@ -522,19 +786,33 @@
         window.htmx.process(resultSlot);
       }
 
-      if (response.ok) {
+      const singleHolderSelect = resultSlot.querySelector("[data-holders-select]");
+      if (singleHolderSelect) {
+        loadHoldersInto(singleHolderSelect);
+      }
+
+      const mismatchEl = resultSlot.querySelector("[data-custody-mismatch]");
+      const unlinkedEl = resultSlot.querySelector('[data-resolution-state="unlinked"]');
+
+      if (response.ok && mismatchEl) {
+        setStatus("Custody status mismatch — review switch option below.", "warning", 3500);
+      } else if (response.ok && unlinkedEl) {
+        setStatus("Unlinked SnapBox label detected.", "info", 2800);
+      } else if (response.ok) {
         setStatus("Asset loaded. Review details below.", "success", 2400);
+      } else if (response.status === 422) {
+        setStatus("QR code not accepted — not a valid SnapBox label.", "error", 4000);
       } else if (response.status === 403) {
-        setStatus("Signed QR label required for this action.", "error", 3200);
+        setStatus("QR code not accepted — invalid signature or role restricted.", "error", 4000);
       } else if (response.status === 404) {
-        setStatus("Asset not found.", "warning", 2800);
+        setStatus("Asset or label code not found.", "warning", 3200);
       } else {
-        setStatus("Unable to resolve scanned label.", "error", 3200);
+        setStatus("QR code not accepted.", "error", 3600);
       }
     } catch (_) {
-      setStatus("Network error while resolving asset. Check connection and retry.", "error");
+      setStatus("Network error while validating QR code. Check connection and retry.", "error");
       pausedForSingleReview = false;
-      if (viewfinder && activeControls) viewfinder.dataset.cameraState = "live";
+      if (viewfinder && cameraStream && !isPaused) viewfinder.dataset.cameraState = "live";
     } finally {
       inFlightScan = false;
     }
@@ -573,11 +851,18 @@
 
       if (response.ok) {
         const replayed = response.headers.get("X-Idempotent-Replay") === "true";
-        setStatus(replayed ? "Action already recorded (replayed)." : "Action recorded.", "success", 2800);
+        setStatus(
+          replayed
+            ? "Action already recorded — refreshing page..."
+            : "Action recorded — refreshing page...",
+          "success"
+        );
+        teardownCamera();
+        window.setTimeout(() => window.location.reload(), 650);
       } else if (response.status === 409) {
-        setStatus("Version conflict — reload latest record and retry.", "warning");
+        setStatus("Conflict detected — review details below.", "warning");
       } else if (response.status === 403) {
-        setStatus("Security verification failed for this QR label.", "error");
+        setStatus("QR code not accepted — security or role check failed.", "error");
       } else {
         setStatus("Action could not be completed.", "error");
       }
@@ -589,8 +874,9 @@
 
   function resumeSingleScanning() {
     pausedForSingleReview = false;
+    recentScans.clear();
     if (resultSlot) resultSlot.innerHTML = "";
-    if (!isPaused && activeControls && viewfinder) {
+    if (!isPaused && cameraStream && viewfinder) {
       viewfinder.dataset.cameraState = "live";
     }
     setStatus("", "info");
@@ -606,57 +892,35 @@
       listEl: batchSlot.querySelector("#scanner-batch-list"),
       clearBtn: batchSlot.querySelector("#scanner-batch-clear"),
       submitBtn: batchSlot.querySelector("#scanner-batch-submit"),
+      encodeFields: batchSlot.querySelector("#scanner-batch-encode-fields"),
+      encodeNameInput: batchSlot.querySelector("#scanner-batch-name"),
+      encodeModelInput: batchSlot.querySelector("#scanner-batch-model"),
+      encodeCategorySelect: batchSlot.querySelector("#scanner-batch-category"),
+      encodeLocationInput: batchSlot.querySelector("#scanner-batch-encode-location"),
       holderField: batchSlot.querySelector("#scanner-batch-holder-field"),
       holderSelect: batchSlot.querySelector("#scanner-batch-holder"),
       conditionField: batchSlot.querySelector("#scanner-batch-condition-field"),
       conditionSelect: batchSlot.querySelector("#scanner-batch-condition"),
-      locationField: batchSlot.querySelector("#scanner-batch-location-field"),
+      verifyFields: batchSlot.querySelector("#scanner-batch-verify-fields"),
+      auditStatusSelect: batchSlot.querySelector("#scanner-batch-audit-status"),
       locationInput: batchSlot.querySelector("#scanner-batch-location"),
     };
   }
 
-  async function ensureHoldersLoaded() {
-    const { holderSelect } = getBatchElements();
-    if (!holderSelect) return;
-    if (holdersLoaded) {
-      populateHolderOptions(holderSelect);
-      return;
-    }
-    try {
-      const resp = await fetch(HOLDERS_URL, {
-        headers: { Accept: "application/json" },
-        credentials: "same-origin",
-      });
-      if (!resp.ok) return;
-      const data = await resp.json();
-      holdersCache = data.holders || [];
-      holdersLoaded = true;
-      populateHolderOptions(holderSelect);
-    } catch (_) {
-      // Non-fatal; user will be notified if submitting without a custodian
-    }
-  }
-
-  function populateHolderOptions(selectEl) {
-    const previous = selectEl.value;
-    selectEl.innerHTML = '<option value="">Select a custodian</option>';
-    holdersCache.forEach((holder) => {
-      const opt = document.createElement("option");
-      opt.value = String(holder.id);
-      opt.textContent = holder.name + (holder.ministry ? " (" + holder.ministry + ")" : "");
-      if (opt.value === previous) opt.selected = true;
-      selectEl.appendChild(opt);
-    });
-  }
-
   function syncBatchParamVisibility() {
     const mode = currentMode();
-    const { holderField, conditionField, locationField } = getBatchElements();
-    if (holderField) holderField.hidden = mode !== "check-out";
-    if (conditionField) conditionField.hidden = mode !== "check-in";
-    if (locationField) locationField.hidden = mode !== "verify";
-    if (mode === "check-out" && workflow === "batch") {
-      ensureHoldersLoaded();
+    const els = getBatchElements();
+    if (els.encodeFields) els.encodeFields.hidden = mode !== "encode";
+    if (els.holderField) els.holderField.hidden = mode !== "check-out";
+    if (els.conditionField) els.conditionField.hidden = mode !== "check-in";
+    if (els.verifyFields) els.verifyFields.hidden = mode !== "verify";
+    if (workflow === "batch") {
+      if (mode === "check-out" && els.holderSelect) {
+        loadHoldersInto(els.holderSelect);
+      }
+      if (mode === "encode" && els.encodeCategorySelect) {
+        loadEncodeCategoriesInto(els.encodeCategorySelect);
+      }
     }
   }
 
@@ -669,7 +933,10 @@
     if (clearBtn) clearBtn.disabled = count === 0;
     if (submitBtn) {
       submitBtn.disabled = count === 0;
-      submitBtn.textContent = "Submit batch (" + count + ")";
+      submitBtn.textContent =
+        currentMode() === "encode"
+          ? "Create & link (" + count + ")"
+          : "Submit batch (" + count + ")";
     }
     if (!listEl) return;
 
@@ -677,7 +944,10 @@
     if (count === 0) {
       const empty = document.createElement("li");
       empty.className = "scanner-batch__empty";
-      empty.textContent = "Scan signed QR labels in Check in, Check out, or Verify mode to build a batch.";
+      empty.textContent =
+        currentMode() === "encode"
+          ? "Scan multiple unlinked signed QR labels to create similar assets in one batch."
+          : "Scan signed QR labels in Encode, Check in, Check out, or Verify mode to build a batch.";
       listEl.appendChild(empty);
       return;
     }
@@ -690,12 +960,16 @@
       info.className = "scanner-batch__item-info";
 
       const codeEl = document.createElement("strong");
-      codeEl.textContent = item.unit_number + " · v" + item.version;
+      codeEl.textContent = item.is_unlinked
+        ? item.unit_number + " · Unlinked QR"
+        : item.unit_number + " · v" + item.version;
       info.appendChild(codeEl);
 
       const meta = document.createElement("span");
       meta.className = "scanner-batch__item-meta";
-      meta.textContent = item.name + " · " + item.status_display + " · Verified QR";
+      meta.textContent = item.is_unlinked
+        ? "Ready to create new asset · Verified QR"
+        : item.name + " · " + item.status_display + " · Verified QR";
       info.appendChild(meta);
 
       if (item.conflictMessage) {
@@ -718,15 +992,17 @@
     });
   }
 
-  async function resolveForBatch(rawPayload) {
+  async function resolveForBatch(rawPayload, inputSource) {
     const mode = currentMode();
     if (!BATCH_MODES.has(mode)) {
-      setStatus("Switch to Check in, Check out, or Verify mode for batch scanning.", "warning", 3000);
+      const msg = "Switch to Encode, Check in, Check out, or Verify mode for batch scanning.";
+      setStatus(msg, "warning", 3200);
+      showRejectionCard("Batch Mode Required", msg);
       return;
     }
 
     inFlightScan = true;
-    setStatus("Verifying QR tag...", "info");
+    setStatus("QR detected — validating...", "info");
     try {
       const response = await fetch(RESOLVE_URL, {
         method: "POST",
@@ -739,13 +1015,63 @@
           raw_payload: rawPayload,
           mode,
           workflow: "batch",
+          input_source: inputSource || lastInputSource || "qr",
         }),
         credentials: "same-origin",
       });
       const data = await response.json();
 
       if (!response.ok) {
-        setStatus(data.message || "Tag rejected.", response.status === 404 ? "warning" : "error", 3500);
+        const errMsg = data.message || "QR code not accepted.";
+        setStatus(errMsg, response.status === 404 ? "warning" : "error", 3800);
+        showRejectionCard(
+          response.status === 403 ? "QR Not Accepted (403)" : "QR Not Accepted",
+          errMsg,
+          data.scanned_code || data.unit_number || ""
+        );
+        return;
+      }
+
+      if (mode === "encode") {
+        if (data.resolution_state !== "unlinked") {
+          const msg =
+            (data.asset ? data.asset.unit_number : "This label") +
+            " is already linked. Switch to Single mode to edit it.";
+          setStatus(msg, "warning", 3200);
+          showRejectionCard("Already Linked", msg, data.asset ? data.asset.unit_number : "");
+          return;
+        }
+        const labelCode = data.label_code;
+        if (batchQueue.has(labelCode)) {
+          setStatus(labelCode + " is already in the batch queue.", "warning", 2200);
+          return;
+        }
+        if (resultSlot) resultSlot.innerHTML = "";
+        batchQueue.set(labelCode, {
+          raw_payload: rawPayload,
+          unit_number: labelCode,
+          name: "New asset",
+          version: null,
+          status_display: "Unlinked",
+          is_unlinked: true,
+          conflictMessage: "",
+        });
+        pendingBatchIdemKey = null;
+        renderBatchQueue();
+        setStatus("Queued unlinked label " + labelCode + " for batch creation.", "success", 2000);
+        return;
+      }
+
+      if (data.resolution_state === "unlinked") {
+        const msg = data.message || "Label is unlinked. Encode it first.";
+        setStatus(msg, "warning", 3400);
+        showRejectionCard("Unlinked Label", msg, data.label_code || "");
+        return;
+      }
+      if (data.custody_mismatch) {
+        const msg = data.mismatch_message || "Custody state mismatch.";
+        setStatus(msg, "warning", 3600);
+        showRejectionCard("Custody Mismatch", msg, data.asset ? data.asset.unit_number : "");
         return;
       }
 
@@ -757,19 +1083,21 @@
         return;
       }
 
+      if (resultSlot) resultSlot.innerHTML = "";
       batchQueue.set(asset.unit_number, {
         raw_payload: rawPayload,
         unit_number: asset.unit_number,
         name: asset.name,
         version: asset.version,
         status_display: asset.status_display,
+        is_unlinked: false,
         conflictMessage: "",
       });
       pendingBatchIdemKey = null;
       renderBatchQueue();
       setStatus("Added " + asset.unit_number + " (v" + asset.version + ") to batch.", "success", 2000);
     } catch (_) {
-      setStatus("Network error while verifying tag.", "error", 3000);
+      setStatus("Network error while validating QR code.", "error", 3200);
     } finally {
       inFlightScan = false;
     }
@@ -778,23 +1106,38 @@
   async function submitBatch() {
     if (batchQueue.size === 0) return;
     const mode = currentMode();
-    const { submitBtn, holderSelect, conditionSelect, locationInput } = getBatchElements();
+    const els = getBatchElements();
 
     const payload = {
       mode,
-      items: Array.from(batchQueue.values()).map((item) => ({
-        raw_payload: item.raw_payload,
-        expected_version: item.version,
-      })),
+      items: Array.from(batchQueue.values()).map((item) => {
+        const entry = { raw_payload: item.raw_payload };
+        if (item.version !== null && item.version !== undefined) {
+          entry.expected_version = item.version;
+        }
+        return entry;
+      }),
     };
-    if (mode === "check-out" && holderSelect) payload.holder_id = holderSelect.value;
-    if (mode === "check-in" && conditionSelect) payload.return_condition = conditionSelect.value;
-    if (mode === "verify" && locationInput) payload.location = locationInput.value;
+
+    if (mode === "encode") {
+      payload.encode_op = "create";
+      if (els.encodeNameInput) payload.name = els.encodeNameInput.value.trim();
+      if (els.encodeModelInput) payload.model = els.encodeModelInput.value.trim();
+      if (els.encodeCategorySelect) payload.category_id = els.encodeCategorySelect.value;
+      if (els.encodeLocationInput) payload.location = els.encodeLocationInput.value.trim();
+    } else if (mode === "check-out") {
+      if (els.holderSelect) payload.holder_id = els.holderSelect.value;
+    } else if (mode === "check-in") {
+      if (els.conditionSelect) payload.return_condition = els.conditionSelect.value;
+    } else if (mode === "verify") {
+      if (els.auditStatusSelect) payload.audit_status = els.auditStatusSelect.value;
+      if (els.locationInput) payload.location = els.locationInput.value.trim();
+    }
 
     const idemKey = pendingBatchIdemKey || generateUuid();
     pendingBatchIdemKey = idemKey;
 
-    if (submitBtn) submitBtn.disabled = true;
+    if (els.submitBtn) els.submitBtn.disabled = true;
     setStatus("Submitting batch (" + batchQueue.size + ")...", "info");
 
     try {
@@ -815,12 +1158,16 @@
         const replayed = response.headers.get("X-Idempotent-Replay") === "true";
         batchQueue.clear();
         pendingBatchIdemKey = null;
+        if (resultSlot) resultSlot.innerHTML = "";
         renderBatchQueue();
         setStatus(
-          (data.message || "Batch completed.") + (replayed ? " (Replayed)" : ""),
-          "success",
-          3600
+          (data.message || "Batch completed.") +
+            (replayed ? " (Replayed)" : "") +
+            " Refreshing page...",
+          "success"
         );
+        teardownCamera();
+        window.setTimeout(() => window.location.reload(), 650);
         return;
       }
 
@@ -838,20 +1185,22 @@
               item.status_display = conflict.asset.status_display;
             }
           } else {
-            item.conflictMessage = conflict.message || "State conflict — remove or resolve.";
+            item.conflictMessage = conflict.message || "Conflict — remove or resolve.";
           }
         });
         renderBatchQueue();
-        setStatus(data.message || "Version conflict detected. Versions refreshed — review and retry.", "warning");
+        setStatus(data.message || "Conflict detected. Review queue and retry.", "warning");
         return;
       }
 
       pendingBatchIdemKey = null;
-      setStatus(data.message || "Batch submission blocked.", "error");
+      const errMsg = data.message || "Batch submission blocked.";
+      setStatus(errMsg, "error");
+      showRejectionCard("Batch Blocked", errMsg);
     } catch (_) {
       setStatus("Network error while submitting batch. Tap Submit again to safely retry.", "error");
     } finally {
-      if (submitBtn) submitBtn.disabled = batchQueue.size === 0;
+      if (els.submitBtn) els.submitBtn.disabled = batchQueue.size === 0;
     }
   }
 
@@ -881,7 +1230,7 @@
       }
       syncBatchParamVisibility();
       renderBatchQueue();
-      if (!isPaused && activeControls && viewfinder) {
+      if (!isPaused && cameraStream && viewfinder) {
         viewfinder.dataset.cameraState = "live";
       }
     } else {
@@ -889,36 +1238,60 @@
     }
   }
 
-  /* ---------- Event Wiring ---------- */
-
-  overlay.addEventListener("snapbox:scanner:open", function (event) {
+  function handleOverlayOpened(requestedWorkflow) {
+    if (isOpen) return;
     isOpen = true;
     isPaused = false;
     pausedForSingleReview = false;
     recentScans.clear();
     if (resultSlot) resultSlot.innerHTML = "";
-    const requestedWorkflow = event.detail && event.detail.workflow;
-    setWorkflow(requestedWorkflow || "single");
+    setWorkflow(requestedWorkflow || overlay.dataset.scanWorkflow || "single");
     updatePauseUi();
     startCamera();
-  });
+  }
 
-  overlay.addEventListener("snapbox:scanner:close", function () {
+  function handleOverlayClosed() {
+    if (!isOpen && !cameraStream) return;
     isOpen = false;
     isPaused = false;
     pausedForSingleReview = false;
     teardownCamera();
     setStatus("", "info");
+  }
+
+  /* ---------- Event Wiring ---------- */
+
+  overlay.addEventListener("snapbox:scanner:open", function (event) {
+    handleOverlayOpened(event.detail && event.detail.workflow);
   });
+
+  overlay.addEventListener("snapbox:scanner:close", function () {
+    handleOverlayClosed();
+  });
+
+  // Belt-and-suspenders observer: ensures scanner boots even if overlay is opened without CustomEvent.
+  if (typeof MutationObserver === "function") {
+    const observer = new MutationObserver(() => {
+      if (!overlay.hidden && overlay.getAttribute("aria-hidden") === "false" && !isOpen) {
+        handleOverlayOpened(overlay.dataset.scanWorkflow);
+      } else if ((overlay.hidden || overlay.getAttribute("aria-hidden") === "true") && isOpen) {
+        handleOverlayClosed();
+      }
+    });
+    observer.observe(overlay, { attributes: true, attributeFilter: ["hidden", "aria-hidden"] });
+  }
 
   overlay.addEventListener("snapbox:scanner:modechange", function () {
     if (workflow === "batch") {
+      batchQueue.clear();
+      pendingBatchIdemKey = null;
       syncBatchParamVisibility();
+      renderBatchQueue();
       if (!BATCH_MODES.has(currentMode())) {
-        setStatus("Batch commit applies to Check in, Check out, and Verify modes.", "warning", 2800);
+        setStatus("Batch commit applies to Encode, Check in, Check out, and Verify modes.", "warning", 2800);
       }
     } else if (pausedForSingleReview && lastDecodedPayload) {
-      resolveForSingle(lastDecodedPayload);
+      resolveForSingle(lastDecodedPayload, lastInputSource);
     }
   });
 
@@ -935,14 +1308,7 @@
   }
 
   if (pauseBtn) {
-    pauseBtn.addEventListener("click", function () {
-      isPaused = !isPaused;
-      updatePauseUi();
-      if (viewfinder && activeControls) {
-        viewfinder.dataset.cameraState = isPaused ? "paused" : "live";
-      }
-      setStatus(isPaused ? "Scanning paused. Tap Resume scan to continue." : "", "info");
-    });
+    pauseBtn.addEventListener("click", togglePause);
   }
 
   if (retryBtn) {
@@ -972,10 +1338,11 @@
       }
       event.preventDefault();
       lastDecodedPayload = value;
+      lastInputSource = "manual";
       if (workflow === "batch") {
-        resolveForBatch(value);
+        resolveForBatch(value, "manual");
       } else {
-        resolveForSingle(value);
+        resolveForSingle(value, "manual");
       }
     });
   }
@@ -989,17 +1356,31 @@
       return;
     }
 
+    const encodeTabBtn = target.closest("[data-encode-tab]");
+    if (encodeTabBtn && resultSlot) {
+      const chosen = encodeTabBtn.dataset.encodeTab;
+      resultSlot.querySelectorAll("[data-encode-tab]").forEach((btn) => {
+        const active = btn.dataset.encodeTab === chosen;
+        btn.classList.toggle("scanner-action-btn--primary", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+      resultSlot.querySelectorAll("[data-encode-panel]").forEach((panel) => {
+        panel.hidden = panel.dataset.encodePanel !== chosen;
+      });
+      return;
+    }
+
     const switchModeBtn = target.closest("[data-scanner-switch-mode]");
     if (switchModeBtn) {
       const nextMode = switchModeBtn.dataset.scannerSwitchMode;
+      pausedForSingleReview = true;
       overlay.dispatchEvent(new CustomEvent("snapbox:scanner:set-mode", { detail: { mode: nextMode } }));
-      if (lastDecodedPayload) resolveForSingle(lastDecodedPayload);
       return;
     }
 
     const reloadRetryBtn = target.closest("[data-scanner-reload-retry]");
     if (reloadRetryBtn && lastDecodedPayload) {
-      resolveForSingle(lastDecodedPayload);
+      resolveForSingle(lastDecodedPayload, lastInputSource);
       return;
     }
 
@@ -1022,6 +1403,26 @@
     if (target.closest("#scanner-batch-submit")) {
       submitBatch();
     }
+  });
+
+  overlay.addEventListener("input", function (event) {
+    const searchInput = event.target.closest("[data-link-asset-search]");
+    if (!searchInput || !resultSlot) return;
+    const form = searchInput.closest("form");
+    const selectEl = form && form.querySelector("[data-link-asset-select]");
+    const versionInput = form && form.querySelector("[data-link-expected-version]");
+    window.clearTimeout(linkSearchTimer);
+    linkSearchTimer = window.setTimeout(() => {
+      refreshLinkableAssetOptions(searchInput.value.trim(), selectEl, versionInput);
+    }, 180);
+  });
+
+  overlay.addEventListener("change", function (event) {
+    const linkSelect = event.target.closest("[data-link-asset-select]");
+    if (!linkSelect) return;
+    const form = linkSelect.closest("form");
+    const versionInput = form && form.querySelector("[data-link-expected-version]");
+    syncSelectedLinkVersion(linkSelect, versionInput);
   });
 
   overlay.addEventListener("submit", function (event) {
@@ -1047,7 +1448,6 @@
   document.body.addEventListener("htmx:beforeSwap", function (event) {
     if (!isOpen) return;
     const swapTarget = event.detail && event.detail.target;
-    // Do not tear down camera when swapping internal scanner feedback slots.
     if (swapTarget && overlay.contains(swapTarget)) return;
     teardownCamera();
   });

@@ -279,6 +279,29 @@
   gap: 8px;
 }
 
+.scanner-batch__encode-fields,
+.scanner-batch__verify-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.scanner-batch__encode-fields[hidden],
+.scanner-batch__verify-fields[hidden] { display: none; }
+
+.scanner-encode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.scanner-mismatch-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgb(255 248 243 / 0.2);
+}
+
 .scanner-batch__list {
   display: flex;
   flex-direction: column;

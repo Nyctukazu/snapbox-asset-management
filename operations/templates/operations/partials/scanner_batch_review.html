@@ -1,7 +1,7 @@
 {% comment %}
 Reusable batch-scan review partial.
-Used both as the default slot inside config/templates/components/scanner_overlay.html
-and as an HTMX response fragment from operations:scanner_batch.
+Supports batch Encode (create similar assets from unlinked QR codes),
+Check in, Check out, and Verify/Audit.
 {% endcomment %}
 <section class="scanner-batch" id="scanner-batch-panel" aria-label="Batch scan review" {% if not show_batch %}hidden{% endif %}>
   <header class="scanner-batch__header">
@@ -21,12 +21,37 @@ and as an HTMX response fragment from operations:scanner_batch.
   </header>
 
   <div class="scanner-batch__params" id="scanner-batch-params">
+    {# Encode batch: shared template fields for creating similar assets (serial numbers deferred) #}
+    <div class="scanner-batch__encode-fields" id="scanner-batch-encode-fields" hidden>
+      <label class="scanner-field">
+        <span>Shared asset name</span>
+        <input type="text" id="scanner-batch-name" name="name" placeholder="e.g. Shure SM58 Microphone">
+      </label>
+      <label class="scanner-field">
+        <span>Brand / Model</span>
+        <input type="text" id="scanner-batch-model" name="model" placeholder="e.g. Shure SM58">
+      </label>
+      <label class="scanner-field">
+        <span>Category</span>
+        <select id="scanner-batch-category" name="category_id">
+          <option value="">Select category</option>
+        </select>
+      </label>
+      <label class="scanner-field">
+        <span>Shared location (optional)</span>
+        <input type="text" id="scanner-batch-encode-location" name="location" placeholder="Serial numbers can be added later">
+      </label>
+    </div>
+
+    {# Check-out batch #}
     <label class="scanner-field" id="scanner-batch-holder-field" hidden>
       <span>Custodian for batch check-out</span>
       <select id="scanner-batch-holder" name="holder_id">
         <option value="">Select a custodian</option>
       </select>
     </label>
+
+    {# Check-in batch #}
     <label class="scanner-field" id="scanner-batch-condition-field" hidden>
       <span>Return condition</span>
       <select id="scanner-batch-condition" name="return_condition">
@@ -36,17 +61,28 @@ and as an HTMX response fragment from operations:scanner_batch.
         <option value="damaged">Damaged (mark unusable)</option>
       </select>
     </label>
-    <label class="scanner-field" id="scanner-batch-location-field" hidden>
-      <span>Audit location (optional)</span>
-      <input type="text" id="scanner-batch-location" name="location" placeholder="e.g. Storage Room B">
-    </label>
+
+    {# Verify / Audit batch #}
+    <div class="scanner-batch__verify-fields" id="scanner-batch-verify-fields" hidden>
+      <label class="scanner-field">
+        <span>Audit outcome</span>
+        <select id="scanner-batch-audit-status" name="audit_status">
+          <option value="pass" selected>Pass — verified present</option>
+          <option value="fail">Fail — issue found</option>
+        </select>
+      </label>
+      <label class="scanner-field" id="scanner-batch-location-field">
+        <span>Audit location (optional)</span>
+        <input type="text" id="scanner-batch-location" name="location" placeholder="e.g. Storage Room B">
+      </label>
+    </div>
   </div>
 
   {% if error %}
     <div class="scanner-feedback scanner-feedback--error" role="alert" aria-live="assertive" data-scanner-error="{{ error }}">
       <div class="scanner-feedback__head">
         <span class="scanner-badge scanner-badge--error">
-          {% if error == "version_conflict" %}Conflict (409){% elif error == "invalid_hmac" or error == "missing_hmac" %}QR Required (403){% else %}Batch Blocked{% endif %}
+          {% if error == "version_conflict" %}Conflict (409){% elif error == "invalid_hmac" or error == "missing_hmac" %}Invalid Signature (403){% else %}Batch Blocked{% endif %}
         </span>
       </div>
       <p class="scanner-feedback__message">{{ message }}</p>
@@ -73,7 +109,7 @@ and as an HTMX response fragment from operations:scanner_batch.
       </li>
     {% empty %}
       <li class="scanner-batch__empty" data-batch-empty>
-        Scan signed QR labels in Check in, Check out, or Verify mode to build a batch.
+        Scan signed QR labels in Encode, Check in, Check out, or Verify mode to build a batch.
       </li>
     {% endfor %}
   </ul>

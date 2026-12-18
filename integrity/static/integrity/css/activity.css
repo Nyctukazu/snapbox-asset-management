@@ -9,13 +9,13 @@ body { background: var(--bg); }
 .activity-shell {
   --critical-bg:     color-mix(in srgb, var(--error-color) 8%, var(--surface));
   --critical-border: color-mix(in srgb, var(--error-color) 45%, var(--surface));
-  --soft-surface:    color-mix(in srgb, #fff 60%, var(--surface));
-  --line:            color-mix(in srgb, var(--text-muted) 45%, transparent);
+  --soft-surface:    var(--surface-soft);
+  --line:            var(--border-strong);
 
-  max-width: 430px;
+  max-width: var(--mobile-max-width);
   margin: 0 auto;
   width: 100%;
-  padding: 12px 16px 130px;
+  padding: var(--mobile-page-padding);
   color: var(--text);
 }
 .activity-shell * { box-sizing: border-box; }
@@ -470,17 +470,14 @@ body { background: var(--bg); }
 /* Bottom nav already has a scan button on mobile */
 .scanner-fab { display: none; }
 
-/* ---------- Tablet ---------- */
-@media (min-width: 768px) {
-  .critical-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-/* ---------- Desktop (matches the nav breakpoint) ---------- */
+/* ---------- Desktop (matches input-capability shell separation) ---------- */
 @media (hover: hover) and (pointer: fine) {
+  .critical-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
   .activity-shell {
-    max-width: 980px;
+    max-width: var(--desktop-max-width);
     margin: 0 auto;
-    padding: 32px 24px 64px;
+    padding: var(--desktop-page-padding);
   }
 
   .activity__header {
@@ -492,28 +489,34 @@ body { background: var(--bg); }
   }
   .activity__eyebrow {
     display: block;
-    font-size: 11px;
+    font-size: var(--eyebrow-size);
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--eyebrow-spacing);
     text-transform: uppercase;
     color: var(--text-muted);
     margin-bottom: 4px;
   }
   .activity__title {
-    font-size: 32px;
-    letter-spacing: 0.22em;
-    line-height: 1.1;
+    font-size: var(--desktop-title-size);
+    letter-spacing: var(--desktop-title-spacing);
+    line-height: 1.12;
   }
   .activity__subtitle {
     display: block;
-    font-size: 13px;
+    font-size: 14px;
+    line-height: 1.5;
     color: var(--text-muted);
-    margin-top: 6px;
+    margin-top: 7px;
   }
   .activity__export-btn {
     display: inline-flex;
-    padding: 9px 18px;
-    background: transparent;
+    min-height: 46px;
+    padding: 0 20px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-card);
   }
 
   /* Compact single-row 7-day scrollable date bar */
@@ -530,10 +533,10 @@ body { background: var(--bg); }
     justify-content: space-between;
     gap: 16px;
     padding: 10px 20px;
-    background: color-mix(in srgb, #fff 55%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--text-muted) 18%, transparent);
-    border-radius: 24px;
-    box-shadow: 0 6px 20px rgb(52 55 75 / 0.06);
+    background: var(--surface-soft);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-bar);
+    box-shadow: var(--shadow-bar);
   }
   .date-picker__header { display: contents; }
   .date-picker__controls { display: none; }
@@ -640,13 +643,13 @@ body { background: var(--bg); }
   }
 
   /* Feed & Suspicious activity card */
-  .activity-feed { gap: 28px; }
+  .activity-feed { gap: 24px; }
   .suspicious {
     padding: 20px 24px;
-    background: color-mix(in srgb, #fff 55%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--text-muted) 15%, transparent);
-    border-radius: 24px;
-    box-shadow: 0 6px 20px rgb(52 55 75 / 0.05);
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
     gap: 16px;
   }
   .suspicious__header { flex-wrap: nowrap; gap: 14px; }
@@ -661,8 +664,8 @@ body { background: var(--bg); }
     font-size: 12px;
   }
   .critical-card {
-    background: #fff;
-    border: 1px solid color-mix(in srgb, var(--error-color) 18%, transparent);
+    background: var(--surface-elevated);
+    border: 1px solid color-mix(in srgb, var(--error-color) 24%, transparent);
     border-radius: 16px;
     box-shadow: 0 2px 8px rgb(52 55 75 / 0.04);
   }
@@ -675,7 +678,7 @@ body { background: var(--bg); }
   }
   .critical-card__review { color: var(--error-color); }
 
-  /* Timeline header & segmented filter pills */
+  /* Timeline header & segmented filter pills (matches Inventory pill bar) */
   .timeline-header {
     display: flex;
     align-items: center;
@@ -697,22 +700,32 @@ body { background: var(--bg); }
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 4px;
-    background: color-mix(in srgb, #fff 55%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--text-muted) 18%, transparent);
-    border-radius: 999px;
+    min-height: 52px;
+    padding: 5px 7px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-bar);
+    box-shadow: var(--shadow-bar);
   }
   .timeline-filter-pill {
-    padding: 6px 14px;
-    border-radius: 999px;
-    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 42px;
+    padding: 0 18px;
+    border: 1.5px solid transparent;
+    border-radius: 23px;
+    font-size: 13px;
     font-weight: 600;
-    color: var(--text-muted);
+    color: var(--text);
     text-decoration: none;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   }
-  .timeline-filter-pill:hover { color: var(--text); }
-  .timeline-filter-pill.is-active { background: var(--text); color: var(--surface); }
+  .timeline-filter-pill:hover { background: var(--button-hover); color: var(--text); }
+  .timeline-filter-pill.is-active {
+    background: var(--text);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
 
   .scanner-fab { display: block; }
 
@@ -741,10 +754,10 @@ body { background: var(--bg); }
   .event-card {
     flex: 1;
     padding: 16px 20px;
-    background: color-mix(in srgb, #fff 65%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--text-muted) 22%, transparent);
-    border-radius: 18px;
-    box-shadow: 0 2px 8px rgb(52 55 75 / 0.04);
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
   }
   .event-card--critical {
     background: var(--critical-bg);

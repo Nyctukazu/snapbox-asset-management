@@ -146,9 +146,9 @@ body.custodian-page {
 
 .custodian-page .custodian-list-page {
     width: 100%;
-    max-width: 430px;
+    max-width: var(--mobile-max-width);
     margin: 0 auto;
-    padding: 24px 24px 150px;
+    padding: var(--mobile-page-padding);
     box-sizing: border-box;
 }
 
@@ -160,9 +160,10 @@ body.custodian-page {
 
 .custodian-subtitle {
     display: none;
-    margin: 6px 0 0;
+    margin: 7px 0 0;
     font-size: 14px;
-    color: var(--text-muted, #696D90);
+    line-height: 1.5;
+    color: var(--text-muted);
 }
 
 /* Temporary preview indicator */
@@ -210,11 +211,12 @@ body.custodian-page {
     min-width: 0;
     padding: 12px 14px;
 
-    background: var(--surface, #FCF5EF);
-    border: 1px solid transparent;
-    border-radius: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
 
-    color: var(--text, #333548);
+    color: var(--text);
 }
 
 /* Profile initials */
@@ -228,8 +230,8 @@ body.custodian-page {
     height: 48px;
 
     border-radius: 50%;
-    background: #696D90;
-    color: #FCF5EF;
+    background: var(--text-muted);
+    color: var(--surface);
 
     font-size: 17px;
     font-weight: 700;
@@ -437,14 +439,15 @@ body.custodian-page {
 @media (hover: hover) and (pointer: fine) {
 
     .custodian-page .custodian-list-page {
-        max-width: 1500px;
-        padding: 32px 5% 48px;
+        max-width: var(--desktop-max-width);
+        padding: var(--desktop-page-padding);
     }
 
     .custodian-page .inv__title {
-        font-size: 26px;
-        letter-spacing: 5px;
-        margin-bottom: 6px;
+        font-size: var(--desktop-title-size);
+        line-height: 1.12;
+        letter-spacing: var(--desktop-title-spacing);
+        margin-bottom: 0;
     }
 
     .custodian-subtitle {
@@ -457,11 +460,17 @@ body.custodian-page {
         grid-template-columns:
             repeat(3, minmax(0, 1fr));
 
-        gap: 20px;
+        gap: var(--page-gap-desktop);
     }
 
     .custodian-card {
         gap: 12px;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    }
+    .custodian-card:hover {
+        border-color: var(--accent);
+        box-shadow: var(--shadow-card-hover);
+        transform: translateY(-2px);
     }
 
     .custodian-card__avatar {
@@ -1285,11 +1294,11 @@ body.custodian-page {
    TABLET VIEWPORT
    ========================================= */
 
-@media (min-width: 768px) {
+@media (hover: hover) and (pointer: fine) {
 
     .custodian-detail-page {
-        max-width: 900px;
-        padding: 28px 32px 180px;
+        max-width: var(--desktop-max-width);
+        padding: var(--desktop-page-padding);
     }
 
     .custodian-detail-layout {
@@ -1526,24 +1535,24 @@ body.custodian-page {
 .ce-header h1{font-size:19px;letter-spacing:3px;margin:0}
 .ce-form{display:grid;gap:14px}
 .ce-photo{display:flex;align-items:center;gap:16px}
-.ce-avatar{display:grid;place-items:center;width:64px;height:64px;flex-shrink:0;border:2px solid #ff8800;border-radius:50%;background:#fcf5ef;font-size:23px;font-weight:700}
+.ce-avatar{display:grid;place-items:center;width:64px;height:64px;flex-shrink:0;border:2px solid var(--accent);border-radius:50%;background:var(--surface);font-size:23px;font-weight:700}
 .ce-photo strong{font-size:14px;letter-spacing:1px}.ce-photo small{display:block;font-size:11px;margin-top:4px}
 .ce-photo-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:5px}
-.ce-photo-actions button,.ce-actions a,.ce-actions button{font:inherit;border-radius:28px;padding:12px 15px;border:1px solid #333548;background:#fcf5ef;color:#333548;text-decoration:none;text-align:center;font-weight:600}
+.ce-photo-actions button,.ce-actions a,.ce-actions button{font:inherit;border-radius:28px;padding:12px 15px;border:1px solid var(--text);background:var(--surface);color:var(--text);text-decoration:none;text-align:center;font-weight:600}
 .ce-photo-actions button:disabled{opacity:.65;cursor:not-allowed}
 .ce-field{display:grid;gap:4px;min-width:0}.ce-field label{font-size:14px;font-weight:600}
-.ce-field input,.ce-field select{width:100%;min-width:0;height:50px;border:1px solid #696d90;border-radius:28px;background:#fcf5ef;color:#333548;padding:0 16px;font:inherit}
-.ce-field .errorlist,.ce-form>.errorlist{color:#a51b1b;font-size:13px;margin:0;padding-left:20px}
-.ce-note{background:#fcf5ef;border-radius:24px;padding:14px;margin:0;font-size:14px}
-.ce-actions{display:flex;gap:12px}.ce-actions a{flex:1}.ce-actions button{flex:2;background:#ff8800;color:#252536;border-color:#ff8800;cursor:pointer}
-@media(max-width:767px){.custodian-edit-page .bottom-nav{display:none!important}.ce-page{max-width:460px;padding:24px 24px 48px}}
-@media(min-width:768px){.ce-page{padding:32px 24px 100px}.ce-form{background:#fcf5ef;border-radius:20px;padding:28px;gap:18px}.ce-field input,.ce-field select{border-radius:12px}.ce-actions{justify-content:flex-end}.ce-actions a,.ce-actions button{flex:0 1 auto;min-width:130px}}
+.ce-field input,.ce-field select{width:100%;min-width:0;height:50px;border:1px solid var(--border-strong);border-radius:28px;background:var(--surface);color:var(--text);padding:0 16px;font:inherit}
+.ce-field .errorlist,.ce-form>.errorlist{color:var(--error-color);font-size:13px;margin:0;padding-left:20px}
+.ce-note{background:var(--surface);border-radius:24px;padding:14px;margin:0;font-size:14px}
+.ce-actions{display:flex;gap:12px}.ce-actions a{flex:1}.ce-actions button{flex:2;background:var(--accent);color:var(--text);border-color:var(--accent);cursor:pointer}
+@media (hover: none) and (pointer: coarse){.custodian-edit-page .bottom-nav{display:none!important}.ce-page{max-width:460px;padding:24px 24px 48px}}
+@media (hover: hover) and (pointer: fine){.ce-page{padding:32px 24px 100px}.ce-form{background:var(--surface);border:1px solid var(--border-subtle);border-radius:var(--radius-card);box-shadow:var(--shadow-card);padding:28px;gap:18px}.ce-field input,.ce-field select{border-radius:var(--radius-input)}.ce-actions{justify-content:flex-end}.ce-actions a,.ce-actions button{flex:0 1 auto;min-width:130px}}
 
 /* =========================================
    DESKTOP — CLICKABLE CUSTODIAN ASSET CARDS
    ========================================= */
 
-@media (min-width: 768px) {
+@media (hover: hover) and (pointer: fine) {
 
     a.custodian-asset-card {
         color: inherit;
@@ -1590,7 +1599,7 @@ body.custodian-page {
    MOBILE — CLICKABLE CUSTODIAN ASSETS
    ========================================= */
 
-@media (max-width: 767px) {
+@media (hover: none) and (pointer: coarse) {
 
     a.ci-asset {
         display: flex;
@@ -1648,7 +1657,7 @@ body.custodian-page {
 
 /* Mobile asset icons */
 
-@media (max-width: 767px) {
+@media (hover: none) and (pointer: coarse) {
 
     .ci-asset-icon svg {
         display: block;

@@ -13,12 +13,12 @@
 body { background: var(--bg); }  /* font/size/color already set in base.css */
 
 .home {
-  max-width: 430px;
+  max-width: var(--mobile-max-width);
   margin: 0 auto;
-  padding: 12px 16px 130px; /* 110px+ so the floating nav never covers content */
+  padding: var(--mobile-page-padding); /* keeps content clear of the floating nav */
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--page-gap-mobile);
   color: var(--text);
 }
 .home * { box-sizing: border-box; }
@@ -59,23 +59,25 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 .roles { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- KPI cards ---------- */
-.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 12px; }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0; }
 .kpi {
   display: flex; flex-direction: column; gap: 8px; min-height: 112px; padding: 16px;
-  background: var(--surface); border: 1px solid var(--text-muted); border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
-.kpi__label { font-size: 12px; }
+.kpi__label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
 .kpi__row { display: flex; align-items: center; gap: 8px; }
 .kpi__value { font-size: 36px; font-weight: 600; line-height: 44px; font-variant-numeric: tabular-nums; }
-.kpi__chev { margin-left: auto; font-size: 24px; line-height: 32px; }
+.kpi__chev { margin-left: auto; font-size: 24px; line-height: 32px; color: var(--text-muted); }
 
 /* ---------- Quick actions ---------- */
-.quick { display: flex; flex-direction: column; gap: 8px; padding: 0 12px; }
+.quick { display: flex; flex-direction: column; gap: 8px; padding: 0; }
 .quick__grid { display: flex; gap: 8px; }
 .qa {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  min-height: 96px; padding: 8px; text-align: center; font-size: 12px;
-  background: var(--surface); border: 1px solid var(--text-muted); border-radius: 24px;
+  min-height: 96px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600;
+  background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 .home .qa--admin { background: var(--text); color: var(--accent); border-color: var(--text); }
 .home .qa--admin .icon { color: var(--accent); }
@@ -83,7 +85,8 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 /* ---------- Cards ---------- */
 .card {
   display: flex; flex-direction: column; gap: 8px; padding: 20px;
-  background: var(--surface); border: 1px solid var(--text-muted); border-radius: 24px;
+  background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 .card--audit { padding: 12px 16px; }
 .card__head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
@@ -155,7 +158,8 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 
 /* ---------- Panels (lists) ---------- */
 .panel {
-  background: var(--surface); border: 1px solid var(--text-muted); border-radius: 24px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card); overflow: hidden;
 }
 .panel[hidden] { display: none; }
 .home__feed { display: flex; flex-direction: column; gap: 12px; }
@@ -196,23 +200,27 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 
 /* Segmented toggle */
 .segmented {
-  display: flex; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--text-muted); border-radius: 24px;
+  display: flex; gap: 4px; padding: 4px; background: var(--surface);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-bar);
+  box-shadow: var(--shadow-bar);
 }
 .segmented__btn {
-  flex: 1; height: 44px; border: 2px solid transparent; border-radius: 12px; background: transparent; cursor: pointer;
+  flex: 1; height: 44px; border: 2px solid transparent; border-radius: var(--radius-pill); background: transparent; cursor: pointer;
   font: inherit; font-size: var(--h3-size); font-weight: var(--h3-weight); letter-spacing: var(--h3-spacing); text-transform: uppercase; color: var(--text);
 }
-.segmented__btn.is-active { background: var(--text); border-color: var(--accent); color: var(--accent); border-radius: 24px; }
+.segmented__btn.is-active { background: var(--text); border-color: var(--accent); color: var(--accent); border-radius: var(--radius-pill); }
 
 /* ---------- Focus + motion ---------- */
 .home a:focus-visible, .segmented__btn:focus-visible, .bottom-nav a:focus-visible {
-  outline: 3px solid var(--text); outline-offset: 2px;
-}
-@media (min-width: 768px) {
-  .home { padding-top: 24px; }
+  outline: 3px solid var(--accent); outline-offset: 2px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .kpi, .qa, .asset-row { transition: transform 0.12s ease; }
+  .kpi, .qa, .asset-row { transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }
+  .kpi:hover, .qa:hover, .asset-row:hover {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-card-hover);
+    transform: translateY(-2px);
+  }
   .kpi:active, .qa:active, .asset-row:active { transform: scale(0.98); }
 }
 
@@ -227,14 +235,14 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
 
 @media (hover: hover) and (pointer: fine) {
 
-  /* ---- Page grid: 12 columns under the 80px top nav ---- */
+  /* ---- Page grid: 12 columns under the 80px top nav (aligned to Inventory desktop canvas) ---- */
   .home {
-    max-width: 1440px;
+    max-width: var(--desktop-max-width);
     margin: 0 auto;
-    padding: 24px clamp(24px, 5vw, 72px) 48px;
+    padding: var(--desktop-page-padding);
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 16px;
+    gap: var(--page-gap-desktop);
     align-items: stretch;
   }
   .home > * { grid-column: 1 / -1; }          /* default: full width */
@@ -298,12 +306,12 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
   .home__feed .panel { min-width: 0; }
   .home__feed .panel__head {
     height: auto; padding: 20px 20px 12px; background: transparent; color: var(--text);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-subtle);
   }
   .home__feed .panel__head a { padding: 0; }
 
   /* Card header: title, link on the right, rule underneath */
-  .card__head { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .card__head { padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
 
   /* Audit coverage: big number on the left, wide heatmap on the right */
   .home__audit { padding: 24px; flex-direction: row; align-items: center; gap: 32px; flex-wrap: wrap; }
@@ -321,7 +329,7 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
   /* Needs attention: light header with a rule instead of the dark mobile bar */
   .home__attention .panel__head {
     height: auto; padding: 20px 20px 12px; background: transparent; color: var(--text);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--border-subtle);
   }
   .home__attention .panel__head a { padding: 0; }
   .home__attention .asset-row { margin: 6px 12px; }

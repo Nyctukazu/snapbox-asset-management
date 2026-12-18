@@ -1,29 +1,63 @@
-/* tokens.css: owned by one person. Values come from the Figma "Theme" variables. */
+/* tokens.css: universal SnapBox design tokens. Values come from the Figma "Theme" variables. */
 
 :root,
 [data-theme="normal"] {
-  --surface:        #FFF8F3;
-  --bg:             #FAD6B6;
-  --surface-raised: #FFF8F3;
-  --border:         #5A5F82;
-  --text:           #34374B;
-  --text-muted:     #676C8F;
-  --text-accent:    #34374B;
-  --accent:         #FF8800;
-  --button-hover:   #FFC47A;
-  --admin-banner:   #FFC300;
-  --error-color:    #FF6B5B;
-  --warn-color:     #FFC300;
-  --pass-color:     #8FD65A;
+  --surface:          #FFF8F3;
+  --surface-soft:     rgba(255, 248, 243, 0.76);
+  --surface-elevated: #FFFFFF;
+  --bg:               #FAD6B6;
+  --surface-raised:   #FFF8F3;
+  --border:           #5A5F82;
+  --border-subtle:    rgba(103, 108, 143, 0.16);
+  --border-strong:    rgba(103, 108, 143, 0.38);
+  --text:             #34374B;
+  --text-muted:       #676C8F;
+  --text-accent:      #34374B;
+  --accent:           #FF8800;
+  --button-hover:     #FFC47A;
+  --admin-banner:     #FFC300;
+  --error-color:      #FF6B5B;
+  --warn-color:       #FFC300;
+  --pass-color:       #8FD65A;
+
+  /* Universal elevation & radii (modeled on the Inventory surface system) */
+  --shadow-card:       0 7px 24px rgba(52, 55, 75, 0.08);
+  --shadow-card-hover: 0 5px 14px rgba(52, 55, 75, 0.12);
+  --shadow-bar:        0 10px 30px rgba(52, 55, 75, 0.05);
+  --shadow-accent:     0 8px 10px rgba(255, 136, 0, 0.2);
+  --shadow-nav:        0 8px 24px rgba(52, 55, 75, 0.16);
+
+  --radius-card:      20px;
+  --radius-pill:      24px;
+  --radius-bar:       28px;
+  --radius-input:     12px;
+
+  /* Universal mobile/desktop page canvas metrics */
+  --mobile-max-width:      430px;
+  --desktop-max-width:     1500px;
+  --mobile-page-padding:   24px 24px 150px;
+  --desktop-page-padding:  42px clamp(24px, 3vw, 42px) 48px;
+  --page-gap-mobile:       14px;
+  --page-gap-desktop:      18px;
+  --desktop-title-size:    52px;
+  --desktop-title-spacing: 9px;
+  --eyebrow-size:          11px;
+  --eyebrow-spacing:       1.6px;
 }
 
 [data-theme="admin"] {
-  --surface:        #34374B;
-  --bg:             #161826;
-  --surface-raised: #444864;
-  --text:           #FFF8F3;
-  --text-muted:     #B8BCD6;
-  --admin-banner:   #FFF8F3;
+  --surface:          #34374B;
+  --surface-soft:     rgba(52, 55, 75, 0.82);
+  --surface-elevated: #444864;
+  --bg:               #161826;
+  --surface-raised:   #444864;
+  --border-subtle:    rgba(184, 188, 214, 0.18);
+  --border-strong:    rgba(184, 188, 214, 0.36);
+  --text:             #FFF8F3;
+  --text-muted:       #B8BCD6;
+  --admin-banner:     #FFF8F3;
+  --shadow-card:      0 8px 24px rgba(10, 12, 22, 0.32);
+  --shadow-card-hover: 0 6px 16px rgba(10, 12, 22, 0.42);
   /* border, text-accent, accent, button-hover, error, warn, pass
      are identical in both modes, so they're inherited from :root */
 }
@@ -57,9 +91,9 @@
 :root {
   --font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --h1-size: 1.5rem;     --h1-weight: 700; --h1-spacing: 0.5em;
-  --h2-size: 1.125rem;   --h2-weight: 600; --h2-spacing: 0.25em;
-  --h3-size: 0.875rem;   --h3-weight: 600; --h3-spacing: 0.1em;
-  --p-size: 0.75rem;     --p-weight: 400;  --p-spacing: 0;
+  --h1-size: 1.5rem;        --h1-weight: 700; --h1-spacing: 0.5em;
+  --h2-size: 1.125rem;      --h2-weight: 600; --h2-spacing: 0.25em;
+  --h3-size: 0.875rem;      --h3-weight: 600; --h3-spacing: 0.1em;
+  --p-size: 0.75rem;        --p-weight: 400;  --p-spacing: 0;
   --secondary-size: 0.5rem; --secondary-weight: 300; --secondary-spacing: 0;
 }

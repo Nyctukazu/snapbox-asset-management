@@ -1,4 +1,4 @@
-const CACHE = "snapbox-v1";
+const CACHE = "snapbox-v2";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE = [
@@ -47,17 +47,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static files: serve from cache, update in the background
+  // Static files: network-first so JS/CSS updates apply immediately, with offline cache fallback
   if (new URL(req.url).pathname.startsWith("/static/")) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        const fresh = fetch(req).then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy));
+          }
           return res;
-        });
-        return cached || fresh;
-      })
+        })
+        .catch(() => caches.match(req))
     );
   }
 });

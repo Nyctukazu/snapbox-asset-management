@@ -155,7 +155,7 @@
   font-size: 12px;
 }
 
-@media (min-width: 768px) {
+@media (hover: hover) and (pointer: fine) {
   .custodian-add-page .ce-page {
     width: auto;
     max-width: 680px;
@@ -164,7 +164,9 @@
 
   .custodian-add-page .ce-form {
     background: var(--surface);
-    border-radius: 20px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
     padding: 28px;
   }
 
