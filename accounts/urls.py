@@ -15,6 +15,7 @@ from .views import (
     password_reset_request,
     password_reset_success,
     password_reset_verify,
+    profile_update,
     profile_view,
     security_view,
 )
@@ -24,6 +25,7 @@ app_name = "accounts"
 urlpatterns = [
     path("login/", SnapBoxLoginView.as_view(), name="login"),
     path("logout/", SnapBoxLogoutView.as_view(), name="logout"),
+    path("profile/update/", profile_update, name="profile_update"),
     path("admin/enter/", admin_enter, name="admin_enter"),
     path("admin/verify/", admin_verify, name="admin_verify"),
     path("admin/exit/", admin_exit, name="admin_exit"),

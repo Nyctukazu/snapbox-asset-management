@@ -18,9 +18,10 @@ from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.forms.utils import ErrorDict
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.decorators import method_decorator
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_http_methods
 from django.views.generic import CreateView
@@ -802,3 +803,41 @@ def security_view(request):
             return redirect("accounts:security")
 
     return render(request, "accounts/security.html", {"form": form, "active_nav": "menu"})
+
+
+@login_required
+@require_POST
+def profile_update(request):
+    user = request.user
+    full_name = request.POST.get("full_name", "").strip()
+    if full_name:
+        parts = full_name.split(None, 1)
+        first_name = parts[0][:50]
+        last_name = (parts[1] if len(parts) > 1 else user.last_name or parts[0])[:50]
+    else:
+        first_name = request.POST.get("first_name", "").strip()[:50]
+        last_name = request.POST.get("last_name", "").strip()[:50]
+
+    if first_name and last_name:
+        with transaction.atomic():
+            user.first_name = first_name
+            user.last_name = last_name
+            user.save(update_fields=["first_name", "last_name"])
+            log_activity(
+                action="account.profile.update",
+                entity="account",
+                entity_id=user.pk,
+                user=user,
+                role=_admin_acting_role(user),
+                details={"fields": ["first_name", "last_name"]},
+            )
+        messages.success(request, "Profile updated.")
+    else:
+        messages.error(request, "Please provide both first and last name.")
+
+    referer = request.META.get("HTTP_REFERER", "")
+    if referer and url_has_allowed_host_and_scheme(
+        referer, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(referer)
+    return redirect(reverse("core:home"))

@@ -6,16 +6,38 @@
   const initials = root.dataset.userInitials || "LC";
 
   const showPanel = (targetId) => {
+    document.documentElement.classList.add("inline-panel-open");
     panels.forEach((panel) => {
-      panel.hidden = panel.id !== targetId;
+      const match = panel.id === targetId;
+      panel.hidden = !match;
+      if (match) panel.scrollTop = 0;
     });
+    if (targetId === "inline-labels-panel") {
+      document.dispatchEvent(new CustomEvent("snapbox:inline-labels-open"));
+    }
   };
 
   const hideAllPanels = () => {
+    document.documentElement.classList.remove("inline-panel-open");
     panels.forEach((panel) => {
       panel.hidden = true;
     });
+    document.querySelectorAll(".user-menu__link.is-active").forEach((el) => {
+      el.classList.remove("is-active");
+    });
   };
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const anyModalOpen = Boolean(
+      document.querySelector(".inline-loc-modal:not([hidden]), .inline-pdf-modal:not([hidden]), .inline-admin-modal:not([hidden])")
+    );
+    if (anyModalOpen) return;
+    const anyPanelOpen = Array.from(panels).some((p) => !p.hidden);
+    if (anyPanelOpen) {
+      hideAllPanels();
+    }
+  });
 
   /* ---------- Panel Routing (Sidebar + Internal CTAs like "CONTACT US") ---------- */
   document.addEventListener("click", (e) => {
@@ -71,9 +93,11 @@
     });
   }
 
- /* ---------- 4. Manage Labels: Range/Selected Toggle, Filtering & PDF Preview ---------- */
+  /* ---------- 4. Manage Labels: Range/Selected Toggle, Live DB Pool & PDF Export ---------- */
   const labelsPanel = document.getElementById("inline-labels-panel");
   if (labelsPanel) {
+    const labelsDataUrl = labelsPanel.dataset.labelsDataUrl || "";
+    const labelsPdfUrl = labelsPanel.dataset.labelsPdfUrl || "";
     const setupCard = document.getElementById("inline-labels-setup-card");
     const sourceBtns = labelsPanel.querySelectorAll("[data-label-source]");
     const rangeFrom = document.getElementById("inline_label_from");
@@ -81,8 +105,10 @@
     const includeBtns = labelsPanel.querySelectorAll("[data-include-toggle]");
     const statusFilterBtns = labelsPanel.querySelectorAll("[data-label-status-filter]");
     const searchInput = document.getElementById("inline-labels-search");
-    const labelRows = Array.from(labelsPanel.querySelectorAll("#inline-labels-table tbody tr"));
-    const checkboxes = labelsPanel.querySelectorAll(".inline-labels__checkbox");
+    const tableBody = labelsPanel.querySelector("#inline-labels-table tbody");
+    const unusedCountEl = document.getElementById("inline-labels-unused-count");
+    const usedCountEl = document.getElementById("inline-labels-used-count");
+    const statusNoteEl = document.getElementById("inline-labels-status-note");
     const previewBtn = document.getElementById("inline-open-pdf-preview");
     const selectedCountEls = [
       document.getElementById("inline-labels-selected-count"),
@@ -97,22 +123,112 @@
 
     let activeSourceMode = "range";
     let activeStatusFilter = "all";
+    let canExportLabels = false;
+    let searchTimer = null;
+    const selectedCodes = new Set();
 
     const updateSelectedCount = () => {
-      const count = Array.from(checkboxes).filter((cb) => cb.checked).length;
+      const count = selectedCodes.size;
       selectedCountEls.forEach((el) => {
         if (el) el.textContent = String(count);
       });
     };
 
-    const filterLabelRows = () => {
-      const query = (searchInput ? searchInput.value : "").trim().toLowerCase();
-      labelRows.forEach((row) => {
-        const matchesStatus = activeStatusFilter === "all" || row.dataset.status === activeStatusFilter;
-        const matchesQuery = !query || (row.dataset.search || "").includes(query);
-        row.hidden = !(matchesStatus && matchesQuery);
+    const renderLabelsRows = (items) => {
+      if (!tableBody) return;
+      tableBody.innerHTML = "";
+      if (!items || !items.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4;
+        td.className = "inline-settings__muted";
+        td.textContent = "No QR labels match the current filter.";
+        tr.appendChild(td);
+        tableBody.appendChild(tr);
+        return;
+      }
+
+      items.forEach((item) => {
+        const tr = document.createElement("tr");
+        tr.dataset.code = item.code || "";
+        tr.dataset.status = item.status || "unused";
+
+        const tdCheck = document.createElement("td");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "inline-labels__checkbox";
+        cb.checked = selectedCodes.has(item.code);
+        cb.setAttribute("aria-label", `Select ${item.code}`);
+        cb.addEventListener("change", () => {
+          if (cb.checked) selectedCodes.add(item.code);
+          else selectedCodes.delete(item.code);
+          updateSelectedCount();
+        });
+        tdCheck.appendChild(cb);
+
+        const tdCode = document.createElement("td");
+        const strong = document.createElement("strong");
+        strong.textContent = item.code || "";
+        tdCode.appendChild(strong);
+
+        const tdAsset = document.createElement("td");
+        if (item.asset_name) {
+          tdAsset.textContent = item.asset_location
+            ? `${item.asset_name} · ${item.asset_location}`
+            : item.asset_name;
+        } else {
+          tdAsset.className = "inline-settings__muted";
+          tdAsset.textContent = "Not assigned";
+        }
+
+        const tdStatus = document.createElement("td");
+        tdStatus.className = "inline-labels__col-status";
+        const badge = document.createElement("span");
+        const isUsed = item.status === "used";
+        badge.className = `inline-labels__badge inline-labels__badge--${isUsed ? "used" : "unused"}`;
+        badge.textContent = isUsed ? "Used" : "Unused";
+        tdStatus.appendChild(badge);
+
+        tr.appendChild(tdCheck);
+        tr.appendChild(tdCode);
+        tr.appendChild(tdAsset);
+        tr.appendChild(tdStatus);
+        tableBody.appendChild(tr);
       });
     };
+
+    const loadLabelsPool = () => {
+      if (!labelsDataUrl) return;
+      const params = new URLSearchParams();
+      params.set("filter", activeStatusFilter);
+      const q = searchInput ? searchInput.value.trim() : "";
+      if (q) params.set("q", q);
+      if (rangeFrom && rangeFrom.value.trim()) params.set("from", rangeFrom.value.trim());
+      if (rangeTo && rangeTo.value.trim()) params.set("to", rangeTo.value.trim());
+
+      fetch(`${labelsDataUrl}?${params.toString()}`, { credentials: "same-origin" })
+        .then((res) => res.json())
+        .then((data) => {
+          if (!data || !data.ok) return;
+          canExportLabels = Boolean(data.can_export);
+          if (unusedCountEl && typeof data.unused_count === "number") {
+            unusedCountEl.textContent = data.unused_count.toLocaleString();
+          }
+          if (usedCountEl && typeof data.used_count === "number") {
+            usedCountEl.textContent = data.used_count.toLocaleString();
+          }
+          if (rangeFrom && !rangeFrom.value.trim() && data.default_from) {
+            rangeFrom.value = data.default_from;
+          }
+          if (rangeTo && !rangeTo.value.trim() && data.default_to) {
+            rangeTo.value = data.default_to;
+          }
+          renderLabelsRows(data.items || []);
+        })
+        .catch(() => {});
+    };
+
+    document.addEventListener("snapbox:inline-labels-open", loadLabelsPool);
 
     sourceBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -136,108 +252,65 @@
         statusFilterBtns.forEach((b) => b.classList.remove("is-active"));
         btn.classList.add("is-active");
         activeStatusFilter = btn.dataset.labelStatusFilter || "all";
-        filterLabelRows();
+        loadLabelsPool();
       });
     });
 
     if (searchInput) {
-      searchInput.addEventListener("input", filterLabelRows);
+      searchInput.addEventListener("input", () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(loadLabelsPool, 200);
+      });
     }
 
-    checkboxes.forEach((cb) => {
-      cb.addEventListener("change", updateSelectedCount);
-    });
-
-    const buildRangeLabels = (fromVal, toVal) => {
-      const startMatch = fromVal.trim().match(/^(.*?)(\d+)$/);
-      const endMatch = toVal.trim().match(/^(.*?)(\d+)$/);
-      if (!startMatch || !endMatch || startMatch[1] !== endMatch[1]) {
-        return [{ code: fromVal.trim() || "SAM-00001", asset: "Unused label" }];
-      }
-      const prefix = startMatch[1];
-      const padLen = startMatch[2].length;
-      const startNum = parseInt(startMatch[2], 10);
-      const endNum = Math.min(parseInt(endMatch[2], 10), startNum + 35);
-      const items = [];
-      for (let i = startNum; i <= endNum; i += 1) {
-        items.push({
-          code: `${prefix}${String(i).padStart(padLen, "0")}`,
-          asset: "Unused label",
-        });
-      }
-      return items;
-    };
-
-    if (previewBtn && pdfModal && pdfGrid) {
+    if (previewBtn) {
       previewBtn.addEventListener("click", () => {
+        if (!canExportLabels) {
+          window.alert("You need Inventory Manager or Assignment Officer permissions to export signed QR label PDFs.");
+          return;
+        }
         const includedStatuses = new Set(
           Array.from(includeBtns)
             .filter((b) => b.classList.contains("is-active"))
             .map((b) => b.dataset.includeToggle)
         );
-
-        let items = [];
-        if (activeSourceMode === "selected") {
-          items = labelRows
-            .filter((row) => {
-              const cb = row.querySelector(".inline-labels__checkbox");
-              const status = row.dataset.status || "unused";
-              return cb && cb.checked && (includedStatuses.size === 0 || includedStatuses.has(status));
-            })
-            .map((row) => ({
-              code: row.dataset.code || "SB-00000",
-              asset: row.dataset.asset || "Not assigned",
-            }));
-          if (pdfSummary) pdfSummary.textContent = `Selected (${items.length})`;
-        } else {
-          const fromText = rangeFrom ? rangeFrom.value : "SAM-00001";
-          const toText = rangeTo ? rangeTo.value : "SAM-00036";
-          items = buildRangeLabels(fromText, toText);
-          if (pdfSummary) pdfSummary.textContent = `${fromText} – ${toText}`;
+        if (labelsPdfUrl) {
+          const params = new URLSearchParams();
+          params.set("mode", activeSourceMode);
+          if (activeSourceMode === "selected") {
+            if (!selectedCodes.size) {
+              window.alert("Select at least one QR label from the table first.");
+              return;
+            }
+            params.set("codes", Array.from(selectedCodes).join(","));
+          } else {
+            if (rangeFrom && rangeFrom.value.trim()) params.set("from", rangeFrom.value.trim());
+            if (rangeTo && rangeTo.value.trim()) params.set("to", rangeTo.value.trim());
+          }
+          params.set("include_unused", includedStatuses.has("unused") ? "1" : "0");
+          params.set("include_used", includedStatuses.has("used") ? "1" : "0");
+          window.open(`${labelsPdfUrl}?${params.toString()}`, "_blank", "noopener");
+          return;
         }
-
-        if (pdfMeta) {
-          pdfMeta.textContent = `${items.length} label${items.length === 1 ? "" : "s"} ready on A4 (210 × 297 mm)`;
+        if (pdfModal && pdfGrid) {
+          if (pdfMeta) pdfMeta.textContent = "PDF preview unavailable.";
+          if (pdfSummary) pdfSummary.textContent = "";
+          pdfModal.hidden = false;
         }
-
-        pdfGrid.innerHTML = items.length
-          ? items
-              .map(
-                (item) => `
-              <div class="inline-pdf-sticker">
-                <span class="inline-pdf-sticker__qr" aria-hidden="true">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/>
-                    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/>
-                    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/>
-                    <path d="M13.5 13.5h3v3h-3z"/>
-                    <line x1="20" y1="13.5" x2="20" y2="16.5"/>
-                    <line x1="13.5" y1="20" x2="16.5" y2="20"/>
-                    <circle cx="19.5" cy="19.5" r="1" fill="currentColor" stroke="none"/>
-                  </svg>
-                </span>
-                <div>
-                  <span class="inline-pdf-sticker__code">${item.code}</span>
-                  <span class="inline-pdf-sticker__sub">${item.asset}</span>
-                </div>
-              </div>`
-              )
-              .join("")
-          : `<p class="inline-settings__muted">No matching labels selected for the active Include filter.</p>`;
-
-        pdfModal.hidden = false;
       });
 
-      pdfModal.querySelectorAll("[data-close-pdf-modal]").forEach((closer) => {
-        closer.addEventListener("click", () => {
-          pdfModal.hidden = true;
+      if (pdfModal) {
+        pdfModal.querySelectorAll("[data-close-pdf-modal]").forEach((closer) => {
+          closer.addEventListener("click", () => {
+            pdfModal.hidden = true;
+          });
         });
-      });
-
+      }
       if (pdfPrintBtn) {
         pdfPrintBtn.addEventListener("click", () => window.print());
       }
     }
+    if (statusNoteEl) updateSelectedCount();
   }
 
   /* ---------- 5. Export Reports: Column Chips, Date Range Picker & Export ---------- */

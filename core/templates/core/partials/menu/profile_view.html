@@ -1,7 +1,7 @@
 <section class="profile-page" id="manageProfileView" aria-label="Manage Profile" hidden>
   {% include "core/partials/menu/subview_topbar.html" with title="Manage Profile" %}
 
-  <form method="post" action="{% url 'accounts:profile' %}" enctype="multipart/form-data" class="profile-page__form" id="profileForm">
+  <form method="post" action="{% url 'accounts:profile_update' %}" enctype="multipart/form-data" class="profile-page__form" id="profileForm">
     {% csrf_token %}
 
     <div class="profile-page__photo-row">
@@ -84,9 +84,7 @@
               </li>
             {% endfor %}
           {% else %}
-            <li class="profile-page__role-item"><span class="role-pill role-pill--orange">Inventory Manager</span></li>
-            <li class="profile-page__role-item"><span class="role-pill role-pill--gold">Assignment Officer</span></li>
-            <li class="profile-page__role-item"><span class="role-pill role-pill--brown">Super Admin</span></li>
+            <li class="profile-page__role-item"><span class="role-tag role-tag--viewer">Viewer</span></li>
           {% endif %}
         </ul>
       </div>
@@ -97,7 +95,7 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
-          <span>{{ user_status|default:"Active" }}</span>
+          <span>{{ user.get_account_status_display|default:"Active" }}</span>
         </span>
       </div>
     </div>

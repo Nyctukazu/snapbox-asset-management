@@ -81,7 +81,7 @@
       <ul class="user-menu__list">
         <li>
           <a class="user-menu__link{% if active_nav == 'labels' %} is-active{% endif %}"
-             href="{{ u_labels|default:'#manage-labels' }}"
+             href="#manage-labels"
              data-inline-panel-target="inline-labels-panel"
              title="Manage Labels">
             <span class="user-menu__icon" aria-hidden="true">
@@ -201,7 +201,6 @@
         <li>
           <a class="user-menu__link{% if active_nav == 'admin' %} is-active{% endif %}"
              href="{{ u_admin|default:'#admin-mode' }}"
-             data-open-admin-modal
              title="Enter Admin Mode">
             <span class="user-menu__icon" aria-hidden="true">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -337,6 +336,7 @@
       <!-- STEP 1 OF 2: Verify Password -->
       <form class="inline-admin-modal__step" id="inline-admin-step-1" data-admin-verify-url="{{ u_admin|default:'' }}">
         {% csrf_token %}
+        <input type="text" name="username" value="{{ user.email }}" autocomplete="username" hidden>
         <p class="inline-loc-modal__eyebrow">STEP 1 OF 2</p>
         <h2 class="inline-loc-modal__title" id="inline-admin-modal-title">Verify your password</h2>
         <p class="inline-admin-modal__sub">Enter your SnapBOX account password to continue.</p>
@@ -424,7 +424,7 @@
 
           <hr class="inline-settings__card-hr">
 
-          <form method="post" action="{{ u_profile|default:'#' }}" enctype="multipart/form-data">
+          <form method="post" action="{% url 'accounts:profile_update' %}" enctype="multipart/form-data">
             {% csrf_token %}
             <div class="inline-profile__photo-row">
               <div class="inline-profile__photo-left">
@@ -461,8 +461,8 @@
 
               <div class="inline-profile__field">
                 <label class="inline-profile__label" for="inline_email">Email</label>
-                <input type="email" id="inline_email" name="email" class="inline-profile__input"
-                       value="{{ user.email }}" placeholder="name@example.com" required>
+                <input type="email" id="inline_email" name="email" class="inline-profile__input inline-profile__input--locked"
+                       value="{{ user.email }}" placeholder="name@example.com" readonly>
               </div>
 
               <div class="inline-profile__field">
@@ -476,7 +476,7 @@
                 <div class="inline-profile__input-wrap">
                   <input type="text" id="inline_position" name="position"
                          class="inline-profile__input inline-profile__input--locked"
-                         value="{{ user.position|default:'IT Support' }}" readonly>
+                         value="{{ menu_primary_role|default:'Viewer' }}" readonly>
                   <span class="inline-profile__lock" aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
@@ -512,7 +512,7 @@
 
           <div class="inline-profile__status-row">
             <span class="inline-profile__status-label">Status</span>
-            <span class="inline-profile__status-pill">Active</span>
+            <span class="inline-profile__status-pill">{{ user.get_account_status_display|default:"Active" }}</span>
           </div>
 
           <hr class="inline-settings__card-hr">
@@ -520,9 +520,9 @@
           <div>
             <p class="inline-profile__roles-label">ROLES</p>
             <div class="inline-profile__roles-list">
-              <span class="inline-profile__role-tag inline-profile__role-tag--orange">Inventory Manager</span>
-              <span class="inline-profile__role-tag inline-profile__role-tag--gold">Assignment Officer</span>
-              <span class="inline-profile__role-tag inline-profile__role-tag--dark">Super Admin</span>
+              {% for role in menu_user_roles %}
+                {% include "components/role_tag.html" with role=role %}
+              {% endfor %}
             </div>
           </div>
 
@@ -934,7 +934,12 @@
   </section>
 
   <!-- ==================== 4. MANAGE LABELS PANEL ==================== -->
-  <section class="inline-settings-panel" id="inline-labels-panel" aria-labelledby="inline-labels-heading" hidden>
+  <section class="inline-settings-panel"
+           id="inline-labels-panel"
+           aria-labelledby="inline-labels-heading"
+           data-labels-data-url="{% url 'assets:labels_data' %}"
+           data-labels-pdf-url="{% url 'assets:labels_pdf' %}"
+           hidden>
     <div class="inline-settings__inner">
       <header class="inline-settings__head">
         <div>
@@ -949,11 +954,11 @@
 
       <div class="inline-labels__kpis">
         <div class="inline-labels__kpi-card">
-          <span class="inline-labels__kpi-val">99,657</span>
+          <span class="inline-labels__kpi-val" id="inline-labels-unused-count">—</span>
           <span class="inline-labels__kpi-label">Unused QR codes</span>
         </div>
         <div class="inline-labels__kpi-card">
-          <span class="inline-labels__kpi-val">342</span>
+          <span class="inline-labels__kpi-val" id="inline-labels-used-count">—</span>
           <span class="inline-labels__kpi-label">Used QR codes</span>
         </div>
       </div>
@@ -973,7 +978,7 @@
             <span class="inline-labels__control-label">LABEL SOURCE</span>
             <div class="inline-labels__segmented" role="group" aria-label="Label source">
               <button type="button" class="inline-labels__seg-btn is-active" data-label-source="range">By range</button>
-              <button type="button" class="inline-labels__seg-btn" data-label-source="selected">Selected (<span id="inline-labels-selected-count">2</span>)</button>
+              <button type="button" class="inline-labels__seg-btn" data-label-source="selected">Selected (<span id="inline-labels-selected-count">0</span>)</button>
             </div>
           </div>
 
@@ -987,12 +992,12 @@
 
           <div class="inline-labels__control-group inline-labels__range-group">
             <label class="inline-labels__control-label inline-labels__control-label--normal" for="inline_label_from">From</label>
-            <input type="text" id="inline_label_from" class="inline-labels__range-input" value="SAM-00001">
+            <input type="text" id="inline_label_from" class="inline-labels__range-input" value="" placeholder="MNL-00001">
           </div>
 
           <div class="inline-labels__control-group inline-labels__range-group">
             <label class="inline-labels__control-label inline-labels__control-label--normal" for="inline_label_to">To</label>
-            <input type="text" id="inline_label_to" class="inline-labels__range-input" value="SAM-00036">
+            <input type="text" id="inline_label_to" class="inline-labels__range-input" value="" placeholder="MNL-00036">
           </div>
 
           <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-labels__preview-btn" id="inline-open-pdf-preview">PREVIEW PDF</button>
@@ -1019,7 +1024,7 @@
         <div class="inline-settings__card-head">
           <div>
             <h2 class="inline-settings__card-title">QR LABELS</h2>
-            <p class="inline-settings__card-sub"><span id="inline-labels-sub-count">2</span> selected &middot; Used labels can be reprinted if damaged or unreadable.</p>
+            <p class="inline-settings__card-sub" id="inline-labels-status-note"><span id="inline-labels-sub-count">0</span> selected &middot; Used labels can be reprinted if damaged or unreadable.</p>
           </div>
         </div>
 
@@ -1036,110 +1041,8 @@
               </tr>
             </thead>
             <tbody>
-              <tr data-code="SB-00128" data-asset="Not assigned" data-status="unused" data-search="sb-00128 not assigned">
-                <td><input type="checkbox" class="inline-labels__checkbox" checked aria-label="Select SB-00128"></td>
-                <td>
-                  <div class="inline-labels__code-cell">
-                    <span class="inline-labels__qr-icon" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/>
-                        <path d="M13.5 13.5h3v3h-3z"/>
-                        <line x1="20" y1="13.5" x2="20" y2="16.5"/>
-                        <line x1="13.5" y1="20" x2="16.5" y2="20"/>
-                        <circle cx="19.5" cy="19.5" r="1" fill="currentColor" stroke="none"/>
-                      </svg>
-                    </span>
-                    <strong>SB-00128</strong>
-                  </div>
-                </td>
-                <td class="inline-settings__muted">Not assigned</td>
-                <td class="inline-labels__col-status"><span class="inline-labels__badge inline-labels__badge--unused">Unused</span></td>
-              </tr>
-              <tr data-code="SB-00129" data-asset="Not assigned" data-status="unused" data-search="sb-00129 not assigned">
-                <td><input type="checkbox" class="inline-labels__checkbox" checked aria-label="Select SB-00129"></td>
-                <td>
-                  <div class="inline-labels__code-cell">
-                    <span class="inline-labels__qr-icon" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/>
-                        <path d="M13.5 13.5h3v3h-3z"/>
-                        <line x1="20" y1="13.5" x2="20" y2="16.5"/>
-                        <line x1="13.5" y1="20" x2="16.5" y2="20"/>
-                        <circle cx="19.5" cy="19.5" r="1" fill="currentColor" stroke="none"/>
-                      </svg>
-                    </span>
-                    <strong>SB-00129</strong>
-                  </div>
-                </td>
-                <td class="inline-settings__muted">Not assigned</td>
-                <td class="inline-labels__col-status"><span class="inline-labels__badge inline-labels__badge--unused">Unused</span></td>
-              </tr>
-              <tr data-code="SB-00130" data-asset="Not assigned" data-status="unused" data-search="sb-00130 not assigned">
-                <td><input type="checkbox" class="inline-labels__checkbox" aria-label="Select SB-00130"></td>
-                <td>
-                  <div class="inline-labels__code-cell">
-                    <span class="inline-labels__qr-icon" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/>
-                        <path d="M13.5 13.5h3v3h-3z"/>
-                        <line x1="20" y1="13.5" x2="20" y2="16.5"/>
-                        <line x1="13.5" y1="20" x2="16.5" y2="20"/>
-                        <circle cx="19.5" cy="19.5" r="1" fill="currentColor" stroke="none"/>
-                      </svg>
-                    </span>
-                    <strong>SB-00130</strong>
-                  </div>
-                </td>
-                <td class="inline-settings__muted">Not assigned</td>
-                <td class="inline-labels__col-status"><span class="inline-labels__badge inline-labels__badge--unused">Unused</span></td>
-              </tr>
-              <tr data-code="SB-00087" data-asset="Laptop · Yadah Room" data-status="used" data-search="sb-00087 laptop yadah room">
-                <td><input type="checkbox" class="inline-labels__checkbox" aria-label="Select SB-00087"></td>
-                <td>
-                  <div class="inline-labels__code-cell">
-                    <span class="inline-labels__qr-icon" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/>
-                        <path d="M13.5 13.5h3v3h-3z"/>
-                        <line x1="20" y1="13.5" x2="20" y2="16.5"/>
-                        <line x1="13.5" y1="20" x2="16.5" y2="20"/>
-                        <circle cx="19.5" cy="19.5" r="1" fill="currentColor" stroke="none"/>
-                      </svg>
-                    </span>
-                    <strong>SB-00087</strong>
-                  </div>
-                </td>
-                <td>Laptop &middot; Yadah Room</td>
-                <td class="inline-labels__col-status"><span class="inline-labels__badge inline-labels__badge--used">Used</span></td>
-              </tr>
-              <tr data-code="SB-00042" data-asset="Projector · Storage Room 1" data-status="used" data-search="sb-00042 projector storage room 1">
-                <td><input type="checkbox" class="inline-labels__checkbox" aria-label="Select SB-00042"></td>
-                <td>
-                  <div class="inline-labels__code-cell">
-                    <span class="inline-labels__qr-icon" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/>
-                        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/>
-                        <path d="M13.5 13.5h3v3h-3z"/>
-                        <line x1="20" y1="13.5" x2="20" y2="16.5"/>
-                        <line x1="13.5" y1="20" x2="16.5" y2="20"/>
-                        <circle cx="19.5" cy="19.5" r="1" fill="currentColor" stroke="none"/>
-                      </svg>
-                    </span>
-                    <strong>SB-00042</strong>
-                  </div>
-                </td>
-                <td>Projector &middot; Storage Room 1</td>
-                <td class="inline-labels__col-status"><span class="inline-labels__badge inline-labels__badge--used">Used</span></td>
+              <tr>
+                <td colspan="4" class="inline-settings__muted">Open this panel to load live QR labels.</td>
               </tr>
             </tbody>
           </table>
@@ -1372,13 +1275,15 @@
             <input type="search" id="inline-locations-search" placeholder="Search locations" aria-label="Search locations">
           </div>
 
+          {% if can_manage_locations %}
           <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-add-location-btn">+ ADD LOCATION</button>
+          {% endif %}
         </div>
 
         <div class="inline-settings__card-head">
           <div>
-            <h2 class="inline-settings__card-title">LOCATIONS (<span id="inline-locations-count">3</span>)</h2>
-            <p class="inline-settings__card-sub">Edit a location to rename it, or delete it when it is no longer used.</p>
+            <h2 class="inline-settings__card-title">LOCATIONS (<span id="inline-locations-count">{{ menu_locations|length }}</span>)</h2>
+            <p class="inline-settings__card-sub">{% if can_manage_locations %}Edit a location to rename it, or delete it when it is no longer used.{% else %}Active asset counts grouped by location.{% endif %}</p>
           </div>
         </div>
 
@@ -1391,11 +1296,14 @@
                 <th>LOCATION</th>
                 <th>DESCRIPTION</th>
                 <th>ASSETS</th>
+                {% if can_manage_locations %}
                 <th class="inline-locations__col-actions">ACTIONS</th>
+                {% endif %}
               </tr>
             </thead>
             <tbody>
-              <tr data-search="yadah room main building">
+              {% for loc in menu_locations %}
+              <tr data-search="{{ loc.search }}">
                 <td>
                   <div class="inline-locations__name-cell">
                     <span class="inline-locations__pin" aria-hidden="true">
@@ -1404,20 +1312,21 @@
                         <circle cx="12" cy="10.2" r="2.6"/>
                       </svg>
                     </span>
-                    <strong class="inline-locations__title">Yadah Room</strong>
+                    <strong class="inline-locations__title">{{ loc.name }}</strong>
                   </div>
                 </td>
-                <td class="inline-settings__muted">Main building</td>
-                <td>24 assets</td>
+                <td class="inline-settings__muted">—</td>
+                <td>{{ loc.count }} asset{{ loc.count|pluralize }}</td>
+                {% if can_manage_locations %}
                 <td class="inline-locations__col-actions">
                   <div class="inline-locations__actions">
-                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Rename location" aria-label="Rename Yadah Room">
+                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Rename location" aria-label="Rename {{ loc.name }}">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                       </svg>
                     </button>
-                    <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location" aria-label="Delete Yadah Room">
+                    <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location" aria-label="Delete {{ loc.name }}">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M4 7h16"/>
                         <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
@@ -1428,77 +1337,13 @@
                     </button>
                   </div>
                 </td>
+                {% endif %}
               </tr>
-
-              <tr data-search="storage room 1 second floor near the stairs">
-                <td>
-                  <div class="inline-locations__name-cell">
-                    <span class="inline-locations__pin" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 21.5c-4.5-3.8-7.5-7.4-7.5-11.2a7.5 7.5 0 0 1 15 0c0 3.8-3 7.4-7.5 11.2z"/>
-                        <circle cx="12" cy="10.2" r="2.6"/>
-                      </svg>
-                    </span>
-                    <strong class="inline-locations__title">Storage Room 1</strong>
-                  </div>
-                </td>
-                <td class="inline-settings__muted">Second floor, near the stairs</td>
-                <td>12 assets</td>
-                <td class="inline-locations__col-actions">
-                  <div class="inline-locations__actions">
-                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Rename location" aria-label="Rename Storage Room 1">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
-                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                      </svg>
-                    </button>
-                    <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location" aria-label="Delete Storage Room 1">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 7h16"/>
-                        <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
-                        <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7"/>
-                        <line x1="10" y1="11" x2="10" y2="17"/>
-                        <line x1="14" y1="11" x2="14" y2="17"/>
-                      </svg>
-                    </button>
-                  </div>
-                </td>
+              {% empty %}
+              <tr>
+                <td colspan="{% if can_manage_locations %}4{% else %}3{% endif %}" class="inline-settings__muted">No active asset locations recorded yet.</td>
               </tr>
-
-              <tr data-search="storage room 2 annex storage">
-                <td>
-                  <div class="inline-locations__name-cell">
-                    <span class="inline-locations__pin" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 21.5c-4.5-3.8-7.5-7.4-7.5-11.2a7.5 7.5 0 0 1 15 0c0 3.8-3 7.4-7.5 11.2z"/>
-                        <circle cx="12" cy="10.2" r="2.6"/>
-                      </svg>
-                    </span>
-                    <strong class="inline-locations__title">Storage Room 2</strong>
-                  </div>
-                </td>
-                <td class="inline-settings__muted">Annex storage</td>
-                <td>6 assets</td>
-                <td class="inline-locations__col-actions">
-                  <div class="inline-locations__actions">
-                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Rename location" aria-label="Rename Storage Room 2">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
-                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                      </svg>
-                    </button>
-                    <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location" aria-label="Delete Storage Room 2">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 7h16"/>
-                        <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
-                        <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7"/>
-                        <line x1="10" y1="11" x2="10" y2="17"/>
-                        <line x1="14" y1="11" x2="14" y2="17"/>
-                      </svg>
-                    </button>
-                  </div>
-                </td>
-              </tr>
+              {% endfor %}
             </tbody>
           </table>
         </div>
