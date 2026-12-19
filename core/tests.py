@@ -75,7 +75,7 @@ class RoleBadgeTests(TestCase):
             details={"holder_id": holder.pk},
         )
 
-        # Viewer-only user: no activity links, no account logs, no holder contact PII
+        # Viewer-only user: can see own Activity link, but no account logs or holder contact PII
         viewer = User.objects.create_user(
             email="viewer-home@example.com",
             password="test-password",
@@ -86,7 +86,7 @@ class RoleBadgeTests(TestCase):
         self.client.force_login(viewer)
         viewer_resp = self.client.get(reverse("core:home"))
         self.assertEqual(viewer_resp.status_code, 200)
-        self.assertNotContains(viewer_resp, reverse("integrity:activity"))
+        self.assertContains(viewer_resp, reverse("integrity:activity"))
         self.assertNotContains(viewer_resp, "Account ban")
         self.assertNotContains(viewer_resp, "elena@example.com")
         self.assertNotContains(viewer_resp, "09170001111")

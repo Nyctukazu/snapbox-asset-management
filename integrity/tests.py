@@ -199,14 +199,69 @@ class ActivityViewTests(TestCase):
             first_name="Plain",
             last_name="User",
         )
+        category = Category.objects.create(name="Cameras")
+        asset = Asset.objects.create(
+            unit_number="CAM-VIEW",
+            category=category,
+            model="Viewer Hidden Cam",
+            status="checked_out",
+            condition="good",
+        )
+        holder = Holder.objects.create(
+            first_name="Secret",
+            last_name="Custodian",
+            ministry="Media Ministry",
+            contact_number="09179998888",
+            email="secret@example.com",
+        )
+        other_log = log_activity(
+            user=self.user,
+            action="custody.checkout",
+            entity="asset",
+            entity_id=asset.pk,
+            details={"holder_id": holder.pk, "description": "Other user checkout"},
+        )
+        gov_log = log_activity(
+            user=self.user,
+            action="account.ban",
+            entity="account",
+            entity_id=viewer.pk,
+            details={"reason": "Confidential ban reason"},
+        )
+
+        today_iso = timezone.localdate().isoformat()
         for account in (viewer, plain):
-            self.client.force_login(account)
-            self.assertEqual(self.client.get(self.url).status_code, 403)
-            self.assertEqual(self.client.get(self.url, {"export": "csv"}).status_code, 403)
-            self.assertEqual(
-                self.client.get(reverse("integrity:activity_review", args=["demo-4"])).status_code,
-                403,
+            own_log = log_activity(
+                user=account,
+                action="auth.login",
+                entity="account",
+                entity_id=account.pk,
+                details={"description": f"Own login for {account.first_name}"},
             )
+            self.client.force_login(account)
+            resp = self.client.get(self.url, {"date": today_iso})
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, f"Own login for {account.first_name}")
+            self.assertNotContains(resp, "Other user checkout")
+            self.assertNotContains(resp, "Confidential ban reason")
+            self.assertNotContains(resp, "09179998888")
+            self.assertNotContains(resp, "secret@example.com")
+            self.assertNotContains(resp, "Export activity")
+            # Can inspect own activity, cannot inspect another user's activity
+            self.assertEqual(
+                self.client.get(reverse("integrity:activity_review", args=[str(own_log.pk)])).status_code,
+                200,
+            )
+            self.assertEqual(
+                self.client.get(reverse("integrity:activity_review", args=[str(other_log.pk)])).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.get(reverse("integrity:activity_review", args=[str(gov_log.pk)])).status_code,
+                404,
+            )
+            # Still cannot export CSV
+            self.assertEqual(self.client.get(self.url, {"export": "csv"}).status_code, 403)
 
     def test_inventory_manager_cannot_see_account_logs_export_or_holder_pii(self):
         im = User.objects.create_user(
@@ -349,20 +404,30 @@ class ActivityViewTests(TestCase):
             category=category,
             model="X32",
         )
-        for idx, formula in enumerate(payloads):
-            actor = User.objects.create_user(
-                email=f"formula-{idx}@example.com",
-                password="test-password-123",
-                first_name=formula,
-                last_name="Actor",
-            )
+        self.user.first_name = "=FORMULA"
+        self.user.save(update_fields=["first_name"])
+        for formula in payloads:
             log_activity(
-                user=actor,
+                user=self.user,
                 action="asset.verify",
                 entity="asset",
                 entity_id=asset.pk,
                 details={"description": formula},
             )
+        # Another user's log must NOT appear on user-facing Activity page even for an Admin
+        other_actor = User.objects.create_user(
+            email="other-csv@example.com",
+            password="test-password-123",
+            first_name="Other",
+            last_name="Actor",
+        )
+        log_activity(
+            user=other_actor,
+            action="asset.verify",
+            entity="asset",
+            entity_id=asset.pk,
+            details={"description": "Should not appear in self feed"},
+        )
 
         self.client.force_login(self.user)
         today_iso = timezone.localdate().isoformat()
@@ -370,6 +435,7 @@ class ActivityViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp["X-Content-Type-Options"], "nosniff")
         body = resp.content.decode("utf-8")
+        self.assertNotIn("Should not appear in self feed", body)
         import csv
         import io
         rows = list(csv.reader(io.StringIO(body)))[1:]

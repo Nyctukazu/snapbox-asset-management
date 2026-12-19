@@ -15,6 +15,7 @@ from custody.models import Holder
 from custody.services import can_view_holder_contact
 from integrity.models import ActivityLog, ActivityReview
 from integrity.services import (
+    ADMIN_GOVERNANCE_ACTIONS,
     can_export_activity,
     can_view_account_activity,
     can_view_activity,
@@ -316,8 +317,8 @@ def _build_real_events(
     if actor_user is not None:
         qs = qs.filter(user=actor_user)
     if not include_account_events:
-        qs = qs.exclude(
-            Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
+        qs = qs.exclude(action__in=ADMIN_GOVERNANCE_ACTIONS).exclude(
+            action__startswith="admin_mode."
         )
     if selected_date is not None:
         tz = timezone.get_current_timezone()
@@ -662,7 +663,9 @@ def _get_activity_context(request, selected_date=None):
     can_export = can_export_activity(request.user)
     show_contact = can_view_holder_contact(request.user)
 
-    only_own_events = not request.user.can_enter_admin_mode
+    # User-facing Activity page always shows only the signed-in user's own events.
+    # Admins view system-wide logs in Admin Mode (integrity:admin_system_activity).
+    only_own_events = True
     has_real_logs = ActivityLog.objects.exists()
     using_demo = not has_real_logs
     if using_demo:
@@ -677,7 +680,7 @@ def _get_activity_context(request, selected_date=None):
             selected_date,
             include_account_events=include_account_events,
             show_contact=show_contact,
-            actor_user=request.user if only_own_events else None,
+            actor_user=request.user,
         )
 
     q = (request.GET.get("q") or "").strip()
@@ -705,7 +708,7 @@ def _get_activity_context(request, selected_date=None):
     user = request.user
     display_name = user.first_name or user.full_name or user.email
     role_obj = user.roles.filter(is_admin=False).first() if hasattr(user, "roles") else None
-    role_label = role_obj.name if role_obj else ("Admin" if getattr(user, "can_enter_admin_mode", False) else "Inventory officer")
+    role_label = role_obj.name if role_obj else ("Admin" if getattr(user, "can_enter_admin_mode", False) else "Viewer")
 
     return {
         "active_nav": "activity",
@@ -801,12 +804,10 @@ def activity_review(request, event_id):
             log_pk = int(event_id)
         except (TypeError, ValueError) as exc:
             raise Http404("Activity event not found.") from exc
-        qs = ActivityLog.objects.select_related("user", "role")
-        if not request.user.can_enter_admin_mode:
-            qs = qs.filter(user=request.user)
+        qs = ActivityLog.objects.select_related("user", "role").filter(user=request.user)
         if not include_account_events:
-            qs = qs.exclude(
-                Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
+            qs = qs.exclude(action__in=ADMIN_GOVERNANCE_ACTIONS).exclude(
+                action__startswith="admin_mode."
             )
         log_obj = qs.filter(pk=log_pk).first()
         if log_obj is None:

@@ -411,16 +411,27 @@ def log_activity(*, action, entity, entity_id, user=None, role=None,
     )
 
 
+ADMIN_GOVERNANCE_ACTIONS = (
+    "account.approve",
+    "account.reject",
+    "account.ban",
+    "account.activate",
+    "account.roles.update",
+    "auth.admin_password_set",
+    "auth.admin_password_reset",
+    "admin_mode.enter",
+    "admin_mode.exit",
+    "admin_mode.auth_failed",
+    "admin_mode.lockout",
+    "admin_mode.failed",
+)
+
+
 def can_view_activity(user) -> bool:
     return (
         bool(user)
         and user.is_authenticated
-        and user.is_active
-        and not user.is_viewer_only
-        and (
-            user.can_enter_admin_mode
-            or user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER)
-        )
+        and getattr(user, "is_account_active", user.is_active)
     )
 
 
@@ -543,15 +554,15 @@ def _detect_anomaly_log_pks(logs, *, system_mode: bool) -> set[int]:
 
 
 def count_unreviewed_user_suspicious(user) -> int:
-    """Count unreviewed suspicious/critical events visible in integrity:activity."""
+    """Count unreviewed suspicious/critical events for the user's own activity feed."""
     if not can_view_activity(user):
         return 0
     qs = ActivityLog.objects.only(
         "id", "user_id", "action", "entity", "entity_id", "logged_at", "details"
-    )
+    ).filter(user=user)
     if not user.can_enter_admin_mode:
-        qs = qs.filter(user=user).exclude(
-            Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
+        qs = qs.exclude(action__in=ADMIN_GOVERNANCE_ACTIONS).exclude(
+            action__startswith="admin_mode."
         )
     logs = list(qs.order_by("-logged_at", "-id")[:1000])
     logs.reverse()
