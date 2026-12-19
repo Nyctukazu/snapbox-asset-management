@@ -148,3 +148,188 @@ class RoleBadgeTests(TestCase):
         self.assertContains(resp, "Not configured")
         for fake in ("Jewel D.", "Ruth E.", "OK · 2:00 AM", "3 of 4"):
             self.assertNotContains(resp, fake)
+
+
+class NavBadgesTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="badges@example.com",
+            password="test-password",
+            first_name="Badge",
+            last_name="Admin",
+        )
+        super_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN, defaults={"is_admin": True}
+        )
+        super_role.is_admin = True
+        super_role.save(update_fields=["is_admin"])
+        self.user.roles.add(super_role)
+
+        self.client.force_login(self.user)
+        self.category = Category.objects.create(name="Audio")
+        self.asset = Asset.objects.create(
+            unit_number="BDG-001",
+            category=self.category,
+            model="Shure SM58",
+            status="available",
+            condition="good",
+        )
+
+    def _enter_admin_mode(self):
+        session = self.client.session
+        now = timezone.now()
+        session[ADMIN_LAST_ACTIVITY] = now.timestamp()
+        session[ADMIN_MODE_EXPIRES] = (now + ADMIN_MODE_TTL).timestamp()
+        session.save()
+
+    def test_seen_dismissible_badges_clear_on_visit(self):
+        # Establish baseline seen cursors for Home, Inventory, and Custodians
+        self.client.get(reverse("core:home"))
+        self.client.get(reverse("assets:inventory"))
+        self.client.get(reverse("custody:custodian"))
+
+        # Create a new asset activity and a custodian activity
+        log_activity(
+            user=self.user,
+            action="asset.register",
+            entity="asset",
+            entity_id=self.asset.pk,
+        )
+        holder = Holder.objects.create(
+            first_name="Sam",
+            last_name="Lee",
+            ministry="Audio",
+            contact_number="09170001234",
+            email="sam@example.com",
+        )
+        log_activity(
+            user=self.user,
+            action="holder.create",
+            entity="holder",
+            entity_id=holder.pk,
+        )
+
+        home_resp = self.client.get(reverse("core:home"))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertEqual(home_resp.context["nav_badges"]["inventory"], 1)
+        self.assertEqual(home_resp.context["nav_badges"]["custodians"], 1)
+        self.assertEqual(home_resp.context["nav_badges"]["inventory_mobile"], 2)
+        self.assertContains(home_resp, "nav-badge")
+
+        # Visiting Inventory clears only Inventory badge, not Custodians
+        inv_resp = self.client.get(reverse("assets:inventory"))
+        self.assertEqual(inv_resp.context["nav_badges"]["inventory"], 0)
+        self.assertEqual(inv_resp.context["nav_badges"]["custodians"], 1)
+
+        # Revisiting Home keeps Inventory at 0
+        home_after = self.client.get(reverse("core:home"))
+        self.assertEqual(home_after.context["nav_badges"]["inventory"], 0)
+        self.assertEqual(home_after.context["nav_badges"]["custodians"], 1)
+
+        # Visiting Custodians clears Custodians badge
+        cust_resp = self.client.get(reverse("custody:custodian"))
+        self.assertEqual(cust_resp.context["nav_badges"]["custodians"], 0)
+
+    def test_activity_and_system_activity_badges_only_show_unreviewed_anomalies(self):
+        from datetime import datetime, timedelta
+        from unittest.mock import patch
+        from integrity.models import ActivityReview
+
+        # Normal/simple activities must NOT trigger Activity or System Activities badges
+        normal_dt = timezone.make_aware(datetime(2026, 12, 18, 10, 0))
+        with patch("integrity.models.timezone.now", return_value=normal_dt):
+            log_activity(
+                user=self.user,
+                action="auth.login",
+                entity="account",
+                entity_id=self.user.pk,
+            )
+            log_activity(
+                user=self.user,
+                action="asset.verify",
+                entity="asset",
+                entity_id=self.asset.pk,
+            )
+
+        self._enter_admin_mode()
+        home_resp = self.client.get(reverse("core:home"))
+        self.assertEqual(home_resp.context["nav_badges"]["activity"], 0)
+
+        admin_dash = self.client.get(reverse("core:admin_dashboard"))
+        self.assertEqual(admin_dash.context["nav_badges"]["admin_activity"], 0)
+
+        # Create 3 failed admin sign-ins within 10 minutes -> 1 open system anomaly
+        fail_base = timezone.make_aware(datetime(2026, 12, 18, 11, 0))
+        for offset in (0, 1, 2):
+            with patch(
+                "integrity.models.timezone.now",
+                return_value=fail_base + timedelta(minutes=offset),
+            ):
+                anomaly_log = log_activity(
+                    user=self.user,
+                    action="admin_mode.failed",
+                    entity="account",
+                    entity_id=self.user.pk,
+                )
+
+        # Visiting System Activities does NOT clear the anomaly badge
+        sys_resp = self.client.get(reverse("integrity:admin_system_activity"))
+        self.assertEqual(sys_resp.context["nav_badges"]["admin_activity"], 1)
+
+        # Reviewing the anomaly clears the badge to 0
+        ActivityReview.objects.create(
+            activity_log=anomaly_log,
+            reviewed_by=self.user,
+            note="Reviewed false alarm.",
+        )
+        sys_after = self.client.get(reverse("integrity:admin_system_activity"))
+        self.assertEqual(sys_after.context["nav_badges"]["admin_activity"], 0)
+
+        # Off-hours checkout shows on regular Activity badge and clears only after review
+        off_hours = timezone.make_aware(datetime(2026, 12, 18, 22, 15))
+        with patch("integrity.models.timezone.now", return_value=off_hours):
+            sus_log = log_activity(
+                user=self.user,
+                action="custody.checkout",
+                entity="asset",
+                entity_id=self.asset.pk,
+            )
+
+        act_resp = self.client.get(reverse("integrity:activity"))
+        self.assertEqual(act_resp.context["nav_badges"]["activity"], 1)
+        ActivityReview.objects.create(
+            activity_log=sus_log,
+            reviewed_by=self.user,
+            note="Approved late event.",
+        )
+        act_after = self.client.get(reverse("integrity:activity"))
+        self.assertEqual(act_after.context["nav_badges"]["activity"], 0)
+
+    def test_admin_user_control_badge_clears_only_after_approve_or_reject(self):
+        pending_user = User.objects.create_user(
+            email="pending-badge@example.com",
+            password="test-password",
+            first_name="Pend",
+            last_name="Badge",
+            account_status=User.STATUS_PENDING,
+            is_active=False,
+        )
+        self._enter_admin_mode()
+
+        # Visible across Dashboard, User Control, and System Activities
+        for url in (
+            reverse("core:admin_dashboard"),
+            reverse("accounts:admin_users"),
+            reverse("integrity:admin_system_activity"),
+        ):
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.context["nav_badges"]["admin_users"], 1)
+
+        # Approving the pending user clears the badge everywhere
+        self.client.post(
+            reverse("accounts:admin_user_detail", args=[pending_user.pk]),
+            {"action": "approve"},
+        )
+        after_resp = self.client.get(reverse("core:admin_dashboard"))
+        self.assertEqual(after_resp.context["nav_badges"]["admin_users"], 0)

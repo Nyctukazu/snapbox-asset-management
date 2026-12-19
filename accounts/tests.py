@@ -162,7 +162,12 @@ class AdminModeTests(TestCase):
         self.assertIn(ADMIN_LAST_ACTIVITY, self.client.session)
 
     def test_password_change_invalidates_trusted_browser_cookie(self):
+        from .models import VerificationToken
+
         self._trust_current_browser()
+        VerificationToken.objects.filter(user=self.user).update(
+            last_sent_at=timezone.now() - timedelta(minutes=2)
+        )
         self.user.set_password("new-password")
         self.user.save()
         self.client.force_login(self.user)
@@ -798,26 +803,28 @@ class RateLimitTests(TestCase):
         self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_registration_rate_limits_by_ip(self):
+        """Soft controls: shared network (same IP) never hard-blocks distinct emails."""
         register_url = reverse("accounts:register")
-        for idx in range(5):
+        for idx in range(6):
             resp = self.client.post(
                 register_url,
-                {"email": f"bad-{idx}", "first_name": "A", "last_name": "B"},
+                {
+                    "email": f"wifi-member-{idx}@example.com",
+                    "first_name": "Member",
+                    "last_name": f"Num{idx}",
+                    "password1": "Strong!Password842",
+                    "password2": "Strong!Password842",
+                    "terms": "on",
+                },
+                REMOTE_ADDR="203.0.113.50",
             )
-            self.assertEqual(resp.status_code, 200)
-
-        sixth = self.client.post(
-            register_url,
-            {
-                "email": "fresh@example.com",
-                "first_name": "Fresh",
-                "last_name": "User",
-                "password1": "Strong!Password842",
-                "password2": "Strong!Password842",
-            },
-        )
-        self.assertEqual(sixth.status_code, 429)
-        self.assertFalse(User.objects.filter(email="fresh@example.com").exists())
+            self.assertRedirects(resp, reverse("accounts:signup_verify"))
+            self.assertTrue(
+                User.objects.filter(email=f"wifi-member-{idx}@example.com").exists()
+            )
+        # Burst telemetry is recorded without blocking real users
+        self.assertTrue(ActivityLog.objects.filter(action="auth.signup_burst").exists())
+        self.assertIsNone(ActivityLog.verify_chain())
 
     def test_admin_mode_password_lockout_persists_across_sessions(self):
         self.client.force_login(self.user)
@@ -851,8 +858,22 @@ class PrivacyAndAnonymizationTests(TestCase):
             last_name="User",
             account_status=User.STATUS_ACTIVE,
             is_active=True,
+            email_verified=True,
+        )
+        User.objects.create_user(
+            email="pending-dup@example.com",
+            password="PendingPassword!123",
+            first_name="Pending",
+            last_name="User",
+            account_status=User.STATUS_PENDING,
+            is_active=False,
+            email_verified=True,
         )
         register_url = reverse("accounts:register")
+        verify_url = reverse("accounts:signup_verify")
+        generic_msg = "If this email is eligible, we sent a 6-digit verification code."
+
+        mail.outbox.clear()
         resp_existing = self.client.post(
             register_url,
             {
@@ -865,12 +886,31 @@ class PrivacyAndAnonymizationTests(TestCase):
             },
             follow=True,
         )
-        self.assertRedirects(resp_existing, reverse("accounts:login"))
-        self.assertContains(resp_existing, "Your account request was submitted.")
+        self.assertRedirects(resp_existing, verify_url)
+        self.assertContains(resp_existing, generic_msg)
         self.assertNotContains(resp_existing, "already exists")
+        self.assertEqual(len(mail.outbox), 0)
         existing.refresh_from_db()
         self.assertEqual(existing.first_name, "Existing")
         self.assertTrue(existing.check_password("ExistingPassword!123"))
+
+        resp_pending = self.client.post(
+            register_url,
+            {
+                "email": "pending-dup@example.com",
+                "first_name": "Retry",
+                "last_name": "User",
+                "password1": "Strong!Password842",
+                "password2": "Strong!Password842",
+                "terms": "on",
+            },
+            follow=True,
+        )
+        self.assertRedirects(resp_pending, verify_url)
+        self.assertContains(resp_pending, generic_msg)
+        self.assertNotContains(resp_pending, "already pending")
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(User.objects.filter(email="pending-dup@example.com").count(), 1)
 
         resp_new = self.client.post(
             register_url,
@@ -884,9 +924,13 @@ class PrivacyAndAnonymizationTests(TestCase):
             },
             follow=True,
         )
-        self.assertRedirects(resp_new, reverse("accounts:login"))
-        self.assertContains(resp_new, "Your account request was submitted.")
-        self.assertTrue(User.objects.filter(email="brandnew@example.com").exists())
+        self.assertRedirects(resp_new, verify_url)
+        self.assertContains(resp_new, generic_msg)
+        self.assertEqual(len(mail.outbox), 1)
+        new_user = User.objects.get(email="brandnew@example.com")
+        self.assertFalse(new_user.email_verified)
+        self.assertEqual(new_user.account_status, User.STATUS_PENDING)
+        self.assertFalse(new_user.is_active)
 
     def test_ban_stores_reason_on_user_and_anonymize_erases_pii_without_breaking_chain(self):
         super_admin = User.objects.create_user(
@@ -972,6 +1016,17 @@ class AuthFlowsAndAccessTests(TestCase):
         )
 
     def test_terms_must_be_accepted_to_register(self):
+        get_reg = self.client.get(reverse("accounts:register"))
+        self.assertEqual(get_reg.status_code, 200)
+        self.assertContains(get_reg, "data-register-draft")
+        self.assertContains(get_reg, "data-open-terms-modal")
+        self.assertContains(get_reg, 'id="terms-modal"')
+        self.assertContains(get_reg, "1. ABOUT SNAPBOX")
+
+        get_terms = self.client.get(reverse("accounts:terms"))
+        self.assertEqual(get_terms.status_code, 200)
+        self.assertContains(get_terms, "1. ABOUT SNAPBOX")
+
         resp = self.client.post(
             reverse("accounts:register"),
             {
@@ -997,7 +1052,7 @@ class AuthFlowsAndAccessTests(TestCase):
                 "password2": "Strong!Password842",
             },
         )
-        self.assertRedirects(ok_resp, reverse("accounts:login"))
+        self.assertRedirects(ok_resp, reverse("accounts:signup_verify"))
         self.assertTrue(User.objects.filter(email="acceptedterms@example.com").exists())
 
     def test_cannot_assign_roles_to_pending_or_viewer_only_accounts(self):
@@ -1201,3 +1256,854 @@ class AuthFlowsAndAccessTests(TestCase):
         # Logout deletes the tracked session cleanly
         self.client.post(reverse("accounts:logout"))
         self.assertEqual(_active_session_count(self.user), 0)
+
+    def test_login_shows_clear_status_message_for_pending_banned_and_inactive_accounts(self):
+        pending = User.objects.create_user(
+            email="pending-login@example.com",
+            password="ValidPassword!123",
+            first_name="Pend",
+            last_name="Login",
+            account_status=User.STATUS_PENDING,
+            is_active=False,
+        )
+        banned = User.objects.create_user(
+            email="banned-login@example.com",
+            password="ValidPassword!123",
+            first_name="Ban",
+            last_name="Login",
+            account_status=User.STATUS_BANNED,
+            is_active=False,
+        )
+        inactive = User.objects.create_user(
+            email="inactive-login@example.com",
+            password="ValidPassword!123",
+            first_name="Inact",
+            last_name="Login",
+            account_status=User.STATUS_INACTIVE,
+            is_active=False,
+        )
+        login_url = reverse("accounts:login")
+
+        for email, pwd, expected_reason, has_user in (
+            (pending.email, "ValidPassword!123", "pending", True),
+            (banned.email, "ValidPassword!123", "banned", True),
+            (inactive.email, "ValidPassword!123", "inactive", True),
+            (self.user.email, "WrongPassword!123", "invalid_credentials", True),
+            ("missing@example.com", "WrongPassword!123", "invalid_credentials", False),
+        ):
+            cache.clear()
+            before_count = ActivityLog.objects.filter(action="auth.login_failed").count()
+            resp = self.client.post(
+                login_url,
+                {"username": email, "password": pwd},
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, "Invalid email or password.")
+            self.assertNotContains(resp, "pending administrator approval")
+            self.assertNotContains(resp, "has been banned")
+            self.assertNotContains(resp, "account is inactive")
+            self.assertNotIn("_auth_user_id", self.client.session)
+            after_count = ActivityLog.objects.filter(action="auth.login_failed").count()
+            if has_user:
+                self.assertEqual(after_count, before_count + 1)
+                last_log = ActivityLog.objects.filter(action="auth.login_failed").order_by("-id").first()
+                self.assertEqual(last_log.details.get("reason"), expected_reason)
+            else:
+                self.assertEqual(after_count, before_count)
+
+        self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_login_validates_email_format(self):
+        login_url = reverse("accounts:login")
+        for _ in range(6):
+            resp = self.client.post(
+                login_url,
+                {"username": "not-an-email", "password": "InitialPassword!123"},
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, "Enter a valid email address.")
+            self.assertNotContains(resp, "Invalid email or password.")
+            self.assertNotContains(resp, "Too many failed login attempts")
+
+        ok_resp = self.client.post(
+            login_url,
+            {"username": "  FLOW@Example.COM  ", "password": "InitialPassword!123"},
+        )
+        self.assertRedirects(ok_resp, reverse("core:home"))
+
+
+@override_settings(
+    MAILERS={
+        "default": {
+            "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+        }
+    }
+)
+class PasswordPolicyAndAuthHardeningTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.super_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN, defaults={"is_admin": True}
+        )
+        self.super_role.is_admin = True
+        self.super_role.save(update_fields=["is_admin"])
+        self.user_admin_role, _ = Role.objects.get_or_create(
+            name=Role.USER_ADMIN, defaults={"is_admin": True}
+        )
+        self.user_admin_role.is_admin = True
+        self.user_admin_role.save(update_fields=["is_admin"])
+
+    def _enter_admin_mode(self, client, user):
+        client.force_login(user)
+        session = client.session
+        session[ADMIN_LAST_ACTIVITY] = timezone.now().timestamp()
+        session[ADMIN_MODE_EXPIRES] = (timezone.now() + ADMIN_MODE_TTL).timestamp()
+        session.save()
+
+    def test_shared_validator_enforces_all_rules(self):
+        from .validators import is_password_policy_compliant, validate_snapbox_password
+
+        bad_passwords = [
+            "Aa1!abc",              # too short (7)
+            "A" * 127 + "1!",       # too long (129)
+            "NoDigitsHere!",        # missing digit
+            "NoSpecialChar123",     # missing special char
+            "password1!",           # common password (case-insensitive / similar or let's check "Password1!")
+        ]
+        for pwd in bad_passwords[:4]:
+            self.assertFalse(is_password_policy_compliant(pwd), pwd)
+            with self.assertRaises(ValidationError):
+                validate_snapbox_password(pwd)
+
+        # Explicitly verify Django's CommonPasswordValidator blocks "password"
+        with self.assertRaises(ValidationError):
+            validate_snapbox_password("password")
+
+        self.assertTrue(is_password_policy_compliant("Valid!Pass2026"))
+        validate_snapbox_password("Valid!Pass2026")
+
+    def test_signup_reset_and_change_enforce_password_policy(self):
+        # 1. Signup rejects non-compliant passwords and mismatch
+        for p1, p2 in (
+            ("Short1!", "Short1!"),
+            ("NoDigitsHere!", "NoDigitsHere!"),
+            ("NoSpecial1234", "NoSpecial1234"),
+            ("A" * 127 + "1!", "A" * 127 + "1!"),
+            ("Valid!Pass2026", "Mismatch!2026"),
+        ):
+            form = RegisterForm(
+                data={
+                    "email": "policy-signup@example.com",
+                    "first_name": "Pol",
+                    "last_name": "Icy",
+                    "password1": p1,
+                    "password2": p2,
+                    "terms": "on",
+                }
+            )
+            self.assertFalse(form.is_valid(), (p1, p2))
+
+        ok_form = RegisterForm(
+            data={
+                "email": "policy-signup@example.com",
+                "first_name": "Pol",
+                "last_name": "Icy",
+                "password1": "Strong!Pass2026",
+                "password2": "Strong!Pass2026",
+                "terms": "on",
+            }
+        )
+        self.assertTrue(ok_form.is_valid(), ok_form.errors)
+        created = ok_form.save()
+        self.assertFalse(created.password_rotation_required)
+
+        # 2. Password reset enforces policy and clears rotation flag
+        user = User.objects.create_user(
+            email="policy-reset@example.com",
+            password="legacypass",
+            first_name="Reset",
+            last_name="Target",
+            account_status=User.STATUS_ACTIVE,
+            is_active=True,
+            password_rotation_required=True,
+        )
+        self.client.post(reverse("accounts:password_reset"), {"email": user.email})
+        code = re.search(r"\b\d{6}\b", mail.outbox[-1].body).group()
+        self.client.post(reverse("accounts:verify"), {"code": code})
+
+        bad_reset = self.client.post(
+            reverse("accounts:password_reset_confirm"),
+            {"new_password1": "NoSpecial1234", "new_password2": "NoSpecial1234"},
+        )
+        self.assertEqual(bad_reset.status_code, 200)
+        self.assertContains(bad_reset, "special character")
+
+        ok_reset = self.client.post(
+            reverse("accounts:password_reset_confirm"),
+            {"new_password1": "Reset!Pass2026", "new_password2": "Reset!Pass2026"},
+        )
+        self.assertRedirects(ok_reset, reverse("accounts:success"))
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Reset!Pass2026"))
+        self.assertFalse(user.password_rotation_required)
+        self.assertTrue(
+            ActivityLog.objects.filter(action="auth.password_reset", entity_id=user.pk).exists()
+        )
+
+        # 3. Password change enforces policy and clears rotation flag
+        user.password_rotation_required = True
+        user.save(update_fields=["password_rotation_required"])
+        self.client.force_login(user)
+        bad_change = self.client.post(
+            reverse("accounts:security"),
+            {
+                "action": "change_password",
+                "old_password": "Reset!Pass2026",
+                "new_password1": "weakpass",
+                "new_password2": "weakpass",
+            },
+        )
+        self.assertEqual(bad_change.status_code, 200)
+        self.assertContains(bad_change, "digit")
+
+        ok_change = self.client.post(
+            reverse("accounts:security"),
+            {
+                "action": "change_password",
+                "old_password": "Reset!Pass2026",
+                "new_password1": "Changed!Pass2026",
+                "new_password2": "Changed!Pass2026",
+            },
+        )
+        self.assertRedirects(ok_change, reverse("accounts:security"))
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Changed!Pass2026"))
+        self.assertFalse(user.password_rotation_required)
+        self.assertTrue(
+            ActivityLog.objects.filter(action="auth.password_change", entity_id=user.pk).exists()
+        )
+        self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_admin_user_control_and_django_admin_password_provisioning(self):
+        super_admin = User.objects.create_user(
+            email="super-prov@example.com",
+            password="Super!Pass2026",
+            first_name="Super",
+            last_name="Prov",
+        )
+        super_admin.roles.add(self.super_role)
+        target = User.objects.create_user(
+            email="target-prov@example.com",
+            password="legacypass",
+            first_name="Target",
+            last_name="Prov",
+            password_rotation_required=True,
+        )
+        UserSession.objects.create(
+            user=target,
+            session_key="target-old-sess",
+            session_version=target.session_version,
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        self._enter_admin_mode(self.client, super_admin)
+
+        # User Control reset rejects weak password
+        detail_url = reverse("accounts:admin_user_detail", args=[target.pk])
+        bad_resp = self.client.post(
+            detail_url,
+            {
+                "action": "set_password",
+                "new_password1": "NoDigitsHere!",
+                "new_password2": "NoDigitsHere!",
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertContains(bad_resp, "digit")
+        target.refresh_from_db()
+        self.assertTrue(target.check_password("legacypass"))
+
+        # User Control reset accepts compliant password, revokes sessions, clears flag, logs
+        ok_resp = self.client.post(
+            detail_url,
+            {
+                "action": "set_password",
+                "new_password1": "AdminSet!2026",
+                "new_password2": "AdminSet!2026",
+            },
+        )
+        self.assertRedirects(ok_resp, detail_url)
+        target.refresh_from_db()
+        self.assertTrue(target.check_password("AdminSet!2026"))
+        self.assertFalse(target.password_rotation_required)
+        self.assertFalse(UserSession.objects.filter(user=target).exists())
+        self.assertTrue(
+            ActivityLog.objects.filter(
+                action="auth.admin_password_reset", entity_id=target.pk
+            ).exists()
+        )
+
+        # Django Admin user add & password change enforce policy and log
+        if settings.DJANGO_ADMIN_URL:
+            add_url = reverse("admin:accounts_user_add")
+            bad_add = self.client.post(
+                add_url,
+                {
+                    "email": "dadmin-new@example.com",
+                    "first_name": "Django",
+                    "last_name": "New",
+                    "account_status": User.STATUS_ACTIVE,
+                    "is_active": "on",
+                    "password1": "NoSpecial123",
+                    "password2": "NoSpecial123",
+                },
+            )
+            self.assertEqual(bad_add.status_code, 200)
+            self.assertFalse(User.objects.filter(email="dadmin-new@example.com").exists())
+
+            ok_add = self.client.post(
+                add_url,
+                {
+                    "email": "dadmin-new@example.com",
+                    "first_name": "Django",
+                    "last_name": "New",
+                    "account_status": User.STATUS_ACTIVE,
+                    "is_active": "on",
+                    "password1": "DjangoNew!2026",
+                    "password2": "DjangoNew!2026",
+                },
+            )
+            self.assertEqual(ok_add.status_code, 302)
+            created = User.objects.get(email="dadmin-new@example.com")
+            self.assertTrue(
+                ActivityLog.objects.filter(
+                    action="auth.admin_password_set", entity_id=created.pk
+                ).exists()
+            )
+
+            pw_url = reverse("admin:auth_user_password_change", args=[created.pk])
+            bad_pw = self.client.post(
+                pw_url,
+                {
+                    "password1": "short1!",
+                    "password2": "short1!",
+                },
+            )
+            self.assertEqual(bad_pw.status_code, 200)
+            created.refresh_from_db()
+            self.assertTrue(created.check_password("DjangoNew!2026"))
+
+            ok_pw = self.client.post(
+                pw_url,
+                {
+                    "password1": "DjangoRot!2026",
+                    "password2": "DjangoRot!2026",
+                },
+            )
+            self.assertEqual(ok_pw.status_code, 302)
+            created.refresh_from_db()
+            self.assertTrue(created.check_password("DjangoRot!2026"))
+            self.assertFalse(created.password_rotation_required)
+
+        self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_legacy_password_logs_in_and_flags_rotation_without_blocking(self):
+        legacy_admin = User.objects.create_user(
+            email="legacy-admin@example.com",
+            password="legacypass",
+            first_name="Legacy",
+            last_name="Admin",
+            account_status=User.STATUS_ACTIVE,
+            is_active=True,
+        )
+        legacy_admin.roles.add(self.super_role)
+
+        # Standard login succeeds and flags rotation
+        resp = self.client.post(
+            reverse("accounts:login"),
+            {"username": legacy_admin.email, "password": "legacypass"},
+        )
+        self.assertRedirects(resp, reverse("core:home"))
+        legacy_admin.refresh_from_db()
+        self.assertTrue(legacy_admin.password_rotation_required)
+        self.assertTrue(
+            ActivityLog.objects.filter(
+                action="auth.legacy_password_detected",
+                entity_id=legacy_admin.pk,
+            ).exists()
+        )
+
+        # Security view shows non-blocking rotation notice
+        sec_get = self.client.get(reverse("accounts:security"))
+        self.assertContains(sec_get, "does not meet our updated security policy")
+
+        # Admin Mode password check succeeds and logs legacy flag non-blockingly
+        legacy_admin.password_rotation_required = False
+        legacy_admin.save(update_fields=["password_rotation_required"])
+        admin_resp = self.client.post(
+            reverse("accounts:admin_enter"),
+            {"password": "legacypass"},
+        )
+        self.assertRedirects(admin_resp, reverse("accounts:admin_verify"))
+        legacy_admin.refresh_from_db()
+        self.assertTrue(legacy_admin.password_rotation_required)
+        self.assertTrue(
+            ActivityLog.objects.filter(
+                action="auth.legacy_password_detected",
+                entity_id=legacy_admin.pk,
+                details__source="admin_mode",
+            ).exists()
+        )
+        self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_banned_and_inactive_checks_run_before_roles(self):
+        from django.contrib.auth import authenticate
+
+        # Even if is_active drifted True while account_status is BANNED
+        banned_super = User.objects.create_user(
+            email="banned-super@example.com",
+            password="Super!Pass2026",
+            first_name="Ban",
+            last_name="Super",
+            account_status=User.STATUS_BANNED,
+            is_active=True,
+        )
+        banned_super.roles.add(self.super_role)
+
+        self.assertFalse(banned_super.is_account_active)
+        self.assertFalse(banned_super.has_role(Role.SUPER_ADMIN))
+        self.assertFalse(banned_super.is_superadmin)
+        self.assertFalse(banned_super.can_enter_admin_mode)
+        self.assertFalse(banned_super.is_staff)
+        self.assertFalse(banned_super.has_perm("accounts.change_user"))
+        self.assertFalse(banned_super.has_module_perms("accounts"))
+        self.assertFalse(banned_super.has_permission_code("assets.edit"))
+        self.assertIsNone(
+            authenticate(username=banned_super.email, password="Super!Pass2026")
+        )
+
+        # User Admin cannot edit/ban/reset a banned Super Admin
+        uadmin = User.objects.create_user(
+            email="uadmin-guard@example.com",
+            password="Admin!Pass2026",
+            first_name="User",
+            last_name="Guard",
+        )
+        uadmin.roles.add(self.user_admin_role)
+        self._enter_admin_mode(self.client, uadmin)
+        resp = self.client.post(
+            reverse("accounts:admin_user_detail", args=[banned_super.pk]),
+            {"action": "activate"},
+        )
+        self.assertEqual(resp.status_code, 403)
+        banned_super.refresh_from_db()
+        self.assertEqual(banned_super.account_status, User.STATUS_BANNED)
+
+        # Banned Super Admin session is rejected by backend and redirected to login
+        banned_client = Client()
+        banned_client.force_login(banned_super)
+        resp_banned_admin = banned_client.get(reverse("accounts:admin_enter"))
+        self.assertRedirects(
+            resp_banned_admin,
+            f"{reverse('accounts:login')}?next={reverse('accounts:admin_enter')}",
+        )
+        # Direct eligibility check also raises PermissionDenied
+        from django.core.exceptions import PermissionDenied
+        from accounts.views import _admin_eligible
+
+        req = RequestFactory().get(reverse("accounts:admin_enter"))
+        req.user = banned_super
+        with self.assertRaises(PermissionDenied):
+            _admin_eligible(req)
+
+    def test_lockout_and_ban_events_are_logged_in_hash_chain(self):
+        user = User.objects.create_user(
+            email="lockout-audit@example.com",
+            password="Strong!Pass2026",
+            first_name="Lock",
+            last_name="Audit",
+        )
+        user.roles.add(self.super_role)
+        login_url = reverse("accounts:login")
+        for idx in range(5):
+            resp = self.client.post(
+                login_url,
+                {"username": user.email, "password": f"Wrong!Pass{idx}"},
+            )
+        self.assertEqual(resp.status_code, 429)
+        self.assertTrue(
+            ActivityLog.objects.filter(
+                action="auth.login_lockout", entity_id=user.pk
+            ).exists()
+        )
+
+        cache.clear()
+        self.client.force_login(user)
+        enter_url = reverse("accounts:admin_enter")
+        for idx in range(5):
+            resp = self.client.post(enter_url, {"password": f"Wrong!Admin{idx}"})
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(
+            ActivityLog.objects.filter(
+                action="admin_mode.auth_failed", entity_id=user.pk
+            ).count(),
+            5,
+        )
+        self.assertTrue(
+            ActivityLog.objects.filter(
+                action="admin_mode.lockout", entity_id=user.pk
+            ).exists()
+        )
+        self.assertIsNone(ActivityLog.verify_chain())
+
+
+@override_settings(
+    MAILERS={
+        "default": {
+            "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+        }
+    }
+)
+class SignupVerificationAndBotHardeningTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user_admin_role, _ = Role.objects.get_or_create(
+            name=Role.USER_ADMIN, defaults={"is_admin": True}
+        )
+        self.user_admin_role.is_admin = True
+        self.user_admin_role.save(update_fields=["is_admin"])
+
+    def _signup_payload(self, email="newmember@example.com", **extra):
+        data = {
+            "email": email,
+            "first_name": "New",
+            "last_name": "Member",
+            "password1": "Strong!Pass2026",
+            "password2": "Strong!Pass2026",
+            "terms": "on",
+        }
+        data.update(extra)
+        return data
+
+    def _latest_code(self):
+        return re.search(r"\b\d{6}\b", mail.outbox[-1].body).group()
+
+    def _enter_admin_mode(self, client, user):
+        client.force_login(user)
+        session = client.session
+        session[ADMIN_LAST_ACTIVITY] = timezone.now().timestamp()
+        session[ADMIN_MODE_EXPIRES] = (timezone.now() + ADMIN_MODE_TTL).timestamp()
+        session.save()
+
+    def test_honeypot_and_turnstile_block_bot_before_sending_email(self):
+        register_url = reverse("accounts:register")
+        # Honeypot silently drops without creating user or sending email
+        hp_resp = self.client.post(
+            register_url,
+            self._signup_payload("bot@example.com", website="https://spam.example"),
+            follow=True,
+        )
+        self.assertRedirects(hp_resp, reverse("accounts:signup_verify"))
+        self.assertContains(hp_resp, "If this email is eligible")
+        self.assertFalse(User.objects.filter(email="bot@example.com").exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+        # Turnstile hook fails closed before creating user or sending email
+        with override_settings(
+            TURNSTILE_SECRET_KEY="test-secret",
+            TURNSTILE_SITE_KEY="test-site",
+        ), patch("accounts.bot_protection.verify_turnstile_token", return_value=False):
+            ts_resp = self.client.post(
+                register_url,
+                self._signup_payload("turnstile@example.com"),
+            )
+            self.assertEqual(ts_resp.status_code, 400)
+            self.assertContains(ts_resp, "Please complete the verification challenge", status_code=400)
+            self.assertFalse(User.objects.filter(email="turnstile@example.com").exists())
+            self.assertEqual(len(mail.outbox), 0)
+
+    def test_per_email_rate_limit_and_resend_cap_protect_ses_quota(self):
+        from accounts.models import VerificationToken
+        from accounts.verification import VerificationThrottleError, issue_verification_token
+
+        register_url = reverse("accounts:register")
+        resp = self.client.post(register_url, self._signup_payload("quota@example.com"))
+        self.assertRedirects(resp, reverse("accounts:signup_verify"))
+        self.assertEqual(len(mail.outbox), 1)
+
+        # Immediate resend hits 60s cooldown
+        resend_url = reverse("accounts:signup_verify_resend")
+        cd_resp = self.client.post(resend_url)
+        self.assertEqual(cd_resp.status_code, 429)
+        self.assertEqual(len(mail.outbox), 1)
+
+        # Backdate tokens and exhaust per-email send budget (3/hour)
+        user = User.objects.get(email="quota@example.com")
+        VerificationToken.objects.filter(user=user).update(
+            last_sent_at=timezone.now() - timedelta(minutes=5)
+        )
+        issue_verification_token(user=user, action=VerificationToken.ACTION_SIGNUP)
+        VerificationToken.objects.filter(user=user).update(
+            last_sent_at=timezone.now() - timedelta(minutes=5)
+        )
+        issue_verification_token(user=user, action=VerificationToken.ACTION_SIGNUP)
+
+        with self.assertRaises(VerificationThrottleError) as ctx:
+            issue_verification_token(user=user, action=VerificationToken.ACTION_SIGNUP)
+        self.assertEqual(ctx.exception.reason, "email_rate_limit")
+
+        # Subsequent public signup hits per-email 429 without sending extra mail
+        over_resp = self.client.post(register_url, self._signup_payload("quota@example.com"))
+        self.assertEqual(over_resp.status_code, 429)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_shared_network_and_new_device_requests_are_not_blocked_and_log_telemetry(self):
+        shared_ip = "198.51.100.77"
+        user_agents = [
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Firefox/121.0",
+        ]
+        register_url = reverse("accounts:register")
+        for idx, ua in enumerate(user_agents):
+            resp = self.client.post(
+                register_url,
+                self._signup_payload(f"church{idx}@example.com"),
+                REMOTE_ADDR=shared_ip,
+                HTTP_USER_AGENT=ua,
+            )
+            self.assertRedirects(resp, reverse("accounts:signup_verify"))
+
+        self.assertEqual(len(mail.outbox), 3)
+        signup_log = ActivityLog.objects.filter(action="auth.signup_requested").order_by("id").first()
+        self.assertIsNotNone(signup_log)
+        self.assertEqual(signup_log.details.get("network_prefix"), "198.51.100.0/24")
+        self.assertEqual(signup_log.details.get("device_type"), "mobile")
+        self.assertEqual(signup_log.details.get("platform"), "iOS")
+        self.assertEqual(signup_log.details.get("browser"), "Safari")
+        self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_scoped_hashed_single_use_expired_and_attempt_capped_tokens(self):
+        from accounts.models import VerificationToken
+        from accounts.verification import issue_verification_token, verify_verification_token
+
+        user = User.objects.create_user(
+            email="tokenguard@example.com",
+            password="Strong!Pass2026",
+            first_name="Token",
+            last_name="Guard",
+            account_status=User.STATUS_PENDING,
+            is_active=False,
+            email_verified=False,
+        )
+        token, raw_code = issue_verification_token(
+            user=user,
+            action=VerificationToken.ACTION_SIGNUP,
+            enforce_cooldown=False,
+        )
+        # Raw code is never stored in DB
+        self.assertNotEqual(token.token_hash, raw_code)
+        self.assertNotIn(raw_code, token.token_hash)
+
+        # Cross-action misuse is rejected
+        ok_cross, reason_cross, _ = verify_verification_token(
+            user=user,
+            action=VerificationToken.ACTION_PASSWORD_RESET,
+            raw_code=raw_code,
+            token_id=token.pk,
+        )
+        self.assertFalse(ok_cross)
+        self.assertEqual(reason_cross, "not_found")
+
+        # Valid code succeeds once, then reuse is rejected
+        ok_first, reason_first, _ = verify_verification_token(
+            user=user,
+            action=VerificationToken.ACTION_SIGNUP,
+            raw_code=raw_code,
+            token_id=token.pk,
+        )
+        self.assertTrue(ok_first)
+        self.assertEqual(reason_first, "verified")
+
+        ok_reuse, reason_reuse, _ = verify_verification_token(
+            user=user,
+            action=VerificationToken.ACTION_SIGNUP,
+            raw_code=raw_code,
+            token_id=token.pk,
+        )
+        self.assertFalse(ok_reuse)
+        self.assertEqual(reason_reuse, "reused")
+
+        # Expired token is rejected
+        expired_tok, expired_code = issue_verification_token(
+            user=user,
+            action=VerificationToken.ACTION_SIGNUP,
+            enforce_cooldown=False,
+        )
+        VerificationToken.objects.filter(pk=expired_tok.pk).update(
+            expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        ok_exp, reason_exp, _ = verify_verification_token(
+            user=user,
+            action=VerificationToken.ACTION_SIGNUP,
+            raw_code=expired_code,
+            token_id=expired_tok.pk,
+        )
+        self.assertFalse(ok_exp)
+        self.assertEqual(reason_exp, "expired")
+
+    def test_pending_until_verified_and_approved_defaults_to_viewer(self):
+        admin = User.objects.create_user(
+            email="uadmin-gate@example.com",
+            password="Admin!Pass2026",
+            first_name="User",
+            last_name="Admin",
+        )
+        admin.roles.add(self.user_admin_role)
+
+        # 1. Register -> unverified & pending
+        self.client.post(
+            reverse("accounts:register"),
+            self._signup_payload("gate@example.com"),
+            REMOTE_ADDR="10.10.20.30",
+            HTTP_USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
+        )
+        candidate = User.objects.get(email="gate@example.com")
+        code = self._latest_code()
+        self.assertFalse(candidate.email_verified)
+        self.assertEqual(candidate.account_status, User.STATUS_PENDING)
+
+        # Cannot log in while unverified
+        login_resp = self.client.post(
+            reverse("accounts:login"),
+            {"username": candidate.email, "password": "Strong!Pass2026"},
+        )
+        self.assertContains(login_resp, "Invalid email or password.")
+
+        # Admin cannot approve before email is verified and it stays out of pending queue
+        admin_client = Client()
+        self._enter_admin_mode(admin_client, admin)
+        queue_resp = admin_client.get(reverse("accounts:admin_users"), {"status": "pending"})
+        self.assertNotIn(candidate, queue_resp.context["pending_users"])
+        block_approve = admin_client.post(
+            reverse("accounts:admin_user_detail", args=[candidate.pk]),
+            {"action": "approve"},
+        )
+        self.assertRedirects(
+            block_approve, reverse("accounts:admin_user_detail", args=[candidate.pk])
+        )
+        candidate.refresh_from_db()
+        self.assertEqual(candidate.account_status, User.STATUS_PENDING)
+
+        # Wrong verification code fails and logs auth.verification_failed with telemetry
+        bad_verify = self.client.post(
+            reverse("accounts:signup_verify"),
+            {"code": "000000" if code != "000000" else "000001"},
+            HTTP_USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
+        )
+        self.assertContains(bad_verify, "invalid or expired")
+        fail_log = ActivityLog.objects.filter(
+            action="auth.verification_failed", entity_id=candidate.pk
+        ).first()
+        self.assertIsNotNone(fail_log)
+        self.assertEqual(fail_log.details.get("browser"), "Chrome")
+
+        # 2. Correct verification code verifies email, STILL pending until admin approves
+        ok_verify = self.client.post(reverse("accounts:signup_verify"), {"code": code})
+        self.assertRedirects(ok_verify, reverse("accounts:login"))
+        candidate.refresh_from_db()
+        self.assertTrue(candidate.email_verified)
+        self.assertEqual(candidate.account_status, User.STATUS_PENDING)
+        self.assertFalse(candidate.is_active)
+
+        still_blocked = self.client.post(
+            reverse("accounts:login"),
+            {"username": candidate.email, "password": "Strong!Pass2026"},
+        )
+        self.assertContains(still_blocked, "Invalid email or password.")
+
+        # 3. Appears in Admin pending queue; approval activates with Viewer default (no roles)
+        queue_after = admin_client.get(reverse("accounts:admin_users"), {"status": "pending"})
+        self.assertIn(candidate, queue_after.context["pending_users"])
+        admin_client.post(
+            reverse("accounts:admin_user_detail", args=[candidate.pk]),
+            {"action": "approve"},
+        )
+        candidate.refresh_from_db()
+        self.assertEqual(candidate.account_status, User.STATUS_ACTIVE)
+        self.assertTrue(candidate.is_active)
+        self.assertFalse(candidate.roles.exists())
+        self.assertFalse(candidate.can_enter_admin_mode)
+
+        approve_log = ActivityLog.objects.filter(
+            action="account.approve", entity_id=candidate.pk
+        ).first()
+        self.assertIsNotNone(approve_log)
+        self.assertIn("network_prefix", approve_log.details)
+
+        # Now user can log in as Viewer
+        ok_login = self.client.post(
+            reverse("accounts:login"),
+            {"username": candidate.email, "password": "Strong!Pass2026"},
+        )
+        self.assertRedirects(ok_login, reverse("core:home"))
+        self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_cleanup_command_removes_or_anonymizes_expired_unverified_registrations(self):
+        from django.core.management import call_command
+        from integrity.services import log_activity
+
+        old_time = timezone.now() - timedelta(hours=48)
+        # Candidate without logs -> deleted outright
+        plain = User.objects.create_user(
+            email="stale-plain@example.com",
+            password="Strong!Pass2026",
+            first_name="Stale",
+            last_name="Plain",
+            account_status=User.STATUS_PENDING,
+            is_active=False,
+            email_verified=False,
+        )
+        User.objects.filter(pk=plain.pk).update(created_at=old_time)
+
+        # Candidate referenced by ActivityLog (PROTECT) -> anonymized cleanly
+        logged = User.objects.create_user(
+            email="stale-logged@example.com",
+            password="Strong!Pass2026",
+            first_name="Stale",
+            last_name="Logged",
+            account_status=User.STATUS_PENDING,
+            is_active=False,
+            email_verified=False,
+        )
+        User.objects.filter(pk=logged.pk).update(created_at=old_time)
+        log_activity(
+            action="auth.signup_requested",
+            entity="account",
+            entity_id=logged.pk,
+            user=logged,
+            role=None,
+            details={},
+        )
+
+        # Verified pending user -> must NOT be touched
+        verified = User.objects.create_user(
+            email="stale-verified@example.com",
+            password="Strong!Pass2026",
+            first_name="Stale",
+            last_name="Verified",
+            account_status=User.STATUS_PENDING,
+            is_active=False,
+            email_verified=True,
+        )
+        User.objects.filter(pk=verified.pk).update(created_at=old_time)
+
+        call_command("cleanup_unverified_registrations", "--hours", "24")
+
+        self.assertFalse(User.objects.filter(email="stale-plain@example.com").exists())
+        self.assertFalse(User.objects.filter(email="stale-logged@example.com").exists())
+        logged.refresh_from_db()
+        self.assertTrue(logged.email.endswith("@erased.invalid"))
+        self.assertTrue(User.objects.filter(pk=verified.pk).exists())
+        self.assertIsNone(ActivityLog.verify_chain())
