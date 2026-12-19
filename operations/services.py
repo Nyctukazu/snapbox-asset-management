@@ -22,6 +22,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from accounts.models import Role
+from assets.models import validate_unit_number
 from assets.services import (
     AssetAlreadyExistsError,
     AssetNotFoundError,
@@ -34,6 +35,7 @@ from assets.services import (
     parse_label_code,
     resolve_asset_by_code,
     search_linkable_assets,
+    unlink_label_from_asset,
     verify_asset,
 )
 from custody.models import Holder
@@ -53,7 +55,7 @@ from integrity.services import (
     store_idempotency_response,
 )
 
-from .models import QRLabel
+from .models import LabelBatch, QRLabel
 from .qr_tokens import ParsedQRPayload, parse_qr_payload, verify_qr_signature
 
 GATED_SCAN_MODES = frozenset({"encode", "check-in", "check-out", "verify"})
@@ -409,31 +411,208 @@ def _conflict_error_from_occ(exc: AssetVersionConflictError) -> ScanOperationErr
     )
 
 
-def _link_qr_label_record_if_present(qr_label: QRLabel | None, asset) -> QRLabel | None:
-    if qr_label is None:
+def _ensure_and_link_qr_label(
+    *,
+    qr_label: QRLabel | None,
+    label_code: str,
+    asset,
+    actor,
+) -> QRLabel | None:
+    code = (qr_label.label_code if qr_label is not None else label_code or "").strip().upper()
+    if not code or len(code) > 15:
         return None
-    label_locked = QRLabel.objects.select_for_update().get(pk=qr_label.pk)
-    if label_locked.revoked_at is not None:
-        raise ScanOperationError(
-            f"QR label {label_locked.label_code} has been revoked.",
-            status_code=403,
-            code="revoked_label",
-            extra={"resolution_state": "invalid_signature"},
-        )
-    if label_locked.asset_id is not None and label_locked.asset_id != asset.pk:
-        raise ScanOperationError(
-            f"QR label {label_locked.label_code} is already linked to another asset.",
-            status_code=409,
-            code="label_already_linked",
-        )
+    label_locked = (
+        QRLabel.objects.select_for_update()
+        .filter(label_code__iexact=code)
+        .first()
+    )
     now = timezone.now()
-    QRLabel.objects.filter(asset=asset, revoked_at__isnull=True).exclude(
-        pk=label_locked.pk
-    ).update(revoked_at=now)
-    label_locked.asset = asset
-    label_locked.linked_at = now
-    label_locked.save(update_fields=["asset", "linked_at"])
-    return label_locked
+    if label_locked is not None:
+        if label_locked.revoked_at is not None:
+            raise ScanOperationError(
+                f"QR label {label_locked.label_code} has been revoked.",
+                status_code=403,
+                code="revoked_label",
+                extra={"resolution_state": "invalid_signature"},
+            )
+        if label_locked.asset_id is not None and label_locked.asset_id != asset.pk:
+            raise ScanOperationError(
+                f"QR label {label_locked.label_code} is already linked to another asset.",
+                status_code=409,
+                code="label_already_linked",
+            )
+        QRLabel.objects.filter(asset=asset, revoked_at__isnull=True).exclude(
+            pk=label_locked.pk
+        ).update(revoked_at=now)
+        label_locked.asset = asset
+        label_locked.linked_at = now
+        label_locked.save(update_fields=["asset", "linked_at"])
+        return label_locked
+
+    QRLabel.objects.filter(asset=asset, revoked_at__isnull=True).update(revoked_at=now)
+    batch = LabelBatch.objects.create(created_by=actor, first_code=code, last_code=code)
+    return QRLabel.objects.create(
+        label_code=code,
+        batch=batch,
+        asset=asset,
+        linked_at=now,
+    )
+
+
+def remove_asset_qr_label(*, asset, actor):
+    """Revoke the active QR label on an asset and move the asset to an internal AUTO-* ID."""
+    check_mode_permission(actor, "encode")
+    now = timezone.now()
+    with transaction.atomic():
+        active_label = (
+            QRLabel.objects.select_for_update()
+            .filter(asset=asset, revoked_at__isnull=True)
+            .order_by("-linked_at")
+            .first()
+        )
+        fallback_code = None
+        if active_label is None:
+            candidate = (asset.unit_number or "").strip().upper()
+            if (
+                candidate
+                and len(candidate) <= 15
+                and _is_official_label_code(candidate)
+                and not QRLabel.objects.filter(
+                    label_code__iexact=candidate, revoked_at__isnull=False
+                ).exists()
+            ):
+                fallback_code = candidate
+
+        if active_label is None and fallback_code is None:
+            raise ScanOperationError(
+                "No active QR label is linked to this asset.",
+                status_code=400,
+                code="no_active_label",
+            )
+
+        if active_label is not None:
+            active_label.revoked_at = now
+            active_label.save(update_fields=["revoked_at"])
+            removed_code = active_label.label_code
+        else:
+            batch = LabelBatch.objects.create(
+                created_by=actor, first_code=fallback_code, last_code=fallback_code
+            )
+            QRLabel.objects.create(
+                label_code=fallback_code,
+                batch=batch,
+                asset=asset,
+                linked_at=asset.created_at or now,
+                revoked_at=now,
+            )
+            removed_code = fallback_code
+
+        locked_asset, previous_code = unlink_label_from_asset(asset_id=asset.pk)
+        log_activity(
+            action="label.revoke",
+            entity="asset",
+            entity_id=locked_asset.pk,
+            user=actor,
+            role=acting_role(actor, Role.INVENTORY_MANAGER),
+            details={
+                "label_code": removed_code,
+                "previous_unit_number": previous_code,
+                "new_unit_number": locked_asset.unit_number,
+                "source": "web_form",
+            },
+        )
+        return locked_asset, removed_code
+
+
+def replace_asset_qr_label(*, asset, raw_code: str, actor):
+    """Replace an asset's QR label with a new code (revoking any previously active label)."""
+    check_mode_permission(actor, "encode")
+    parsed = parse_qr_payload(raw_code)
+    new_code = (parsed.code or "").strip().upper()
+    if not new_code:
+        raise ScanOperationError(
+            "Enter a QR label code or scan a valid SnapBox label.",
+            status_code=400,
+            code="missing_code",
+        )
+    if parsed.signature:
+        verified_qr, hmac_reason = verify_qr_signature(
+            parsed, expected_identifiers=[new_code]
+        )
+        if not verified_qr:
+            raise ScanOperationError(
+                "Invalid QR security signature. Check the label payload and try again.",
+                status_code=403,
+                code=hmac_reason or "invalid_hmac",
+            )
+    if len(new_code) > 15:
+        raise ScanOperationError(
+            "QR label code must be 15 characters or fewer.",
+            status_code=400,
+            code="invalid_code",
+        )
+    if new_code.startswith("AUTO-"):
+        raise ScanOperationError(
+            "Internal AUTO-* IDs cannot be used as QR label codes.",
+            status_code=400,
+            code="invalid_code",
+        )
+    try:
+        validate_unit_number(new_code)
+    except Exception as exc:
+        msg = exc.messages[0] if hasattr(exc, "messages") else str(exc)
+        raise ScanOperationError(msg, status_code=400, code="invalid_code") from exc
+
+    with transaction.atomic():
+        existing_label = (
+            QRLabel.objects.select_for_update()
+            .filter(label_code__iexact=new_code)
+            .first()
+        )
+        if existing_label is not None:
+            if existing_label.revoked_at is not None:
+                raise ScanOperationError(
+                    f"QR label {new_code} has been revoked and cannot be reused.",
+                    status_code=403,
+                    code="revoked_label",
+                )
+            if existing_label.asset_id is not None and existing_label.asset_id != asset.pk:
+                raise ScanOperationError(
+                    f"QR label {new_code} is already linked to another asset.",
+                    status_code=409,
+                    code="label_already_linked",
+                )
+
+        try:
+            locked_asset, previous_code = link_label_to_asset(
+                asset_id=asset.pk,
+                label_code=new_code,
+            )
+        except AssetAlreadyExistsError as exc:
+            raise ScanOperationError(str(exc), status_code=409, code="label_already_linked") from exc
+        except ValueError as exc:
+            raise ScanOperationError(str(exc), status_code=400, code="validation_error") from exc
+
+        linked_label = _ensure_and_link_qr_label(
+            qr_label=existing_label,
+            label_code=new_code,
+            asset=locked_asset,
+            actor=actor,
+        )
+        log_activity(
+            action="label.replace",
+            entity="asset",
+            entity_id=locked_asset.pk,
+            user=actor,
+            role=acting_role(actor, Role.INVENTORY_MANAGER),
+            details={
+                "label_code": new_code,
+                "previous_unit_number": previous_code,
+                "unit_number": locked_asset.unit_number,
+                "source": "web_form",
+            },
+        )
+        return locked_asset, linked_label, previous_code
 
 
 def resolve_scan_request(
@@ -625,7 +804,12 @@ def _apply_encode_action(
         except ValueError as exc:
             raise ScanOperationError(str(exc), status_code=400, code="validation_error") from exc
 
-        linked_label = _link_qr_label_record_if_present(resolved.qr_label, asset)
+        linked_label = _ensure_and_link_qr_label(
+            qr_label=resolved.qr_label,
+            label_code=label_code,
+            asset=asset,
+            actor=user,
+        )
         log_activity(
             action="asset.register",
             entity="asset",
@@ -707,7 +891,12 @@ def _apply_encode_action(
         except ValueError as exc:
             raise ScanOperationError(str(exc), status_code=400, code="validation_error") from exc
 
-        linked_label = _link_qr_label_record_if_present(resolved.qr_label, locked_asset)
+        linked_label = _ensure_and_link_qr_label(
+            qr_label=resolved.qr_label,
+            label_code=label_code,
+            asset=locked_asset,
+            actor=user,
+        )
         log_activity(
             action="label.encode",
             entity="asset",

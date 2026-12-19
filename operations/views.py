@@ -13,12 +13,23 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from accounts.admin_mode import get_active_admin_session
 from accounts.models import Role
 from assets.models import Asset
-from assets.services import list_categories, search_linkable_assets, verify_asset
+from assets.services import (
+    AssetAlreadyExistsError,
+    list_categories,
+    search_linkable_assets,
+    verify_asset,
+)
 from custody.models import Assignment, Holder
 from custody.services import CustodyStateError, checkin_asset, checkout_asset
 from integrity.services import log_activity
 
-from .forms import CheckinForm, CheckoutForm, ReportProblemForm, VerifyForm
+from .forms import (
+    CheckinForm,
+    CheckoutForm,
+    ReplaceLabelForm,
+    ReportProblemForm,
+    VerifyForm,
+)
 from .models import RepairLog
 from .services import (
     ScanOperationError,
@@ -29,8 +40,19 @@ from .services import (
     execute_batch_scan_action,
     execute_single_scan_action,
     get_encode_options,
+    remove_asset_qr_label,
+    replace_asset_qr_label,
     resolve_scan_request,
 )
+
+
+def can_manage_label(user):
+    return (
+        user.is_authenticated
+        and user.is_account_active
+        and not user.is_viewer_only
+        and (user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER))
+    )
 
 
 def can_report_problem(user):
@@ -507,6 +529,76 @@ def asset_report_problem(request, code):
         "operations/report_problem_form.html",
         {
             "asset": asset,
+            "form": form,
+            "cancel_url": cancel_url,
+            "active_nav": "inventory",
+        },
+    )
+
+
+@login_required
+@require_POST
+def asset_label_remove(request, code):
+    if not can_manage_label(request.user):
+        raise PermissionDenied
+    asset = _get_asset(code)
+    try:
+        locked_asset, removed_code = remove_asset_qr_label(
+            asset=asset, actor=request.user
+        )
+    except ScanOperationError as exc:
+        messages.error(request, exc.message)
+        return redirect(f"{reverse('assets:asset_detail', args=[asset.unit_number])}?tab=label")
+
+    messages.success(
+        request,
+        f"Removed QR label {removed_code} from {locked_asset.name}.",
+    )
+    return redirect(f"{reverse('assets:asset_detail', args=[locked_asset.unit_number])}?tab=label")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def asset_label_replace(request, code):
+    if not can_manage_label(request.user):
+        raise PermissionDenied
+    asset = _get_asset(code)
+    current_label = (
+        asset.qr_labels.filter(revoked_at__isnull=True)
+        .order_by("-linked_at")
+        .first()
+    )
+    cancel_url = f"{reverse('assets:asset_detail', args=[asset.unit_number])}?tab=label"
+    form = ReplaceLabelForm(request.POST or None)
+
+    if request.method == "POST" and form.is_valid():
+        try:
+            locked_asset, linked_label, _previous_code = replace_asset_qr_label(
+                asset=asset,
+                raw_code=form.cleaned_data["label_code"],
+                actor=request.user,
+            )
+        except (ScanOperationError, AssetAlreadyExistsError, ValueError) as exc:
+            err_msg = exc.message if isinstance(exc, ScanOperationError) else str(exc)
+            form.add_error("label_code", err_msg)
+        else:
+            label_display = (
+                linked_label.label_code if linked_label is not None else locked_asset.unit_number
+            )
+            messages.success(
+                request,
+                f"Linked QR label {label_display} to {locked_asset.name}.",
+            )
+            return redirect(
+                f"{reverse('assets:asset_detail', args=[locked_asset.unit_number])}?tab=label"
+            )
+
+    return render(
+        request,
+        "operations/replace_label_form.html",
+        {
+            "asset": asset,
+            "current_label": current_label,
             "form": form,
             "cancel_url": cancel_url,
             "active_nav": "inventory",

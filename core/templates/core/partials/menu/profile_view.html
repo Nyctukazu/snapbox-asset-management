@@ -27,7 +27,7 @@
         <input type="file" name="avatar" id="profilePhotoInput" accept="image/jpeg,image/png,image/webp" class="photo-picker__input-hidden" data-photo-input>
         <input type="hidden" name="remove_avatar" id="profileRemoveAvatar" value="0" data-photo-remove-input>
         <div class="profile-page__photo-btns photo-picker-actions">
-          <button type="button" class="profile-page__btn-light photo-picker__btn" id="changePhotoBtn" data-photo-file-trigger>Choose photo</button>
+          <label for="profilePhotoInput" class="profile-page__btn-light photo-picker__btn" id="changePhotoBtn">Choose photo</label>
           <button type="button" class="profile-page__btn-outline photo-picker__btn" id="takeProfilePhotoBtn" data-photo-camera-trigger data-camera-facing="user">Take photo</button>
           <button type="button" class="profile-page__btn-outline photo-picker__btn" id="removePhotoBtn" data-photo-remove-trigger>Remove</button>
         </div>
@@ -43,6 +43,8 @@
         name="first_name"
         class="profile-page__input"
         value="{{ user.first_name }}"
+        maxlength="50"
+        required
       >
     </div>
 
@@ -54,18 +56,8 @@
         name="last_name"
         class="profile-page__input"
         value="{{ user.last_name }}"
-      >
-    </div>
-
-    <div class="profile-page__field">
-      <label for="id_email" class="profile-page__label">Email</label>
-      <input
-        type="email"
-        id="id_email"
-        name="email"
-        class="profile-page__input"
-        value="{{ user.email }}"
-        readonly
+        maxlength="50"
+        required
       >
     </div>
 

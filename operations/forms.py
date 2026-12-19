@@ -77,3 +77,16 @@ class ReportProblemForm(forms.Form):
         label="Updated condition",
         widget=forms.RadioSelect,
     )
+
+
+class ReplaceLabelForm(forms.Form):
+    label_code = forms.CharField(
+        label="New QR label code",
+        max_length=120,
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "e.g. MNL-00005 or paste scanned QR payload",
+                "autocomplete": "off",
+            }
+        ),
+    )

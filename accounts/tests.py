@@ -2176,22 +2176,48 @@ class SignupVerificationAndBotHardeningTests(TestCase):
 
         with TemporaryDirectory() as tmpdir:
             with override_settings(MEDIA_ROOT=tmpdir):
-                # Menu & desktop drawer include camera/file triggers
+                # Mobile & desktop Manage Profile include only photo, first_name, last_name
                 menu_resp = self.client.get(reverse("core:menu"))
                 self.assertEqual(menu_resp.status_code, 200)
                 self.assertContains(menu_resp, "data-photo-camera-trigger")
-                self.assertContains(menu_resp, "data-photo-file-trigger")
+                self.assertContains(menu_resp, 'for="profilePhotoInput"')
+                self.assertContains(menu_resp, 'id="id_first_name"')
+                self.assertContains(menu_resp, 'id="id_last_name"')
+                self.assertNotContains(menu_resp, 'id="id_email"')
 
-                # Upload using 'avatar' key (desktop form)
+                home_resp = self.client.get(reverse("core:home"))
+                self.assertEqual(home_resp.status_code, 200)
+                self.assertContains(home_resp, "data-photo-camera-trigger")
+                self.assertContains(home_resp, 'for="inline_id_avatar"')
+                self.assertContains(home_resp, 'id="inline_first_name"')
+                self.assertContains(home_resp, 'id="inline_last_name"')
+                self.assertNotContains(home_resp, 'id="inline_full_name"')
+                self.assertNotContains(home_resp, 'id="inline_email"')
+                self.assertNotContains(home_resp, 'id="inline_mobile"')
+                self.assertNotContains(home_resp, 'id="inline_position"')
+
+                # Upload using 'avatar' key + first/last name; spoofed email is ignored
                 with self.captureOnCommitCallbacks(execute=True):
                     resp1 = self.client.post(
                         reverse("accounts:profile_update"),
-                        {"full_name": "Rose Tyler", "avatar": make_img("PNG", name="a1.png")},
+                        {
+                            "first_name": "Rose",
+                            "last_name": "Tyler",
+                            "email": "hacker@example.com",
+                            "avatar": make_img("PNG", name="a1.png"),
+                        },
                     )
                 self.assertEqual(resp1.status_code, 302)
                 user.refresh_from_db()
+                self.assertEqual(user.email, "avatar-user@example.com")
                 self.assertTrue(bool(user.avatar))
                 old_name = user.avatar.name
+
+                # Desktop sidebar and panel render authenticated avatar_url, not raw .avatar.url
+                home_with_avatar = self.client.get(reverse("core:home"))
+                self.assertContains(home_with_avatar, user.avatar_url)
+                self.assertNotContains(home_with_avatar, user.avatar.url)
+
                 avatar_resp = self.client.get(reverse("accounts:user_avatar", args=[user.pk]))
                 self.assertEqual(avatar_resp.status_code, 200)
                 self.assertEqual(avatar_resp["X-Content-Type-Options"], "nosniff")
@@ -2202,7 +2228,7 @@ class SignupVerificationAndBotHardeningTests(TestCase):
                 bad = SimpleUploadedFile("fake.jpg", b"not-image", content_type="image/jpeg")
                 self.client.post(
                     reverse("accounts:profile_update"),
-                    {"full_name": "Rose Tyler", "avatar": bad},
+                    {"first_name": "Rose", "last_name": "Tyler", "avatar": bad},
                 )
                 user.refresh_from_db()
                 self.assertEqual(user.avatar.name, old_name)
@@ -2215,7 +2241,7 @@ class SignupVerificationAndBotHardeningTests(TestCase):
                 )
                 self.client.post(
                     reverse("accounts:profile_update"),
-                    {"full_name": "Rose Tyler", "avatar": big},
+                    {"first_name": "Rose", "last_name": "Tyler", "avatar": big},
                 )
                 user.refresh_from_db()
                 self.assertEqual(user.avatar.name, old_name)

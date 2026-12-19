@@ -12,5 +12,7 @@ urlpatterns = [
     path("asset/<str:code>/checkout/", views.asset_checkout, name="asset_checkout"),
     path("asset/<str:code>/checkin/", views.asset_checkin, name="asset_checkin"),
     path("asset/<str:code>/verify/", views.asset_verify, name="asset_verify"),
+    path("asset/<str:code>/label/remove/", views.asset_label_remove, name="asset_label_remove"),
+    path("asset/<str:code>/label/replace/", views.asset_label_replace, name="asset_label_replace"),
     path("asset/<str:code>/report-problem/", views.asset_report_problem, name="asset_report_problem"),
 ]

@@ -29,7 +29,7 @@
             </span>
             <span class="user-menu__copy">
               <span class="user-menu__label">Manage Profile</span>
-              <span class="user-menu__description">View and edit your name, photo and contact details</span>
+              <span class="user-menu__description">View and edit your name and profile photo</span>
             </span>
           </a>
         </li>
@@ -244,8 +244,8 @@
        class="user-menu__profile"
        title="Manage Profile">
       <div class="user-menu__avatar" aria-hidden="true">
-        {% if user.avatar %}
-          <img src="{{ user.avatar.url }}" alt="">
+        {% if user.avatar_url %}
+          <img src="{{ user.avatar_url }}" alt="">
         {% else %}
           {{ user.initials }}
         {% endif %}
@@ -453,7 +453,12 @@
                     {% endif %}
                   </div>
                   <template data-photo-fallback><span>{{ user.initials }}</span></template>
-                  <span class="inline-profile__avatar-dot" aria-hidden="true"></span>
+                  <button type="button" class="inline-profile__cam-badge" title="Take photo" aria-label="Take profile photo" data-photo-camera-trigger data-camera-facing="user">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                      <circle cx="12" cy="13" r="4"/>
+                    </svg>
+                  </button>
                 </div>
                 <div>
                   <p class="inline-profile__photo-label">PROFILE PHOTO</p>
@@ -465,7 +470,7 @@
               <div class="inline-profile__photo-actions photo-picker-actions">
                 <input type="file" name="avatar" id="inline_id_avatar" accept="image/jpeg,image/png,image/webp" class="photo-picker__input-hidden" data-photo-input>
                 <input type="hidden" name="remove_avatar" id="inline_remove_avatar" value="0" data-photo-remove-input>
-                <button type="button" class="inline-profile__btn inline-profile__btn--outline photo-picker__btn" data-photo-file-trigger>Choose photo</button>
+                <label for="inline_id_avatar" class="inline-profile__btn inline-profile__btn--outline photo-picker__btn">Choose photo</label>
                 <button type="button" class="inline-profile__btn inline-profile__btn--outline photo-picker__btn" data-photo-camera-trigger data-camera-facing="user">Take photo</button>
                 <button type="button" class="inline-profile__btn inline-profile__btn--outline photo-picker__btn" id="inline-btn-remove-avatar" data-photo-remove-trigger>Remove</button>
               </div>
@@ -473,36 +478,15 @@
 
             <div class="inline-profile__fields">
               <div class="inline-profile__field">
-                <label class="inline-profile__label" for="inline_full_name">Full name</label>
-                <input type="text" id="inline_full_name" name="full_name" class="inline-profile__input"
-                       value="{{ user.full_name }}" placeholder="Enter your full name" required>
+                <label class="inline-profile__label" for="inline_first_name">First name</label>
+                <input type="text" id="inline_first_name" name="first_name" class="inline-profile__input"
+                       value="{{ user.first_name }}" maxlength="50" required>
               </div>
 
               <div class="inline-profile__field">
-                <label class="inline-profile__label" for="inline_email">Email</label>
-                <input type="email" id="inline_email" name="email" class="inline-profile__input inline-profile__input--locked"
-                       value="{{ user.email }}" placeholder="name@example.com" readonly>
-              </div>
-
-              <div class="inline-profile__field">
-                <label class="inline-profile__label" for="inline_mobile">Mobile number (optional)</label>
-                <input type="tel" id="inline_mobile" name="mobile_number" class="inline-profile__input"
-                       value="{{ user.mobile_number|default:'' }}" placeholder="+63 9XX XXX XXXX">
-              </div>
-
-              <div class="inline-profile__field">
-                <label class="inline-profile__label" for="inline_position">Position or ministry</label>
-                <div class="inline-profile__input-wrap">
-                  <input type="text" id="inline_position" name="position"
-                         class="inline-profile__input inline-profile__input--locked"
-                         value="{{ menu_primary_role|default:'Viewer' }}" readonly>
-                  <span class="inline-profile__lock" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                    </svg>
-                  </span>
-                </div>
+                <label class="inline-profile__label" for="inline_last_name">Last name</label>
+                <input type="text" id="inline_last_name" name="last_name" class="inline-profile__input"
+                       value="{{ user.last_name }}" maxlength="50" required>
               </div>
             </div>
 
@@ -547,7 +531,7 @@
 
           <div class="inline-profile__note">
             <p class="inline-profile__note-title">Administrator managed</p>
-            <p class="inline-profile__note-body">Roles and account status can only be changed in admin mode.</p>
+            <p class="inline-profile__note-body">Email, roles, and account status can only be changed by an administrator.</p>
           </div>
         </aside>
       </div>
@@ -1759,5 +1743,5 @@
   </section>
 </div>
 
-<script src="{% static 'js/inline_settings.js' %}?v=2" defer></script>
+<script src="{% static 'js/inline_settings.js' %}?v=3" defer></script>
 {% endif %}

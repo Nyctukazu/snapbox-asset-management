@@ -75,6 +75,7 @@
 
 /* Ensure all avatar/photo containers clip and cover cleanly */
 .avatar-circle,
+.user-menu__avatar,
 .menu-page__avatar,
 .profile-page__avatar,
 .inline-profile__avatar,
@@ -91,6 +92,7 @@
 }
 
 .avatar-circle img,
+.user-menu__avatar img,
 .menu-page__avatar img,
 .profile-page__avatar img,
 .inline-profile__avatar img,

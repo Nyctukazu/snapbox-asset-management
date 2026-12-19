@@ -36,7 +36,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     const anyModalOpen = Boolean(
-      document.querySelector(".inline-loc-modal:not([hidden]), .inline-pdf-modal:not([hidden]), .inline-admin-modal:not([hidden])")
+      document.querySelector(".inline-loc-modal:not([hidden]), .inline-pdf-modal:not([hidden]), .inline-admin-modal:not([hidden]), .photo-capture-modal:not([hidden])")
     );
     if (anyModalOpen) return;
     const anyPanelOpen = Array.from(panels).some((p) => !p.hidden);

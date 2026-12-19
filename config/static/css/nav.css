@@ -1331,15 +1331,50 @@ html.menu-sidebar-expanded .inline-settings-panel {
   height: 100%;
   object-fit: cover;
 }
-.inline-profile__avatar-dot {
+.inline-profile__avatar-dot,
+.inline-profile__cam-badge {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 22px;
-  height: 22px;
+  right: -2px;
+  bottom: -2px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border-radius: 50%;
   background: var(--accent, #f48200);
   border: 2px solid #fff8f3;
+  color: #34374b;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.inline-profile__cam-badge:hover {
+  filter: brightness(0.95);
+}
+.inline-profile__cam-badge:focus-visible {
+  outline: 2px solid var(--accent, #f48200);
+  outline-offset: 2px;
+}
+.inline-profile__cam-badge {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #fff8f3;
+  background: var(--accent, #f48200);
+  color: #fff8f3;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.inline-profile__cam-badge:hover {
+  filter: brightness(0.95);
+}
+.inline-profile__cam-badge:focus-visible {
+  outline: 2px solid var(--accent, #f48200);
+  outline-offset: 2px;
 }
 .inline-profile__photo-label {
   margin: 0;

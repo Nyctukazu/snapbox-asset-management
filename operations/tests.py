@@ -1043,3 +1043,114 @@ class OperationsScannerTests(TestCase):
         self.asset.refresh_from_db()
         self.assertEqual(self.asset.status, "available")
         self.assertEqual(ActivityLog.objects.count(), before_logs)
+
+    def test_asset_label_tab_displays_linked_qr_and_remove_replace_flows(self):
+        # Create asset via scanner encode.create without pre-seeded LabelBatch
+        self.client.force_login(self.manager)
+        blank_qr = build_qr_payload("MNL-00077", label_kind="batch")
+        create_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "create",
+                "raw_payload": blank_qr,
+                "name": "Label Tab Mic",
+                "category_id": self.category.pk,
+                "model": "SM58",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(create_resp.status_code, 200)
+        created_asset = Asset.objects.get(unit_number="MNL-00077")
+        qr_label = QRLabel.objects.get(label_code="MNL-00077")
+        self.assertEqual(qr_label.asset_id, created_asset.pk)
+        self.assertIsNotNone(qr_label.linked_at)
+        self.assertIsNone(qr_label.revoked_at)
+
+        # Label tab shows Linked, Label code, Linked timestamp, Remove label, Replace label
+        # and does NOT show Printed in or View label
+        tab_url = f"{reverse('assets:asset_detail', args=[created_asset.unit_number])}?tab=label"
+        tab_resp = self.client.get(tab_url)
+        self.assertEqual(tab_resp.status_code, 200)
+        self.assertContains(tab_resp, "Linked")
+        self.assertContains(tab_resp, "MNL-00077")
+        self.assertContains(tab_resp, "Remove label")
+        self.assertContains(tab_resp, "Replace label")
+        self.assertNotContains(tab_resp, "Printed in")
+        self.assertNotContains(tab_resp, "View label")
+
+        # RBAC: Viewer and Assignment Officer get 403 and see disabled buttons
+        remove_url = reverse("operations:asset_label_remove", args=[created_asset.unit_number])
+        replace_url = reverse("operations:asset_label_replace", args=[created_asset.unit_number])
+        for denied_user in (self.viewer, self.officer):
+            self.client.force_login(denied_user)
+            self.assertEqual(self.client.post(remove_url).status_code, 403)
+            self.assertEqual(self.client.get(replace_url).status_code, 403)
+            denied_tab = self.client.get(tab_url)
+            self.assertEqual(denied_tab.status_code, 200)
+            self.assertContains(denied_tab, "Remove label")
+            self.assertContains(denied_tab, "disabled")
+
+        # Replace label with invalid HMAC payload is rejected
+        self.client.force_login(self.manager)
+        bad_replace = self.client.post(replace_url, {"label_code": "SB1:MNL-00088:DEADBEEF"})
+        self.assertEqual(bad_replace.status_code, 200)
+        self.assertTrue(bad_replace.context["form"].errors.get("label_code"))
+
+        # Replace label with valid signed QR payload
+        new_qr = build_qr_payload("MNL-00088", label_kind="batch")
+        ok_replace = self.client.post(replace_url, {"label_code": new_qr})
+        self.assertEqual(ok_replace.status_code, 302)
+        created_asset.refresh_from_db()
+        self.assertEqual(created_asset.unit_number, "MNL-00088")
+        qr_label.refresh_from_db()
+        self.assertIsNotNone(qr_label.revoked_at)
+        new_label = QRLabel.objects.get(label_code="MNL-00088")
+        self.assertEqual(new_label.asset_id, created_asset.pk)
+        self.assertIsNone(new_label.revoked_at)
+
+        # Replacing with the already-revoked old code is rejected
+        replace_url_new = reverse("operations:asset_label_replace", args=["MNL-00088"])
+        revoked_retry = self.client.post(replace_url_new, {"label_code": "MNL-00077"})
+        self.assertEqual(revoked_retry.status_code, 200)
+        self.assertIn("revoked", " ".join(revoked_retry.context["form"].errors.get("label_code", [])).lower())
+
+        # Remove label revokes active QRLabel and moves asset to AUTO-* ID
+        version_before_remove = created_asset.version
+        remove_resp = self.client.post(
+            reverse("operations:asset_label_remove", args=["MNL-00088"])
+        )
+        self.assertEqual(remove_resp.status_code, 302)
+        created_asset.refresh_from_db()
+        self.assertTrue(created_asset.unit_number.startswith("AUTO-"))
+        self.assertEqual(created_asset.version, version_before_remove + 1)
+        new_label.refresh_from_db()
+        self.assertIsNotNone(new_label.revoked_at)
+
+        # Label tab now shows Not linked
+        unlinked_tab = self.client.get(
+            f"{reverse('assets:asset_detail', args=[created_asset.unit_number])}?tab=label"
+        )
+        self.assertEqual(unlinked_tab.status_code, 200)
+        self.assertContains(unlinked_tab, "Not linked")
+
+        # Scanner rejects revoked label
+        revoked_scan = self._post_json(
+            self.resolve_url,
+            {"mode": "view", "raw_payload": new_qr},
+        )
+        self.assertEqual(revoked_scan.status_code, 403)
+        self.assertEqual(revoked_scan.json()["error"], "revoked_label")
+
+        # Re-link plain code via Replace label
+        relink_resp = self.client.post(
+            reverse("operations:asset_label_replace", args=[created_asset.unit_number]),
+            {"label_code": "MNL-00099"},
+        )
+        self.assertEqual(relink_resp.status_code, 302)
+        created_asset.refresh_from_db()
+        self.assertEqual(created_asset.unit_number, "MNL-00099")
+        self.assertTrue(
+            QRLabel.objects.filter(label_code="MNL-00099", asset=created_asset, revoked_at__isnull=True).exists()
+        )
+        self.assertIsNone(ActivityLog.verify_chain())

@@ -1,8 +1,29 @@
 <section class="ad-panel al-panel">
- <header><h3>QR label</h3><span class="al-status">Not linked</span></header>
- <dl><div><dt>Label code</dt><dd>Not recorded</dd></div><div><dt>Printed in</dt><dd>Not recorded</dd></div><div><dt>Linked</dt><dd>Not recorded</dd></div></dl>
- <div class="al-actions"><button disabled>{% include "core/partials/icon.html" with name="qr" size=18 %} View label</button><button disabled>Replace label</button></div>
- <p class="al-note">QR label integration pending.</p>
+ <header><h3>QR label</h3><span class="al-status{% if qr_label_linked %} al-active{% endif %}">{% if qr_label_linked %}Linked{% else %}Not linked{% endif %}</span></header>
+ <dl>
+  <div><dt>Label code</dt><dd>{{ qr_label_code|default:"Not recorded" }}</dd></div>
+  <div><dt>Linked</dt><dd>{% if qr_label_linked_at %}{{ qr_label_linked_at|date:"M j, Y · g:i A" }}{% else %}Not recorded{% endif %}</dd></div>
+ </dl>
+ <div class="al-actions">
+  {% if can_manage_label and qr_label_linked %}
+    <form method="post" action="{% url 'operations:asset_label_remove' asset.code %}" onsubmit="return confirm('Remove QR label {{ qr_label_code }} from this asset? The old label will be revoked.');">
+      {% csrf_token %}
+      <button type="submit" class="al-action-btn al-action-btn--danger">Remove label</button>
+    </form>
+  {% else %}
+    <button type="button" class="al-action-btn al-action-btn--danger" disabled>Remove label</button>
+  {% endif %}
+  {% if can_manage_label %}
+    <a class="al-action-btn" href="{% url 'operations:asset_label_replace' asset.code %}">Replace label</a>
+  {% else %}
+    <button type="button" class="al-action-btn" disabled>Replace label</button>
+  {% endif %}
+ </div>
+ {% if qr_label_linked %}
+   <p class="al-note">Removing or replacing revokes the old QR label in the audit trail.</p>
+ {% else %}
+   <p class="al-note">No QR label is currently linked. Use Replace label or scan a blank label in Encode mode.</p>
+ {% endif %}
 </section>
 <section class="ad-panel al-panel">
  <header><h3>Warranty and tags</h3><span class="al-status al-{{ warranty_status|slugify }}">{{ warranty_status }}</span></header>

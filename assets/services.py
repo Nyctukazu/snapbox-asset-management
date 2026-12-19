@@ -4,6 +4,8 @@ Other apps (custody, operations) should call these functions inside a
 ``transaction.atomic()`` block instead of mutating Asset rows directly.
 """
 
+from uuid import uuid4
+
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, IntegerField, Q, Value, When
@@ -412,6 +414,31 @@ def link_label_to_asset(*, asset_id, label_code, expected_version=None):
         raise AssetAlreadyExistsError(
             f"Label code {normalized_code} is already linked to another active asset."
         ) from exc
+    return locked, previous_code
+
+
+def unlink_label_from_asset(*, asset_id, expected_version=None):
+    """Detach the QR label code from an active Asset, assigning an internal AUTO-* ID."""
+    locked = lock_asset_for_update(asset_id=asset_id, expected_version=expected_version)
+    previous_code = locked.unit_number or ""
+    while True:
+        candidate = f"AUTO-{uuid4().hex[:10].upper()}"
+        if not Asset.objects.filter(unit_number__iexact=candidate).exists():
+            new_code = candidate
+            break
+
+    update_fields = ["unit_number", "version"]
+    if (
+        previous_code
+        and not previous_code.upper().startswith("AUTO-")
+        and not locked.old_tag_number
+    ):
+        locked.old_tag_number = previous_code
+        update_fields.append("old_tag_number")
+
+    locked.unit_number = new_code
+    locked.version = locked.version + 1
+    locked.save(update_fields=update_fields)
     return locked, previous_code
 
 

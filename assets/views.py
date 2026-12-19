@@ -467,7 +467,7 @@ def asset_detail(request, code):
     )
     can_verify_asset = (
         is_real_asset
-        and request.user.is_active
+        and request.user.is_account_active
         and not request.user.is_viewer_only
         and (request.user.is_superadmin or request.user.has_role(Role.INVENTORY_MANAGER))
     )
@@ -484,6 +484,7 @@ def asset_detail(request, code):
         "can_edit_asset": can_edit_asset(request),
         "can_checkout_checkin": can_checkout_checkin,
         "can_verify_asset": can_verify_asset,
+        "can_manage_label": can_verify_asset,
         "can_report_problem": can_report_problem,
         "tabs": tabs,
         "tab": tab,
@@ -505,7 +506,7 @@ def asset_detail(request, code):
         )
 
     elif tab == "label":
-        context.update(label_context(asset))
+        context.update(label_context(asset, db_asset))
 
     return render(
         request,

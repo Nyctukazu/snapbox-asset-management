@@ -5,6 +5,7 @@
   const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
   const MAX_CAPTURE_EDGE = 1600;
   const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+  const ALLOWED_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
 
   const modal = document.getElementById("photo-capture-modal");
   const video = document.getElementById("photo-capture-video");
@@ -43,7 +44,10 @@
 
   function applyFileToPicker(picker, file) {
     if (!picker || !file) return false;
-    if (!file.type || (!file.type.startsWith("image/") && !ALLOWED_TYPES.has(file.type))) {
+    const typeOk = file.type
+      ? file.type.startsWith("image/") || ALLOWED_TYPES.has(file.type)
+      : ALLOWED_EXTENSIONS.test(file.name || "");
+    if (!typeOk) {
       setStatus(picker, "Please choose a JPG, PNG, or WebP image.");
       return false;
     }
@@ -198,6 +202,13 @@
     } catch (playErr) {
       /* autoplay might resolve asynchronously */
     }
+    if (video.readyState < 2) {
+      await new Promise((resolve) => {
+        const done = () => resolve();
+        video.addEventListener("loadedmetadata", done, { once: true });
+        setTimeout(done, 1500);
+      });
+    }
     if (shutterBtn) shutterBtn.disabled = false;
   }
 
@@ -270,6 +281,7 @@
 
     const cameraBtn = event.target.closest("[data-photo-camera-trigger]");
     if (cameraBtn) {
+      event.preventDefault();
       const picker = cameraBtn.closest("[data-photo-picker]");
       if (!picker) return;
       const facing = cameraBtn.getAttribute("data-camera-facing") || "environment";
