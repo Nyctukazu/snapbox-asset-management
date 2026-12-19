@@ -22,38 +22,104 @@
   }
 
   function initPasswordRules() {
+    var DIGIT_RE = /\d/;
+    var SPECIAL_RE = /[^A-Za-z0-9\s]/;
+
     document.querySelectorAll("[data-password-rules]").forEach(function (list) {
       var primarySel = list.getAttribute("data-password-primary");
       var confirmSel = list.getAttribute("data-password-confirm");
+      var maxLen = parseInt(list.getAttribute("data-password-max") || "128", 10);
       var primary = primarySel ? document.querySelector(primarySel) : null;
       var confirm = confirmSel ? document.querySelector(confirmSel) : null;
       if (!primary) return;
 
       var lengthRule = list.querySelector('[data-rule="length"]');
-      var numericRule = list.querySelector('[data-rule="numeric"]');
+      var digitRule = list.querySelector('[data-rule="digit"]');
+      var specialRule = list.querySelector('[data-rule="special"]');
       var matchRule = list.querySelector('[data-rule="match"]');
+      var form = list.closest("form");
+      var clientError = list.nextElementSibling && list.nextElementSibling.hasAttribute("data-password-client-error")
+        ? list.nextElementSibling
+        : (form ? form.querySelector("[data-password-client-error]") : null);
 
-      var update = function () {
+      var clearClientError = function () {
+        if (clientError) {
+          clientError.textContent = "";
+          clientError.hidden = true;
+        }
+      };
+
+      var evaluate = function () {
         var val = primary.value || "";
         var confirmVal = confirm ? (confirm.value || "") : "";
+        var hasLength = val.length >= 8 && val.length <= maxLen;
+        var tooLong = val.length > maxLen;
+        var hasDigit = DIGIT_RE.test(val);
+        var hasSpecial = SPECIAL_RE.test(val);
+        var matched = val.length > 0 && confirmVal.length > 0 && val === confirmVal;
+        var mismatch = confirmVal.length > 0 && val !== confirmVal;
 
         if (lengthRule) {
-          lengthRule.classList.toggle("is-met", val.length >= 8);
+          lengthRule.classList.toggle("is-met", hasLength);
+          lengthRule.classList.toggle("is-mismatch", tooLong);
         }
-        if (numericRule) {
-          numericRule.classList.toggle("is-met", val.length > 0 && !/^\d+$/.test(val));
+        if (digitRule) {
+          digitRule.classList.toggle("is-met", hasDigit);
+        }
+        if (specialRule) {
+          specialRule.classList.toggle("is-met", hasSpecial);
         }
         if (matchRule) {
-          var matched = val.length > 0 && confirmVal.length > 0 && val === confirmVal;
-          var mismatch = confirmVal.length > 0 && val !== confirmVal;
           matchRule.classList.toggle("is-met", matched);
           matchRule.classList.toggle("is-mismatch", mismatch);
         }
+
+        return {
+          val: val,
+          confirmVal: confirmVal,
+          hasLength: hasLength,
+          tooLong: tooLong,
+          hasDigit: hasDigit,
+          hasSpecial: hasSpecial,
+          matched: matched,
+        };
+      };
+
+      var update = function () {
+        clearClientError();
+        evaluate();
       };
 
       primary.addEventListener("input", update);
       if (confirm) confirm.addEventListener("input", update);
-      update();
+      if (form) {
+        form.addEventListener("submit", function (e) {
+          var state = evaluate();
+          var message = "";
+          var focusTarget = primary;
+          if (state.val.length < 8) {
+            message = "Password must be at least 8 characters long.";
+          } else if (state.tooLong) {
+            message = "Password must be at most " + maxLen + " characters long.";
+          } else if (!state.hasDigit) {
+            message = "Password must contain at least 1 digit.";
+          } else if (!state.hasSpecial) {
+            message = "Password must contain at least 1 special character.";
+          } else if (confirm && state.val !== state.confirmVal) {
+            message = "Passwords don't match.";
+            focusTarget = confirm;
+          }
+          if (message) {
+            e.preventDefault();
+            if (clientError) {
+              clientError.textContent = message;
+              clientError.hidden = false;
+            }
+            if (focusTarget) focusTarget.focus();
+          }
+        });
+      }
+      evaluate();
     });
   }
 
@@ -107,9 +173,147 @@
     sync();
   }
 
+  var REGISTER_DRAFT_KEY = "snapbox.register.draft";
+  var REGISTER_DRAFT_FIELDS = ["first_name", "last_name", "email"];
+
+  function clearRegisterDraft() {
+    try {
+      sessionStorage.removeItem(REGISTER_DRAFT_KEY);
+    } catch (err) {
+      // Ignore storage errors (private mode / disabled storage).
+    }
+  }
+
+  function initRegisterDraft() {
+    var form = document.querySelector("form[data-register-draft]");
+    if (!form) {
+      if (/\/(login|register\/verify)\/?$/.test(window.location.pathname)) {
+        clearRegisterDraft();
+      }
+      return;
+    }
+
+    var saveDraft = function () {
+      try {
+        var payload = {};
+        REGISTER_DRAFT_FIELDS.forEach(function (name) {
+          var field = form.querySelector('[name="' + name + '"]');
+          if (field) payload[name] = field.value || "";
+        });
+        sessionStorage.setItem(REGISTER_DRAFT_KEY, JSON.stringify(payload));
+      } catch (err) {
+        // Ignore storage errors.
+      }
+    };
+
+    try {
+      var raw = sessionStorage.getItem(REGISTER_DRAFT_KEY);
+      if (raw) {
+        var saved = JSON.parse(raw);
+        REGISTER_DRAFT_FIELDS.forEach(function (name) {
+          var field = form.querySelector('[name="' + name + '"]');
+          if (field && !field.value && typeof saved[name] === "string") {
+            field.value = saved[name];
+          }
+        });
+      }
+    } catch (err) {
+      // Ignore storage errors.
+    }
+
+    REGISTER_DRAFT_FIELDS.forEach(function (name) {
+      var field = form.querySelector('[name="' + name + '"]');
+      if (field) field.addEventListener("input", saveDraft);
+    });
+
+    // Run after initPasswordRules so prevented submits keep the draft intact.
+    form.addEventListener("submit", function (e) {
+      if (!e.defaultPrevented) {
+        clearRegisterDraft();
+      }
+    });
+  }
+
+  function initTermsModal() {
+    var modal = document.getElementById("terms-modal");
+    var triggers = document.querySelectorAll("[data-open-terms-modal]");
+    if (!modal || !triggers.length) return;
+
+    var closeBtn = modal.querySelector("button[data-terms-close]");
+    var acceptBtn = modal.querySelector("[data-terms-accept]");
+    var declineBtn = modal.querySelector("[data-terms-decline]");
+    var closeTargets = modal.querySelectorAll("[data-terms-close]");
+    var termsCheckbox = document.querySelector('input[name="terms"]');
+    var lastTrigger = null;
+
+    var closeModal = function () {
+      modal.hidden = true;
+      document.body.style.overflow = "";
+      if (lastTrigger && typeof lastTrigger.focus === "function") {
+        lastTrigger.focus();
+      }
+    };
+
+    var openModal = function (trigger) {
+      lastTrigger = trigger;
+      modal.hidden = false;
+      document.body.style.overflow = "hidden";
+      if (closeBtn) closeBtn.focus();
+    };
+
+    triggers.forEach(function (link) {
+      link.addEventListener("click", function (e) {
+        if (
+          e.defaultPrevented ||
+          e.button !== 0 ||
+          e.ctrlKey ||
+          e.metaKey ||
+          e.shiftKey ||
+          e.altKey
+        ) {
+          return;
+        }
+        e.preventDefault();
+        openModal(link);
+      });
+    });
+
+    closeTargets.forEach(function (el) {
+      el.addEventListener("click", closeModal);
+    });
+
+    if (acceptBtn) {
+      acceptBtn.addEventListener("click", function () {
+        if (termsCheckbox) {
+          termsCheckbox.checked = true;
+          termsCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        closeModal();
+      });
+    }
+
+    if (declineBtn) {
+      declineBtn.addEventListener("click", function () {
+        if (termsCheckbox) {
+          termsCheckbox.checked = false;
+          termsCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        closeModal();
+      });
+    }
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !modal.hidden) {
+        closeModal();
+      }
+    });
+  }
+
   function init() {
     initPasswordToggles();
     initPasswordRules();
+    initRegisterDraft();
+    initTermsModal();
 
     // Standalone Admin Mode toggle (by ID)
     var toggle = document.getElementById("toggle-password");

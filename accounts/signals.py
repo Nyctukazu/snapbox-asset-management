@@ -36,6 +36,7 @@ def track_user_session(request, user, *, admin_mode_expires_at=None, clear_admin
         session_key=session_key,
         defaults=defaults,
     )
+    request.session["_user_presence_seen_at"] = timezone.now().timestamp()
     return record
 
 

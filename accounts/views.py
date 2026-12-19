@@ -6,9 +6,8 @@ import uuid
 from smtplib import SMTPException
 
 from django.conf import settings
-from django.contrib.auth import password_validation, update_session_auth_hash
+from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_not_required, login_required
-from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib import messages
 from django.contrib.auth.views import LoginView, LogoutView
@@ -53,29 +52,60 @@ from .admin_mode import (
     get_active_admin_session,
     start_admin_session,
 )
-from .forms import EmailLoginForm, ProfileUpdateForm, RegisterForm
-from .models import Role, User, UserSession
+from .bot_protection import verify_bot_challenge
+from .forms import (
+    EmailLoginForm,
+    ProfileUpdateForm,
+    RegisterForm,
+    SnapBoxPasswordChangeForm,
+    SnapBoxSetPasswordForm,
+)
+from .models import Role, User, UserSession, VerificationToken
 from .signals import track_user_session
+from .telemetry import collect_request_telemetry
+from .validators import is_password_policy_compliant
+from .verification import (
+    TOKEN_MAX_ATTEMPTS,
+    TOKEN_RESEND_COOLDOWN,
+    TOKEN_TTL,
+    VerificationThrottleError,
+    issue_verification_token,
+    verify_verification_token,
+)
 from .rate_limit import (
     LOGIN_IP_MAX_ATTEMPTS,
     LOGIN_LOCKOUT_SECONDS,
     LOGIN_MAX_ATTEMPTS,
     PWD_RESET_EMAIL_MAX_ATTEMPTS,
     PWD_RESET_EMAIL_WINDOW_SECONDS,
-    PWD_RESET_IP_MAX_ATTEMPTS,
-    PWD_RESET_IP_WINDOW_SECONDS,
-    REGISTER_MAX_ATTEMPTS,
-    REGISTER_WINDOW_SECONDS,
+    SIGNUP_BURST_THRESHOLD,
+    SIGNUP_BURST_WINDOW_SECONDS,
+    SIGNUP_EMAIL_MAX_SENDS,
+    SIGNUP_EMAIL_WINDOW_SECONDS,
+    check_email_send_budget,
     get_client_ip,
     is_rate_limited,
     record_attempt,
+    record_burst_telemetry,
     reset_attempts,
+)
+
+SIGNUP_VERIFY_TOKEN_ID = "signup_verify_token_id"
+SIGNUP_VERIFY_USER_ID = "signup_verify_user_id"
+SIGNUP_VERIFY_EMAIL = "signup_verify_email"
+ADMIN_CODE_TOKEN_ID = "admin_code_token_id"
+PWD_RESET_TOKEN_ID = "pwd_reset_token_id"
+GENERIC_SIGNUP_MESSAGE = (
+    "If this email is eligible, we sent a 6-digit verification code. "
+    "Enter it below to verify your email."
 )
 
 logger = logging.getLogger(__name__)
 
 
 def _admin_acting_role(user):
+    if not getattr(user, "is_account_active", False):
+        return None
     roles = user._role_cache()
     for role in roles:
         if role.name == Role.SUPER_ADMIN:
@@ -84,6 +114,35 @@ def _admin_acting_role(user):
         if role.is_admin:
             return role
     return None
+
+
+def _ip_hash(ip):
+    return hashlib.sha256((ip or "unknown").encode("utf-8")).hexdigest()[:16]
+
+
+def _record_legacy_password_flag_if_needed(request, user, raw_password, *, source):
+    """Flag legacy non-compliant passwords without blocking login.
+
+    Must be called inside transaction.atomic().
+    """
+    if not raw_password or is_password_policy_compliant(raw_password, user=user):
+        return False
+    if not user.password_rotation_required:
+        user.password_rotation_required = True
+        user.save(update_fields=["password_rotation_required"])
+    log_activity(
+        action="auth.legacy_password_detected",
+        entity="account",
+        entity_id=user.pk,
+        user=user,
+        role=_admin_acting_role(user) if source == "admin_mode" else None,
+        details={"source": source},
+    )
+    messages.warning(
+        request,
+        "Your password does not meet our current security policy. Please update it in Security settings.",
+    )
+    return True
 
 
 def _unbound_form_with_error(form_cls, message, **kwargs):
@@ -105,6 +164,20 @@ class SnapBoxLoginView(LoginView):
         if is_rate_limited("login:ip", ip, max_attempts=LOGIN_IP_MAX_ATTEMPTS) or (
             email and is_rate_limited("login:email", email, max_attempts=LOGIN_MAX_ATTEMPTS)
         ):
+            target = User.objects.filter(email=email).first() if email else None
+            if target is not None:
+                with transaction.atomic():
+                    log_activity(
+                        action="auth.login_lockout",
+                        entity="account",
+                        entity_id=target.pk,
+                        user=target,
+                        role=None,
+                        details={
+                            **collect_request_telemetry(request),
+                            "reason": "rate_limited",
+                        },
+                    )
             form = _unbound_form_with_error(
                 self.get_form_class(),
                 "Too many failed login attempts. Please wait 15 minutes before trying again.",
@@ -114,6 +187,8 @@ class SnapBoxLoginView(LoginView):
         return super().post(request, *args, **kwargs)
 
     def form_invalid(self, form):
+        if "username" in form.errors or "password" in form.errors:
+            return super().form_invalid(form)
         ip = get_client_ip(self.request)
         email = self.request.POST.get("username", "").strip().lower()
         ip_count = record_attempt(
@@ -132,67 +207,98 @@ class SnapBoxLoginView(LoginView):
             if email
             else 0
         )
-        if ip_count >= LOGIN_IP_MAX_ATTEMPTS or email_count >= LOGIN_MAX_ATTEMPTS:
-            if form.errors:
-                form.errors.pop("__all__", None)
-            form.add_error(
-                None,
-                "Too many failed login attempts. Please wait 15 minutes before trying again.",
-            )
-            if email:
-                target = User.objects.filter(email=email).first()
-                if target is not None:
-                    log_activity(
-                        action="auth.login_failed",
-                        entity="account",
-                        entity_id=target.pk,
-                        user=target,
-                        role=None,
-                        details={"ip_hash": hashlib.sha256(ip.encode("utf-8")).hexdigest()[:16]},
-                    )
-            return self.render_to_response(self.get_context_data(form=form), status=429)
-        if email:
-            target = User.objects.filter(email=email).first()
-            if target is not None:
+        locked_out = (
+            ip_count >= LOGIN_IP_MAX_ATTEMPTS or email_count >= LOGIN_MAX_ATTEMPTS
+        )
+        target = User.objects.filter(email=email).first() if email else None
+        if target is None:
+            reason = "invalid_credentials"
+        elif target.account_status == User.STATUS_BANNED:
+            reason = "banned"
+        elif target.account_status == User.STATUS_PENDING:
+            reason = "pending"
+        elif not target.is_active or target.account_status == User.STATUS_INACTIVE:
+            reason = "inactive"
+        else:
+            reason = "invalid_credentials"
+
+        if target is not None:
+            with transaction.atomic():
                 log_activity(
                     action="auth.login_failed",
                     entity="account",
                     entity_id=target.pk,
                     user=target,
                     role=None,
-                    details={"ip_hash": hashlib.sha256(ip.encode("utf-8")).hexdigest()[:16]},
+                    details={
+                        **collect_request_telemetry(self.request),
+                        "reason": reason,
+                    },
                 )
+                if locked_out:
+                    log_activity(
+                        action="auth.login_lockout",
+                        entity="account",
+                        entity_id=target.pk,
+                        user=target,
+                        role=None,
+                        details={
+                            **collect_request_telemetry(self.request),
+                            "reason": reason,
+                        },
+                    )
+
+        if locked_out:
+            if form.errors:
+                form.errors.pop("__all__", None)
+            form.add_error(
+                None,
+                "Too many failed login attempts. Please wait 15 minutes before trying again.",
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=429)
         return super().form_invalid(form)
 
     def form_valid(self, form):
         user = form.get_user()
+        raw_password = form.cleaned_data.get("password", "")
         if getattr(user, "email", None):
             reset_attempts("login:email", user.email.strip().lower())
-        response = super().form_valid(form)
-        log_activity(
-            action="auth.login",
-            entity="account",
-            entity_id=user.pk,
-            user=user,
-            role=None,
-            details={},
-        )
+        with transaction.atomic():
+            response = super().form_valid(form)
+            flagged = _record_legacy_password_flag_if_needed(
+                self.request,
+                user,
+                raw_password,
+                source="login",
+            )
+            log_activity(
+                action="auth.login",
+                entity="account",
+                entity_id=user.pk,
+                user=user,
+                role=None,
+                details={
+                    **collect_request_telemetry(self.request),
+                    "legacy_password_flagged": flagged,
+                },
+            )
         return response
 
 
 class SnapBoxLogoutView(LogoutView):
     def post(self, request, *args, **kwargs):
         user = request.user
-        response = super().post(request, *args, **kwargs)
-        if user.is_authenticated:
-            log_activity(
-                action="auth.logout",
-                entity="account",
-                entity_id=user.pk,
-                user=user,
-                role=None,
-                details={},
-            )
+        with transaction.atomic():
+            response = super().post(request, *args, **kwargs)
+            if user.is_authenticated:
+                log_activity(
+                    action="auth.logout",
+                    entity="account",
+                    entity_id=user.pk,
+                    user=user,
+                    role=None,
+                    details={},
+                )
         return response
 
 
@@ -200,7 +306,12 @@ class SnapBoxLogoutView(LogoutView):
 class SnapBoxRegisterView(CreateView):
     template_name = "accounts/register.html"
     form_class = RegisterForm
-    success_url = reverse_lazy("accounts:login")
+    success_url = reverse_lazy("accounts:signup_verify")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["turnstile_site_key"] = getattr(settings, "TURNSTILE_SITE_KEY", "")
+        return ctx
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -216,38 +327,357 @@ class SnapBoxRegisterView(CreateView):
 
     def post(self, request, *args, **kwargs):
         ip = get_client_ip(request)
-        if is_rate_limited("register:ip", ip, max_attempts=REGISTER_MAX_ATTEMPTS):
-            self.object = None
-            form = _unbound_form_with_error(
-                self.get_form_class(),
-                "Too many registration attempts. Please try again later.",
-            )
-            return self.render_to_response(self.get_context_data(form=form), status=429)
-        record_attempt(
-            "register:ip",
+        # Soft burst telemetry only — never hard-block shared networks (CGNAT/Wi-Fi).
+        burst_count, is_burst = record_burst_telemetry(
+            "signup:ip",
             ip,
-            window_seconds=REGISTER_WINDOW_SECONDS,
-            max_attempts=REGISTER_MAX_ATTEMPTS,
+            window_seconds=SIGNUP_BURST_WINDOW_SECONDS,
+            threshold=SIGNUP_BURST_THRESHOLD,
         )
+        request._signup_burst_info = (burst_count, is_burst)
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
+        request = self.request
         email = form.cleaned_data["email"]
-        if User.objects.filter(email=email).exists():
-            make_password(form.cleaned_data["password1"])
+        telemetry = collect_request_telemetry(request)
+        burst_count, is_burst = getattr(request, "_signup_burst_info", (1, False))
+
+        bot_check = verify_bot_challenge(request)
+        if not bot_check.ok:
+            if bot_check.reason == "honeypot":
+                make_password(form.cleaned_data["password1"])
+                request.session.pop("terms_accepted", None)
+                request.session[SIGNUP_VERIFY_USER_ID] = None
+                request.session[SIGNUP_VERIFY_TOKEN_ID] = None
+                request.session[SIGNUP_VERIFY_EMAIL] = email
+                messages.success(request, GENERIC_SIGNUP_MESSAGE)
+                return redirect(self.success_url)
             self.object = None
-        else:
+            form.add_error(
+                None,
+                "Please complete the verification challenge and try again.",
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=400)
+
+        budget_ok, budget_reason = check_email_send_budget(
+            "signup:email",
+            email,
+            max_per_email=SIGNUP_EMAIL_MAX_SENDS,
+            email_window_seconds=SIGNUP_EMAIL_WINDOW_SECONDS,
+        )
+        existing = User.objects.filter(email=email).first()
+        if not budget_ok:
+            if existing is not None:
+                with transaction.atomic():
+                    log_activity(
+                        action="auth.signup_rate_limited",
+                        entity="account",
+                        entity_id=existing.pk,
+                        user=existing,
+                        role=None,
+                        details={**telemetry, "reason": budget_reason},
+                    )
+            self.object = None
+            form.add_error(
+                None,
+                "Too many verification requests for this email. Please wait before trying again.",
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+
+        token_id = None
+        user_id = None
+        if existing is None:
             try:
                 with transaction.atomic():
-                    self.object = form.save()
+                    user = form.save()
+                    token, raw_code = issue_verification_token(
+                        user=user,
+                        action=VerificationToken.ACTION_SIGNUP,
+                        request=request,
+                        enforce_cooldown=False,
+                    )
+                    log_activity(
+                        action="auth.signup_requested",
+                        entity="account",
+                        entity_id=user.pk,
+                        user=user,
+                        role=None,
+                        details={**telemetry, "burst_count": burst_count},
+                    )
+                    if is_burst:
+                        log_activity(
+                            action="auth.signup_burst",
+                            entity="account",
+                            entity_id=user.pk,
+                            user=user,
+                            role=None,
+                            details={**telemetry, "burst_count": burst_count},
+                        )
+                self.object = user
             except IntegrityError:
+                existing = User.objects.filter(email=email).first()
                 self.object = None
-        self.request.session.pop("terms_accepted", None)
-        messages.success(
-            self.request,
-            "Your account request was submitted. An administrator must approve it before you can sign in.",
-        )
+            else:
+                try:
+                    send_mail(
+                        "Verify your SnapBox email",
+                        f"Your SnapBox verification code is {raw_code}. It expires in 10 minutes.",
+                        settings.DEFAULT_FROM_EMAIL,
+                        [user.email],
+                        fail_silently=False,
+                    )
+                except (OSError, SMTPException):
+                    logger.exception("Could not send signup verification email")
+                    form.add_error(
+                        None,
+                        "We could not send your verification email. Please try again later.",
+                    )
+                    return self.render_to_response(
+                        self.get_context_data(form=form), status=503
+                    )
+                user_id = user.pk
+                token_id = token.pk
+
+        if existing is not None:
+            self.object = None
+            if (
+                existing.account_status == User.STATUS_PENDING
+                and not existing.email_verified
+            ):
+                try:
+                    with transaction.atomic():
+                        token, raw_code = issue_verification_token(
+                            user=existing,
+                            action=VerificationToken.ACTION_SIGNUP,
+                            request=request,
+                            enforce_cooldown=True,
+                        )
+                        log_activity(
+                            action="auth.signup_requested",
+                            entity="account",
+                            entity_id=existing.pk,
+                            user=existing,
+                            role=None,
+                            details={
+                                **telemetry,
+                                "burst_count": burst_count,
+                                "reissued": True,
+                            },
+                        )
+                        if is_burst:
+                            log_activity(
+                                action="auth.signup_burst",
+                                entity="account",
+                                entity_id=existing.pk,
+                                user=existing,
+                                role=None,
+                                details={**telemetry, "burst_count": burst_count},
+                            )
+                except VerificationThrottleError:
+                    # Do not send email or enumerate status on duplicate/throttled resend.
+                    make_password(form.cleaned_data["password1"])
+                else:
+                    try:
+                        send_mail(
+                            "Verify your SnapBox email",
+                            f"Your SnapBox verification code is {raw_code}. It expires in 10 minutes.",
+                            settings.DEFAULT_FROM_EMAIL,
+                            [existing.email],
+                            fail_silently=False,
+                        )
+                    except (OSError, SMTPException):
+                        logger.exception("Could not send signup verification email")
+                    user_id = existing.pk
+                    token_id = token.pk
+            else:
+                make_password(form.cleaned_data["password1"])
+                if is_burst:
+                    with transaction.atomic():
+                        log_activity(
+                            action="auth.signup_burst",
+                            entity="account",
+                            entity_id=existing.pk,
+                            user=existing,
+                            role=None,
+                            details={**telemetry, "burst_count": burst_count},
+                        )
+
+        request.session.pop("terms_accepted", None)
+        request.session[SIGNUP_VERIFY_USER_ID] = user_id
+        request.session[SIGNUP_VERIFY_TOKEN_ID] = token_id
+        request.session[SIGNUP_VERIFY_EMAIL] = email
+        messages.success(request, GENERIC_SIGNUP_MESSAGE)
         return redirect(self.success_url)
+
+
+def _clear_signup_verify_session(request):
+    for key in (
+        SIGNUP_VERIFY_USER_ID,
+        SIGNUP_VERIFY_TOKEN_ID,
+        SIGNUP_VERIFY_EMAIL,
+    ):
+        request.session.pop(key, None)
+
+
+@login_not_required
+@require_http_methods(["GET", "POST"])
+def signup_verify(request):
+    context = {
+        "turnstile_site_key": getattr(settings, "TURNSTILE_SITE_KEY", ""),
+        "email": request.session.get(SIGNUP_VERIFY_EMAIL, ""),
+    }
+    if request.method == "GET":
+        return render(request, "accounts/signup_verify.html", context)
+
+    code = request.POST.get("code", "").strip()
+    if not code:
+        code = "".join(request.POST.get(f"digit{i}", "").strip() for i in range(1, 7))
+
+    user_id = request.session.get(SIGNUP_VERIFY_USER_ID)
+    token_id = request.session.get(SIGNUP_VERIFY_TOKEN_ID)
+    user = (
+        User.objects.filter(
+            pk=user_id,
+            account_status=User.STATUS_PENDING,
+            email_verified=False,
+        ).first()
+        if user_id
+        else None
+    )
+    if user is None:
+        return render(
+            request,
+            "accounts/signup_verify.html",
+            {**context, "error": "That verification code is invalid or expired."},
+        )
+
+    ok, reason, _token = verify_verification_token(
+        user=user,
+        action=VerificationToken.ACTION_SIGNUP,
+        raw_code=code,
+        token_id=token_id,
+    )
+    if not ok:
+        with transaction.atomic():
+            log_activity(
+                action="auth.verification_failed",
+                entity="account",
+                entity_id=user.pk,
+                user=user,
+                role=None,
+                details={
+                    **collect_request_telemetry(request),
+                    "action": VerificationToken.ACTION_SIGNUP,
+                    "reason": reason,
+                },
+            )
+        if reason == "attempts_exceeded":
+            err = "Too many incorrect attempts. Please request a new code."
+        elif reason == "expired":
+            err = "Your verification code has expired. Please request a new code."
+        else:
+            err = "That verification code is invalid or expired."
+        return render(
+            request,
+            "accounts/signup_verify.html",
+            {**context, "error": err},
+        )
+
+    with transaction.atomic():
+        user.email_verified = True
+        user.email_verified_at = timezone.now()
+        user.save(update_fields=["email_verified", "email_verified_at"])
+        log_activity(
+            action="auth.signup_verified",
+            entity="account",
+            entity_id=user.pk,
+            user=user,
+            role=None,
+            details=collect_request_telemetry(request),
+        )
+    _clear_signup_verify_session(request)
+    messages.success(
+        request,
+        "Email verified. Your account request is now awaiting administrator approval before you can sign in.",
+    )
+    return redirect("accounts:login")
+
+
+@login_not_required
+@require_POST
+def signup_verify_resend(request):
+    context = {
+        "turnstile_site_key": getattr(settings, "TURNSTILE_SITE_KEY", ""),
+        "email": request.session.get(SIGNUP_VERIFY_EMAIL, ""),
+    }
+    bot_check = verify_bot_challenge(request)
+    if not bot_check.ok:
+        if bot_check.reason == "honeypot":
+            messages.success(request, GENERIC_SIGNUP_MESSAGE)
+            return redirect("accounts:signup_verify")
+        return render(
+            request,
+            "accounts/signup_verify.html",
+            {
+                **context,
+                "error": "Please complete the verification challenge and try again.",
+            },
+            status=400,
+        )
+
+    user_id = request.session.get(SIGNUP_VERIFY_USER_ID)
+    user = (
+        User.objects.filter(
+            pk=user_id,
+            account_status=User.STATUS_PENDING,
+            email_verified=False,
+        ).first()
+        if user_id
+        else None
+    )
+    if user is None:
+        messages.success(request, GENERIC_SIGNUP_MESSAGE)
+        return redirect("accounts:signup_verify")
+
+    try:
+        token, raw_code = issue_verification_token(
+            user=user,
+            action=VerificationToken.ACTION_SIGNUP,
+            request=request,
+            enforce_cooldown=True,
+        )
+    except VerificationThrottleError as exc:
+        return render(
+            request,
+            "accounts/signup_verify.html",
+            {**context, "error": str(exc)},
+            status=429,
+        )
+
+    try:
+        send_mail(
+            "Verify your SnapBox email",
+            f"Your SnapBox verification code is {raw_code}. It expires in 10 minutes.",
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+            fail_silently=False,
+        )
+    except (OSError, SMTPException):
+        logger.exception("Could not resend signup verification email")
+        return render(
+            request,
+            "accounts/signup_verify.html",
+            {
+                **context,
+                "error": "We could not send your verification email. Please try again later.",
+            },
+            status=503,
+        )
+
+    request.session[SIGNUP_VERIFY_TOKEN_ID] = token.pk
+    messages.success(request, GENERIC_SIGNUP_MESSAGE)
+    return redirect("accounts:signup_verify")
 
 
 def _admin_error(request, stage, error, status=200):
@@ -260,6 +690,8 @@ def _admin_error(request, stage, error, status=200):
 
 
 def _admin_eligible(request):
+    if not request.user.is_account_active:
+        raise PermissionDenied("Your account is not permitted to enter Admin Mode.")
     if not request.user.can_enter_admin_mode:
         raise PermissionDenied("Your account is not permitted to enter Admin Mode.")
 
@@ -269,6 +701,7 @@ def _clear_admin_challenge(request):
         ADMIN_CODE_HASH,
         ADMIN_CODE_EXPIRES,
         ADMIN_CODE_ATTEMPTS,
+        ADMIN_CODE_TOKEN_ID,
         ADMIN_PASSWORD_VERIFIED_EXPIRES,
         ADMIN_PASSWORD_ATTEMPTS,
     ):
@@ -307,17 +740,20 @@ def _trusted_browser_is_valid(request):
     )
 
 
-def _unlock_admin_mode(request):
-    start_admin_session(request, request.user)
-    _clear_admin_challenge(request)
-    log_activity(
-        action="admin_mode.enter",
-        entity="account",
-        entity_id=request.user.pk,
-        user=request.user,
-        role=_admin_acting_role(request.user),
-        details={},
-    )
+def _unlock_admin_mode(request, *, trusted_device=False):
+    with transaction.atomic():
+        start_admin_session(request, request.user)
+        _clear_admin_challenge(request)
+        log_activity(
+            action="admin_mode.enter",
+            entity="account",
+            entity_id=request.user.pk,
+            user=request.user,
+            role=_admin_acting_role(request.user),
+            details=collect_request_telemetry(
+                request, trusted_device=trusted_device
+            ),
+        )
 
 
 @login_required
@@ -334,6 +770,18 @@ def admin_enter(request):
     ) or is_rate_limited(
         "admin_pwd:ip", ip, max_attempts=ADMIN_PASSWORD_IP_MAX_ATTEMPTS
     ):
+        with transaction.atomic():
+            log_activity(
+                action="admin_mode.lockout",
+                entity="account",
+                entity_id=request.user.pk,
+                user=request.user,
+                role=_admin_acting_role(request.user),
+                details={
+                    **collect_request_telemetry(request),
+                    "reason": "rate_limited",
+                },
+            )
         return _admin_error(
             request,
             "password",
@@ -341,7 +789,8 @@ def admin_enter(request):
             status=429,
         )
 
-    if not request.user.check_password(request.POST.get("password", "")):
+    raw_password = request.POST.get("password", "")
+    if not request.user.check_password(raw_password):
         window_seconds = int(ADMIN_PASSWORD_LOCKOUT_TTL.total_seconds())
         user_count = record_attempt(
             "admin_pwd:user",
@@ -355,10 +804,29 @@ def admin_enter(request):
             window_seconds=window_seconds,
             max_attempts=ADMIN_PASSWORD_IP_MAX_ATTEMPTS,
         )
-        if (
+        locked_out = (
             user_count >= ADMIN_PASSWORD_MAX_ATTEMPTS
             or ip_count >= ADMIN_PASSWORD_IP_MAX_ATTEMPTS
-        ):
+        )
+        with transaction.atomic():
+            log_activity(
+                action="admin_mode.auth_failed",
+                entity="account",
+                entity_id=request.user.pk,
+                user=request.user,
+                role=_admin_acting_role(request.user),
+                details=collect_request_telemetry(request),
+            )
+            if locked_out:
+                log_activity(
+                    action="admin_mode.lockout",
+                    entity="account",
+                    entity_id=request.user.pk,
+                    user=request.user,
+                    role=_admin_acting_role(request.user),
+                    details=collect_request_telemetry(request),
+                )
+        if locked_out:
             return _admin_error(
                 request,
                 "password",
@@ -369,29 +837,48 @@ def admin_enter(request):
 
     reset_attempts("admin_pwd:user", user_key)
     request.session.pop(ADMIN_PASSWORD_ATTEMPTS, None)
+    with transaction.atomic():
+        _record_legacy_password_flag_if_needed(
+            request,
+            request.user,
+            raw_password,
+            source="admin_mode",
+        )
     if _trusted_browser_is_valid(request):
-        _unlock_admin_mode(request)
+        _unlock_admin_mode(request, trusted_device=True)
         return redirect("core:admin_dashboard")
 
     now = timezone.now()
-    last_sent = request.session.get(ADMIN_CODE_LAST_SENT, 0)
-    if now.timestamp() < last_sent + ADMIN_CODE_RESEND_DELAY.total_seconds():
+    existing_token_id = request.session.get(ADMIN_CODE_TOKEN_ID)
+    if existing_token_id:
+        existing_token = VerificationToken.objects.filter(
+            pk=existing_token_id,
+            user=request.user,
+            action=VerificationToken.ACTION_ADMIN_MODE,
+        ).first()
         if (
-            ADMIN_CODE_HASH in request.session
-            and now.timestamp() < request.session.get(ADMIN_CODE_EXPIRES, 0)
+            existing_token is not None
+            and existing_token.is_active(now)
+            and (now - existing_token.last_sent_at) < TOKEN_RESEND_COOLDOWN
         ):
             request.session[ADMIN_PASSWORD_VERIFIED_EXPIRES] = (
                 now + ADMIN_PASSWORD_VERIFICATION_TTL
             ).timestamp()
             return redirect("accounts:admin_verify")
-        return _admin_error(
-            request,
-            "password",
-            "Please wait a minute before requesting another code.",
-            status=429,
-        )
 
-    code = f"{secrets.randbelow(1_000_000):06d}"
+    try:
+        token, code = issue_verification_token(
+            user=request.user,
+            action=VerificationToken.ACTION_ADMIN_MODE,
+            request=request,
+            ttl=ADMIN_CODE_TTL,
+            max_attempts=ADMIN_CODE_MAX_ATTEMPTS,
+            cooldown=ADMIN_CODE_RESEND_DELAY,
+            enforce_cooldown=True,
+        )
+    except VerificationThrottleError as exc:
+        return _admin_error(request, "password", str(exc), status=429)
+
     try:
         send_mail(
             "Your SnapBox Admin Mode verification code",
@@ -409,9 +896,7 @@ def admin_enter(request):
             status=503,
         )
 
-    request.session[ADMIN_CODE_HASH] = make_password(code)
-    request.session[ADMIN_CODE_EXPIRES] = (now + ADMIN_CODE_TTL).timestamp()
-    request.session[ADMIN_CODE_ATTEMPTS] = 0
+    request.session[ADMIN_CODE_TOKEN_ID] = token.pk
     request.session[ADMIN_CODE_LAST_SENT] = now.timestamp()
     request.session[ADMIN_PASSWORD_VERIFIED_EXPIRES] = (
         now + ADMIN_PASSWORD_VERIFICATION_TTL
@@ -426,15 +911,26 @@ def admin_verify(request):
     password_verified_until = request.session.get(
         ADMIN_PASSWORD_VERIFIED_EXPIRES, 0
     )
+    token_id = request.session.get(ADMIN_CODE_TOKEN_ID)
     if (
-        ADMIN_CODE_HASH not in request.session
+        not token_id
         or timezone.now().timestamp() >= password_verified_until
     ):
         _clear_admin_challenge(request)
         return redirect("accounts:admin_enter")
 
-    expires = request.session.get(ADMIN_CODE_EXPIRES, 0)
-    if timezone.now().timestamp() >= expires:
+    token = VerificationToken.objects.filter(
+        pk=token_id,
+        user=request.user,
+        action=VerificationToken.ACTION_ADMIN_MODE,
+    ).first()
+    if token is None or token.used_at is not None or token.invalidated_at is not None:
+        _clear_admin_challenge(request)
+        return redirect("accounts:admin_enter")
+
+    if token.is_expired():
+        token.invalidated_at = timezone.now()
+        token.save(update_fields=["invalidated_at"])
         _clear_admin_challenge(request)
         return _admin_error(
             request,
@@ -446,25 +942,39 @@ def admin_verify(request):
         return render(request, "accounts/admin_mode.html", {"stage": "verify"})
 
     code = request.POST.get("code", "").strip()
-    attempts = request.session.get(ADMIN_CODE_ATTEMPTS, 0)
-    if attempts >= ADMIN_CODE_MAX_ATTEMPTS:
-        _clear_admin_challenge(request)
-        return _admin_error(
-            request,
-            "password",
-            "Too many attempts. Enter your password to restart verification.",
-        )
-
-    if not re.fullmatch(r"\d{6}", code) or not check_password(
-        code, request.session[ADMIN_CODE_HASH]
-    ):
-        request.session[ADMIN_CODE_ATTEMPTS] = attempts + 1
-        if attempts + 1 >= ADMIN_CODE_MAX_ATTEMPTS:
+    ok, reason, _ = verify_verification_token(
+        user=request.user,
+        action=VerificationToken.ACTION_ADMIN_MODE,
+        raw_code=code,
+        token_id=token_id,
+    )
+    if not ok:
+        with transaction.atomic():
+            log_activity(
+                action="auth.verification_failed",
+                entity="account",
+                entity_id=request.user.pk,
+                user=request.user,
+                role=_admin_acting_role(request.user),
+                details={
+                    **collect_request_telemetry(request),
+                    "action": VerificationToken.ACTION_ADMIN_MODE,
+                    "reason": reason,
+                },
+            )
+        if reason == "attempts_exceeded":
             _clear_admin_challenge(request)
             return _admin_error(
                 request,
                 "password",
                 "Too many attempts. Enter your password to restart verification.",
+            )
+        if reason == "expired":
+            _clear_admin_challenge(request)
+            return _admin_error(
+                request,
+                "password",
+                "Your verification code expired. Enter your password to request a new one.",
             )
         return _admin_error(
             request,
@@ -473,7 +983,7 @@ def admin_verify(request):
         )
 
     should_trust_browser = request.POST.get("trust_browser") == "on"
-    _unlock_admin_mode(request)
+    _unlock_admin_mode(request, trusted_device=False)
     response = redirect("core:admin_dashboard")
     if should_trust_browser:
         trust_cookie = signing.dumps(
@@ -501,20 +1011,22 @@ def admin_verify(request):
 @login_required
 @require_http_methods(["POST"])
 def admin_exit(request):
-    if (
+    had_admin_session = (
         ADMIN_MODE_EXPIRES in request.session
         or ADMIN_LAST_ACTIVITY in request.session
         or get_active_admin_session(request, hydrate_from_session=False) is not None
-    ):
-        log_activity(
-            action="admin_mode.exit",
-            entity="account",
-            entity_id=request.user.pk,
-            user=request.user,
-            role=_admin_acting_role(request.user),
-            details={},
-        )
-    _clear_admin_auth(request)
+    )
+    with transaction.atomic():
+        if had_admin_session:
+            log_activity(
+                action="admin_mode.exit",
+                entity="account",
+                entity_id=request.user.pk,
+                user=request.user,
+                role=_admin_acting_role(request.user),
+                details={},
+            )
+        _clear_admin_auth(request)
     return redirect("core:home")
 
 
@@ -574,6 +1086,7 @@ def _clear_pwd_reset_session(request):
         PWD_RESET_CODE_HASH,
         PWD_RESET_CODE_EXPIRES,
         PWD_RESET_CODE_ATTEMPTS,
+        PWD_RESET_TOKEN_ID,
         PWD_RESET_USER_ID,
         PWD_RESET_VERIFIED_USER_ID,
         PWD_RESET_VERIFIED_EXPIRES,
@@ -584,46 +1097,95 @@ def _clear_pwd_reset_session(request):
 @login_not_required
 @require_http_methods(["GET", "POST"])
 def password_reset_request(request):
+    turnstile_site_key = getattr(settings, "TURNSTILE_SITE_KEY", "")
     if request.method == "GET":
-        return render(request, "accounts/password_reset_request.html")
-
-    ip = get_client_ip(request)
-    email = request.POST.get("email", "").strip().lower()
-    if is_rate_limited("pwd_reset:ip", ip, max_attempts=PWD_RESET_IP_MAX_ATTEMPTS) or (
-        email and is_rate_limited("pwd_reset:email", email, max_attempts=PWD_RESET_EMAIL_MAX_ATTEMPTS)
-    ):
         return render(
             request,
             "accounts/password_reset_request.html",
-            {"error": "Too many password reset requests. Please try again later.", "email": email},
-            status=429,
+            {"turnstile_site_key": turnstile_site_key},
+        )
+
+    email = request.POST.get("email", "").strip().lower()
+    bot_check = verify_bot_challenge(request)
+    if not bot_check.ok:
+        if bot_check.reason == "honeypot":
+            request.session[PWD_RESET_USER_ID] = None
+            request.session[PWD_RESET_TOKEN_ID] = None
+            request.session[PWD_RESET_CODE_EXPIRES] = (
+                timezone.now().timestamp() + PWD_RESET_TTL_SECONDS
+            )
+            return redirect("accounts:verify")
+        return render(
+            request,
+            "accounts/password_reset_request.html",
+            {
+                "error": "Please complete the verification challenge and try again.",
+                "email": email,
+                "turnstile_site_key": turnstile_site_key,
+            },
+            status=400,
         )
 
     if not email:
         return render(
             request,
             "accounts/password_reset_request.html",
-            {"error": "Enter your email address.", "email": email},
+            {
+                "error": "Enter your email address.",
+                "email": email,
+                "turnstile_site_key": turnstile_site_key,
+            },
         )
 
-    record_attempt(
+    # Soft burst telemetry only — never hard-block shared networks (CGNAT/Wi-Fi).
+    record_burst_telemetry(
         "pwd_reset:ip",
-        ip,
-        window_seconds=PWD_RESET_IP_WINDOW_SECONDS,
-        max_attempts=PWD_RESET_IP_MAX_ATTEMPTS,
+        get_client_ip(request),
+        window_seconds=PWD_RESET_EMAIL_WINDOW_SECONDS,
+        threshold=SIGNUP_BURST_THRESHOLD,
     )
-    record_attempt(
+    budget_ok, _budget_reason = check_email_send_budget(
         "pwd_reset:email",
         email,
-        window_seconds=PWD_RESET_EMAIL_WINDOW_SECONDS,
-        max_attempts=PWD_RESET_EMAIL_MAX_ATTEMPTS,
+        max_per_email=PWD_RESET_EMAIL_MAX_ATTEMPTS,
+        email_window_seconds=PWD_RESET_EMAIL_WINDOW_SECONDS,
     )
+    if not budget_ok:
+        return render(
+            request,
+            "accounts/password_reset_request.html",
+            {
+                "error": "Too many password reset requests. Please try again later.",
+                "email": email,
+                "turnstile_site_key": turnstile_site_key,
+            },
+            status=429,
+        )
 
     user = User.objects.filter(
         email=email, is_active=True, account_status=User.STATUS_ACTIVE
     ).first()
-    code = f"{secrets.randbelow(1_000_000):06d}"
     if user is not None:
+        try:
+            token, code = issue_verification_token(
+                user=user,
+                action=VerificationToken.ACTION_PASSWORD_RESET,
+                request=request,
+                ttl=TOKEN_TTL,
+                max_attempts=PWD_RESET_MAX_ATTEMPTS,
+                enforce_cooldown=True,
+            )
+        except VerificationThrottleError as exc:
+            return render(
+                request,
+                "accounts/password_reset_request.html",
+                {
+                    "error": str(exc),
+                    "email": email,
+                    "turnstile_site_key": turnstile_site_key,
+                },
+                status=429,
+            )
         try:
             send_mail(
                 "Your SnapBox password reset code",
@@ -637,16 +1199,22 @@ def password_reset_request(request):
             return render(
                 request,
                 "accounts/password_reset_request.html",
-                {"error": "We could not send your verification email. Please try again later.", "email": email},
+                {
+                    "error": "We could not send your verification email. Please try again later.",
+                    "email": email,
+                    "turnstile_site_key": turnstile_site_key,
+                },
                 status=503,
             )
         request.session[PWD_RESET_USER_ID] = user.pk
+        request.session[PWD_RESET_TOKEN_ID] = token.pk
     else:
         request.session[PWD_RESET_USER_ID] = None
+        request.session[PWD_RESET_TOKEN_ID] = None
 
-    request.session[PWD_RESET_CODE_HASH] = make_password(code)
-    request.session[PWD_RESET_CODE_EXPIRES] = timezone.now().timestamp() + PWD_RESET_TTL_SECONDS
-    request.session[PWD_RESET_CODE_ATTEMPTS] = 0
+    request.session[PWD_RESET_CODE_EXPIRES] = (
+        timezone.now().timestamp() + PWD_RESET_TTL_SECONDS
+    )
     request.session.pop(PWD_RESET_VERIFIED_USER_ID, None)
     request.session.pop(PWD_RESET_VERIFIED_EXPIRES, None)
     return redirect("accounts:verify")
@@ -655,10 +1223,7 @@ def password_reset_request(request):
 @login_not_required
 @require_http_methods(["GET", "POST"])
 def password_reset_verify(request):
-    if (
-        PWD_RESET_CODE_HASH not in request.session
-        or timezone.now().timestamp() >= request.session.get(PWD_RESET_CODE_EXPIRES, 0)
-    ):
+    if timezone.now().timestamp() >= request.session.get(PWD_RESET_CODE_EXPIRES, 0):
         _clear_pwd_reset_session(request)
         return redirect("accounts:password_reset")
 
@@ -669,28 +1234,61 @@ def password_reset_verify(request):
     if not code:
         code = "".join(request.POST.get(f"digit{i}", "").strip() for i in range(1, 7))
 
-    attempts = request.session.get(PWD_RESET_CODE_ATTEMPTS, 0)
-    if attempts >= PWD_RESET_MAX_ATTEMPTS:
-        _clear_pwd_reset_session(request)
+    user_id = request.session.get(PWD_RESET_USER_ID)
+    token_id = request.session.get(PWD_RESET_TOKEN_ID)
+    user = (
+        User.objects.filter(
+            pk=user_id, is_active=True, account_status=User.STATUS_ACTIVE
+        ).first()
+        if user_id
+        else None
+    )
+    if user is None or not token_id:
         return render(
             request,
-            "accounts/password_reset_request.html",
-            {"error": "Too many incorrect attempts. Request a new code."},
+            "accounts/verify_code.html",
+            {"error": "That verification code is incorrect. Please try again."},
         )
 
-    user_id = request.session.get(PWD_RESET_USER_ID)
-    if (
-        not re.fullmatch(r"\d{6}", code)
-        or not check_password(code, request.session[PWD_RESET_CODE_HASH])
-        or user_id is None
-    ):
-        request.session[PWD_RESET_CODE_ATTEMPTS] = attempts + 1
-        if attempts + 1 >= PWD_RESET_MAX_ATTEMPTS:
+    ok, reason, _ = verify_verification_token(
+        user=user,
+        action=VerificationToken.ACTION_PASSWORD_RESET,
+        raw_code=code,
+        token_id=token_id,
+    )
+    if not ok:
+        with transaction.atomic():
+            log_activity(
+                action="auth.verification_failed",
+                entity="account",
+                entity_id=user.pk,
+                user=user,
+                role=None,
+                details={
+                    **collect_request_telemetry(request),
+                    "action": VerificationToken.ACTION_PASSWORD_RESET,
+                    "reason": reason,
+                },
+            )
+        if reason == "attempts_exceeded":
             _clear_pwd_reset_session(request)
             return render(
                 request,
                 "accounts/password_reset_request.html",
-                {"error": "Too many incorrect attempts. Request a new code."},
+                {
+                    "error": "Too many incorrect attempts. Request a new code.",
+                    "turnstile_site_key": getattr(settings, "TURNSTILE_SITE_KEY", ""),
+                },
+            )
+        if reason == "expired":
+            _clear_pwd_reset_session(request)
+            return render(
+                request,
+                "accounts/password_reset_request.html",
+                {
+                    "error": "Your verification code expired. Request a new code.",
+                    "turnstile_site_key": getattr(settings, "TURNSTILE_SITE_KEY", ""),
+                },
             )
         return render(
             request,
@@ -699,8 +1297,16 @@ def password_reset_verify(request):
         )
 
     request.session[PWD_RESET_VERIFIED_USER_ID] = user_id
-    request.session[PWD_RESET_VERIFIED_EXPIRES] = timezone.now().timestamp() + PWD_RESET_TTL_SECONDS
-    for key in (PWD_RESET_CODE_HASH, PWD_RESET_CODE_EXPIRES, PWD_RESET_CODE_ATTEMPTS, PWD_RESET_USER_ID):
+    request.session[PWD_RESET_VERIFIED_EXPIRES] = (
+        timezone.now().timestamp() + PWD_RESET_TTL_SECONDS
+    )
+    for key in (
+        PWD_RESET_CODE_HASH,
+        PWD_RESET_CODE_EXPIRES,
+        PWD_RESET_CODE_ATTEMPTS,
+        PWD_RESET_TOKEN_ID,
+        PWD_RESET_USER_ID,
+    ):
         request.session.pop(key, None)
     return redirect("accounts:password_reset_confirm")
 
@@ -722,30 +1328,27 @@ def password_reset_confirm(request):
         return redirect("accounts:password_reset")
 
     if request.method == "GET":
-        return render(request, "accounts/reset_password.html")
-
-    p1 = request.POST.get("new_password1", "")
-    p2 = request.POST.get("new_password2", "")
-    if not p1 or p1 != p2:
         return render(
             request,
             "accounts/reset_password.html",
-            {"error": "Passwords must match and cannot be empty."},
+            {"form": SnapBoxSetPasswordForm(user)},
         )
-    try:
-        password_validation.validate_password(p1, user)
-    except ValidationError as exc:
+
+    form = SnapBoxSetPasswordForm(user, request.POST)
+    if not form.is_valid():
+        error_messages = []
+        for field_errors in form.errors.values():
+            error_messages.extend(field_errors)
         return render(
             request,
             "accounts/reset_password.html",
-            {"error": " ".join(exc.messages)},
+            {"form": form, "error": " ".join(error_messages)},
         )
 
     with transaction.atomic():
-        user.set_password(p1)
-        user.session_version = uuid.uuid4()
-        user.save(update_fields=["password", "session_version"])
+        form.save()
         UserSession.objects.filter(user=user).delete()
+        end_admin_session(user=user)
         log_activity(
             action="auth.password_reset",
             entity="account",
@@ -798,7 +1401,7 @@ def profile_view(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def security_view(request):
-    form = PasswordChangeForm(request.user)
+    form = SnapBoxPasswordChangeForm(request.user)
     if request.method == "POST":
         action = request.POST.get("action", "change_password")
         if action == "revoke_sessions":
@@ -821,12 +1424,10 @@ def security_view(request):
             messages.success(request, "All other sessions have been signed out.")
             return redirect("accounts:security")
 
-        form = PasswordChangeForm(request.user, request.POST)
+        form = SnapBoxPasswordChangeForm(request.user, request.POST)
         if form.is_valid():
             with transaction.atomic():
                 user = form.save()
-                user.session_version = uuid.uuid4()
-                user.save(update_fields=["session_version"])
                 UserSession.objects.filter(user=user).exclude(
                     session_version=user.session_version
                 ).delete()

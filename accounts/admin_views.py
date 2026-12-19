@@ -18,7 +18,9 @@ from integrity.services import log_activity
 
 from .admin_mode import end_admin_session
 from .decorators import admin_mode_required
+from .forms import SnapBoxSetPasswordForm
 from .models import Role, User, UserSession
+from .telemetry import collect_request_telemetry
 
 STATUS_FILTERS = (
     ("all", "All"),
@@ -64,8 +66,13 @@ def _can_view_user_control(user):
     return _can_manage_accounts(user) or _can_manage_roles(user)
 
 
+def _target_is_superadmin(account):
+    """Inspect role cache directly so banned/inactive Super Admins stay protected."""
+    return any(r.name == Role.SUPER_ADMIN for r in account._role_cache())
+
+
 def _has_admin_role(account):
-    return account.is_superadmin or any(r.is_admin for r in account._role_cache())
+    return _target_is_superadmin(account) or any(r.is_admin for r in account._role_cache())
 
 
 def _can_act_on_account(actor, target):
@@ -85,7 +92,7 @@ def _can_edit_target_roles(actor, target):
         return False
     if target.is_viewer_only or target.account_status == User.STATUS_PENDING:
         return False
-    if target.is_superadmin and not actor.is_superadmin:
+    if _target_is_superadmin(target) and not actor.is_superadmin:
         return False
     return True
 
@@ -97,13 +104,14 @@ def _acting_role(user, allowed_roles):
 
 
 def _log_account_action(request, account, action, details, allowed_roles):
+    enriched = {**collect_request_telemetry(request), **(details or {})}
     log_activity(
         user=request.user,
         role=_acting_role(request.user, allowed_roles),
         action=action,
         entity="account",
         entity_id=account.pk,
-        details=details,
+        details=enriched,
     )
 
 
@@ -168,7 +176,9 @@ def _user_list(request):
         latest_seen_at=Subquery(latest_seen_subquery),
     )
     status_counts = {
-        User.STATUS_PENDING: base_users.filter(account_status=User.STATUS_PENDING).count(),
+        User.STATUS_PENDING: base_users.filter(
+            account_status=User.STATUS_PENDING, email_verified=True
+        ).count(),
         User.STATUS_BANNED: base_users.filter(account_status=User.STATUS_BANNED).count(),
         User.STATUS_ACTIVE: base_users.filter(
             account_status=User.STATUS_ACTIVE,
@@ -209,7 +219,9 @@ def _user_list(request):
 
     pending_users = []
     if status in ("all", User.STATUS_PENDING):
-        pending_users = list(users.filter(account_status=User.STATUS_PENDING))
+        pending_users = list(
+            users.filter(account_status=User.STATUS_PENDING, email_verified=True)
+        )
         for account in pending_users:
             account.request_age = _request_age(account.created_at, now)
             _attach_presence(
@@ -306,6 +318,17 @@ def _format_activity(action):
         "account.activate": "Account reactivated",
         "account.roles.update": "Roles updated",
         "account.sessions.revoke": "Sessions signed out",
+        "auth.admin_password_reset": "Password reset by admin",
+        "auth.admin_password_set": "Account created by admin",
+        "auth.password_change": "Password changed",
+        "auth.password_reset": "Password reset",
+        "auth.login_lockout": "Login locked out",
+        "admin_mode.lockout": "Admin mode locked out",
+        "auth.legacy_password_detected": "Legacy password flagged for rotation",
+        "auth.signup_requested": "Sign-up verification requested",
+        "auth.signup_verified": "Sign-up email verified",
+        "auth.signup_burst": "Sign-up burst detected",
+        "auth.verification_failed": "Verification failed",
     }
     return labels.get(action, action.replace(".", " ").replace("_", " ").capitalize())
 
@@ -354,7 +377,7 @@ def _save_roles(request, account):
     if account.pk == request.user.pk:
         messages.error(request, "You cannot change your own account roles here.")
         return
-    if account.is_superadmin and not request.user.is_superadmin:
+    if _target_is_superadmin(account) and not request.user.is_superadmin:
         raise PermissionDenied("Only a Super Admin can modify a Super Admin's roles.")
     if account.account_status == User.STATUS_PENDING:
         messages.error(request, "Approve a pending account before assigning roles.")
@@ -442,7 +465,7 @@ def _handle_account_action(request, account):
         _save_roles(request, account)
         return redirect("accounts:admin_user_detail", user_id=account.pk)
 
-    if action in ("approve", "reject", "ban", "activate", "force_sign_out"):
+    if action in ("approve", "reject", "ban", "activate", "force_sign_out", "set_password"):
         if not _can_manage_accounts(request.user):
             raise PermissionDenied("You do not have permission to manage accounts.")
         if account.pk == request.user.pk:
@@ -456,6 +479,9 @@ def _handle_account_action(request, account):
     if action == "approve":
         if account.account_status != User.STATUS_PENDING:
             messages.error(request, "Only pending accounts can be approved.")
+            return redirect("accounts:admin_user_detail", user_id=account.pk)
+        if not account.email_verified:
+            messages.error(request, "This user must verify their email before approval.")
             return redirect("accounts:admin_user_detail", user_id=account.pk)
         with transaction.atomic():
             account.account_status = User.STATUS_ACTIVE
@@ -558,23 +584,32 @@ def _handle_account_action(request, account):
         messages.success(request, "The user's sessions will be signed out.")
         return redirect("accounts:admin_user_detail", user_id=account.pk)
 
+    if action == "set_password":
+        if account.account_status == User.STATUS_PENDING:
+            messages.error(request, "Approve a pending account before resetting its password.")
+            return redirect("accounts:admin_user_detail", user_id=account.pk)
+        password_form = SnapBoxSetPasswordForm(account, request.POST)
+        if not password_form.is_valid():
+            return _render_user_detail(request, account, password_form=password_form)
+        with transaction.atomic():
+            password_form.save()
+            UserSession.objects.filter(user=account).delete()
+            end_admin_session(user=account)
+            _log_account_action(
+                request,
+                account,
+                "auth.admin_password_reset",
+                {},
+                ACCOUNT_ADMIN_ROLES,
+            )
+        messages.success(request, "Password reset. The user's sessions have been signed out.")
+        return redirect("accounts:admin_user_detail", user_id=account.pk)
+
     messages.error(request, "Unknown account action.")
     return redirect("accounts:admin_user_detail", user_id=account.pk)
 
 
-@admin_mode_required
-@require_http_methods(["GET", "POST"])
-def admin_user_detail(request, user_id):
-    if not _can_view_user_control(request.user):
-        raise PermissionDenied("You do not have permission to view user control.")
-    account = get_object_or_404(
-        User.objects.prefetch_related("roles"),
-        pk=user_id,
-    )
-
-    if request.method == "POST":
-        return _handle_account_action(request, account)
-
+def _render_user_detail(request, account, *, password_form=None):
     is_self = account.pk == request.user.pk
     is_pending = account.account_status == User.STATUS_PENDING
     if is_pending:
@@ -619,5 +654,23 @@ def admin_user_detail(request, user_id):
         "active_session_count": _active_session_count(account),
         "recent_activity": recent_activity,
         "activity_href": reverse("integrity:admin_system_activity"),
+        "password_form": password_form if password_form is not None else SnapBoxSetPasswordForm(account),
+        "password_form_open": password_form is not None,
     }
     return render(request, "accounts/admin_user_detail.html", context)
+
+
+@admin_mode_required
+@require_http_methods(["GET", "POST"])
+def admin_user_detail(request, user_id):
+    if not _can_view_user_control(request.user):
+        raise PermissionDenied("You do not have permission to view user control.")
+    account = get_object_or_404(
+        User.objects.prefetch_related("roles"),
+        pk=user_id,
+    )
+
+    if request.method == "POST":
+        return _handle_account_action(request, account)
+
+    return _render_user_detail(request, account)

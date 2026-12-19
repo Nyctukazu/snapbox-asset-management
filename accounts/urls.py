@@ -19,6 +19,8 @@ from .views import (
     profile_update,
     profile_view,
     security_view,
+    signup_verify,
+    signup_verify_resend,
 )
 
 app_name = "accounts"
@@ -34,6 +36,8 @@ urlpatterns = [
     path("admin/users/", admin_users, name="admin_users"),
     path("admin/users/<int:user_id>/", admin_user_detail, name="admin_user_detail"),
     path("register/", SnapBoxRegisterView.as_view(), name="register"),
+    path("register/verify/", signup_verify, name="signup_verify"),
+    path("register/verify/resend/", signup_verify_resend, name="signup_verify_resend"),
     path(
         "terms/",
         login_not_required(TemplateView.as_view(template_name="accounts/terms.html")),

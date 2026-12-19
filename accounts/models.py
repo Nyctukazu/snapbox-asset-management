@@ -99,6 +99,9 @@ class User(AbstractBaseUser):
     )
     # Restricted account: can only view, never holds operational roles.
     is_viewer_only = models.BooleanField(default=False)
+    email_verified = models.BooleanField(default=True, db_index=True)
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    password_rotation_required = models.BooleanField(default=False, db_index=True)
     ban_reason = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -148,13 +151,17 @@ class User(AbstractBaseUser):
 
     # --- role helpers (cached per instance, so one query per request) ---
 
+    @property
+    def is_account_active(self):
+        return bool(self.is_active and self.account_status == self.STATUS_ACTIVE)
+
     def _role_cache(self):
         if not hasattr(self, "_roles_cached"):
             self._roles_cached = list(self.roles.all())
         return self._roles_cached
 
     def has_role(self, *names):
-        if self.is_viewer_only:
+        if not self.is_account_active or self.is_viewer_only:
             return False
         return any(r.name in names for r in self._role_cache())
 
@@ -164,33 +171,37 @@ class User(AbstractBaseUser):
 
     @property
     def can_enter_admin_mode(self):
-        """True if the user holds at least one admin role."""
-        return (
-            self.is_active
-            and self.account_status == self.STATUS_ACTIVE
-            and any(r.is_admin for r in self._role_cache())
-        )
+        """True if the user is active and holds at least one admin role."""
+        if not self.is_account_active:
+            return False
+        return any(r.is_admin for r in self._role_cache())
 
     def has_permission_code(self, code):
+        if not self.is_account_active or self.is_viewer_only:
+            return False
         if self.is_superadmin:
             return True
-        if self.is_viewer_only:
-            return False
         if not hasattr(self, "_perm_codes"):
             self._perm_codes = set(
                 RolePermission.objects.filter(role__in=self._role_cache())
                 .values_list("permission_code", flat=True)
             )
         return code in self._perm_codes
-    
+
     @property
     def is_staff(self):
-        return self.is_superadmin and self.is_active
+        if not self.is_account_active:
+            return False
+        return self.is_superadmin
 
     def has_perm(self, perm, obj=None):
+        if not self.is_account_active:
+            return False
         return self.is_superadmin
 
     def has_module_perms(self, app_label):
+        if not self.is_account_active:
+            return False
         return self.is_superadmin
 
     def anonymize(self):
@@ -202,6 +213,9 @@ class User(AbstractBaseUser):
         self.is_active = False
         self.account_status = self.STATUS_INACTIVE
         self.is_viewer_only = True
+        self.email_verified = False
+        self.email_verified_at = None
+        self.password_rotation_required = False
         self.session_version = uuid.uuid4()
         self.set_unusable_password()
         self.save(
@@ -213,6 +227,9 @@ class User(AbstractBaseUser):
                 "is_active",
                 "account_status",
                 "is_viewer_only",
+                "email_verified",
+                "email_verified_at",
+                "password_rotation_required",
                 "session_version",
                 "password",
             ]
@@ -221,6 +238,7 @@ class User(AbstractBaseUser):
         self.idempotency_keys.all().delete()
         self.tracked_sessions.all().delete()
         self.admin_sessions.all().delete()
+        self.verification_tokens.all().delete()
 
 
 class UserRole(models.Model):
@@ -320,3 +338,61 @@ class AdminSession(models.Model):
         secs_total = self.remaining_seconds(now)
         mins, secs = divmod(secs_total, 60)
         return f"{mins:02d}:{secs:02d}"
+
+
+class VerificationToken(models.Model):
+    """Hashed, scoped, single-use OTP token for signup, password reset, and admin mode."""
+
+    ACTION_SIGNUP = "signup"
+    ACTION_PASSWORD_RESET = "password_reset"
+    ACTION_ADMIN_MODE = "admin_mode"
+    ACTION_CHOICES = [
+        (ACTION_SIGNUP, "Sign-up email verification"),
+        (ACTION_PASSWORD_RESET, "Password reset"),
+        (ACTION_ADMIN_MODE, "Admin mode verification"),
+    ]
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="verification_tokens",
+    )
+    action = models.CharField(
+        max_length=24,
+        choices=ACTION_CHOICES,
+        db_index=True,
+    )
+    token_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    invalidated_at = models.DateTimeField(null=True, blank=True)
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    resend_count = models.PositiveSmallIntegerField(default=0)
+    max_resends = models.PositiveSmallIntegerField(default=3)
+    last_sent_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+    request_metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "verification_tokens"
+        indexes = [
+            models.Index(
+                fields=["user", "action", "expires_at"],
+                name="idx_vertok_user_act_exp",
+            ),
+        ]
+
+    def __str__(self):
+        return f"VerificationToken({self.action}) for user #{self.user_id}"
+
+    def is_expired(self, now=None) -> bool:
+        return (now or timezone.now()) >= self.expires_at
+
+    def is_active(self, now=None) -> bool:
+        return (
+            self.used_at is None
+            and self.invalidated_at is None
+            and not self.is_expired(now)
+            and self.attempt_count < self.max_attempts
+        )
