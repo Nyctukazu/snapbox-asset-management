@@ -87,6 +87,9 @@
       <a class="ad-action" href="{% url 'operations:asset_report_problem' asset.code %}">Report problem</a>
     {% endif %}
 </div>
+{% if checkout_blocked_reason %}
+  <p class="ad-note">{{ checkout_blocked_reason }}</p>
+{% endif %}
 {% if not can_checkout_checkin and not can_verify_asset and not can_report_problem %}
   <p class="ad-note">View-only access. Contact an Inventory Manager or Assignment Officer for asset operations.</p>
 {% endif %}

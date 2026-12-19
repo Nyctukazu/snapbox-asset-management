@@ -91,7 +91,8 @@ class AssetCreateForm(AssetEditForm):
     metadata = forms.JSONField(required=False, widget=forms.HiddenInput, initial=dict)
     status = forms.ChoiceField(
         choices=ASSET_STATUSES,
-        initial="available",
+        required=False,
+        initial="stored",
         widget=forms.HiddenInput,
     )
 

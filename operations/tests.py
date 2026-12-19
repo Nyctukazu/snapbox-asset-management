@@ -1154,3 +1154,115 @@ class OperationsScannerTests(TestCase):
             QRLabel.objects.filter(label_code="MNL-00099", asset=created_asset, revoked_at__isnull=True).exists()
         )
         self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_qr_link_unlink_audit_and_report_problem_drive_asset_status(self):
+        # 1. Start with untagged asset in stored state
+        self.untagged_asset.status = "stored"
+        self.untagged_asset.save(update_fields=["status"])
+
+        # Linking a QR label transitions stored -> available
+        self.client.force_login(self.manager)
+        link_qr = build_qr_payload("MNL-00105", label_kind="batch")
+        link_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "encode",
+                "encode_op": "link",
+                "raw_payload": link_qr,
+                "target_asset_id": self.untagged_asset.pk,
+                "expected_version": self.untagged_asset.version,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(link_resp.status_code, 200)
+        self.untagged_asset.refresh_from_db()
+        self.assertEqual(self.untagged_asset.unit_number, "MNL-00105")
+        self.assertEqual(self.untagged_asset.status, "available")
+
+        # 2. Check out the newly deployed asset, then verify removing QR label is blocked while checked out
+        self.client.force_login(self.officer)
+        out_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": link_qr,
+                "expected_version": self.untagged_asset.version,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(out_resp.status_code, 200)
+        self.untagged_asset.refresh_from_db()
+        self.assertEqual(self.untagged_asset.status, "checked_out")
+
+        self.client.force_login(self.manager)
+        blocked_remove = self.client.post(
+            reverse("operations:asset_label_remove", args=["MNL-00105"])
+        )
+        self.assertEqual(blocked_remove.status_code, 302)
+        self.untagged_asset.refresh_from_db()
+        self.assertEqual(self.untagged_asset.unit_number, "MNL-00105")
+
+        # 3. Check in as good -> available, then remove QR label -> stored
+        self.client.force_login(self.officer)
+        in_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-in",
+                "raw_payload": link_qr,
+                "expected_version": self.untagged_asset.version,
+                "return_condition": "good",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(in_resp.status_code, 200)
+        self.untagged_asset.refresh_from_db()
+        self.assertEqual(self.untagged_asset.status, "available")
+
+        self.client.force_login(self.manager)
+        self.client.post(reverse("operations:asset_label_remove", args=["MNL-00105"]))
+        self.untagged_asset.refresh_from_db()
+        self.assertTrue(self.untagged_asset.unit_number.startswith("AUTO-"))
+        self.assertEqual(self.untagged_asset.status, "stored")
+
+        # 4. Verify audit fail (needs_repair) marks asset unusable
+        asset_qr = build_qr_payload("MNL-00001", label_kind="asset")
+        fail_verify = self._post_json(
+            self.action_url,
+            {
+                "mode": "verify",
+                "raw_payload": asset_qr,
+                "expected_version": self.asset.version,
+                "audit_status": "fail",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(fail_verify.status_code, 200)
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.condition, "needs_repair")
+        self.assertEqual(self.asset.status, "unusable")
+
+        # 5. Report problem with needs_repair marks asset unusable
+        self.client.post(
+            reverse("operations:asset_report_problem", args=[self.asset_two.unit_number]),
+            {"issue": "Loose XLR jack", "condition": "needs_repair"},
+        )
+        self.asset_two.refresh_from_db()
+        self.assertEqual(self.asset_two.condition, "needs_repair")
+        self.assertEqual(self.asset_two.status, "unusable")
+
+        # 6. Scanner check-out rejects needs_repair/unusable asset
+        self.client.force_login(self.officer)
+        co_blocked = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": asset_qr,
+                "expected_version": self.asset.version,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(co_blocked.status_code, 409)
+        self.assertEqual(co_blocked.json()["error"], "custody_state_conflict")
+        self.assertIsNone(ActivityLog.verify_chain())

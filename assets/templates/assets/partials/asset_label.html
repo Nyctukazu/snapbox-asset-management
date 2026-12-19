@@ -5,7 +5,7 @@
   <div><dt>Linked</dt><dd>{% if qr_label_linked_at %}{{ qr_label_linked_at|date:"M j, Y · g:i A" }}{% else %}Not recorded{% endif %}</dd></div>
  </dl>
  <div class="al-actions">
-  {% if can_manage_label and qr_label_linked %}
+  {% if can_manage_label and qr_label_linked and can_remove_label %}
     <form method="post" action="{% url 'operations:asset_label_remove' asset.code %}" onsubmit="return confirm('Remove QR label {{ qr_label_code }} from this asset? The old label will be revoked.');">
       {% csrf_token %}
       <button type="submit" class="al-action-btn al-action-btn--danger">Remove label</button>
@@ -19,7 +19,9 @@
     <button type="button" class="al-action-btn" disabled>Replace label</button>
   {% endif %}
  </div>
- {% if qr_label_linked %}
+ {% if qr_label_linked and can_manage_label and not can_remove_label %}
+   <p class="al-note">Check in the asset before removing its QR label.</p>
+ {% elif qr_label_linked %}
    <p class="al-note">Removing or replacing revokes the old QR label in the audit trail.</p>
  {% else %}
    <p class="al-note">No QR label is currently linked. Use Replace label or scan a blank label in Encode mode.</p>

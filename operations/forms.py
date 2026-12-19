@@ -4,8 +4,8 @@ from custody.models import Holder
 CHECKIN_CONDITIONS = [
     ("good", "Good"),
     ("fair", "Fair"),
-    ("needs_repair", "Needs repair"),
-    ("damaged", "Damaged"),
+    ("needs_repair", "Needs repair (mark unusable)"),
+    ("damaged", "Damaged (mark unusable)"),
 ]
 
 ASSIGNMENT_TYPES = [
@@ -70,7 +70,7 @@ class ReportProblemForm(forms.Form):
     )
     condition = forms.ChoiceField(
         choices=[
-            ("needs_repair", "Needs repair"),
+            ("needs_repair", "Needs repair (mark unusable)"),
             ("damaged", "Damaged (mark unusable)"),
         ],
         initial="needs_repair",

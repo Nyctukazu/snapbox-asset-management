@@ -4,6 +4,7 @@ Other apps (custody, operations) should call these functions inside a
 ``transaction.atomic()`` block instead of mutating Asset rows directly.
 """
 
+import re
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -26,6 +27,75 @@ from .label_services import (
     resolve_labels_for_export,
 )
 from .models import Asset, Category, validate_unit_number
+
+
+UNUSABLE_CONDITIONS = frozenset({"needs_repair", "damaged"})
+_OFFICIAL_QR_CODE_RE = re.compile(r"^[A-Z]{2,6}-\d{1,7}$")
+
+
+def is_official_qr_code(code: str | None) -> bool:
+    """Return True if code matches the branch-prefixed SnapBox QR format (e.g. MNL-00001)."""
+    return bool(code and _OFFICIAL_QR_CODE_RE.fullmatch(code.strip().upper()))
+
+
+def asset_has_active_qr_label(asset) -> bool:
+    """Return True when the asset is deployed with an active (non-revoked) QR label."""
+    if asset is None:
+        return False
+    if asset.pk and hasattr(asset, "qr_labels"):
+        if asset.qr_labels.filter(revoked_at__isnull=True).exists():
+            return True
+    candidate = (asset.unit_number or "").strip().upper()
+    if is_official_qr_code(candidate):
+        if asset.pk and hasattr(asset, "qr_labels"):
+            if asset.qr_labels.filter(
+                label_code__iexact=candidate, revoked_at__isnull=False
+            ).exists():
+                return False
+        return True
+    return False
+
+
+def is_asset_checked_out(asset) -> bool:
+    """Return True if the asset has an active (unreturned) custody assignment."""
+    return bool(
+        asset is not None
+        and asset.pk
+        and hasattr(asset, "assignments")
+        and asset.assignments.filter(returned_at__isnull=True).exists()
+    )
+
+
+def derive_asset_status(
+    *,
+    condition: str | None,
+    has_qr_label: bool,
+    is_checked_out: bool = False,
+) -> str:
+    """Compute canonical Asset.status from custody state, condition, and QR deployment."""
+    if is_checked_out:
+        return "checked_out"
+    if (condition or "").strip().lower() in UNUSABLE_CONDITIONS:
+        return "unusable"
+    if has_qr_label:
+        return "available"
+    return "stored"
+
+
+def sync_asset_status(
+    asset,
+    *,
+    has_qr_label: bool | None = None,
+    is_checked_out: bool | None = None,
+) -> str:
+    """Derive canonical status for an Asset instance using reverse relations for missing flags."""
+    qr_flag = asset_has_active_qr_label(asset) if has_qr_label is None else has_qr_label
+    out_flag = is_asset_checked_out(asset) if is_checked_out is None else is_checked_out
+    return derive_asset_status(
+        condition=asset.condition,
+        has_qr_label=qr_flag,
+        is_checked_out=out_flag,
+    )
 
 
 class AssetNotFoundError(Exception):
@@ -306,6 +376,13 @@ def create_asset_for_label(
     if not cleaned_name:
         raise ValueError("Asset name or model is required.")
 
+    effective_condition = (condition or "good").strip()
+    derived_status = derive_asset_status(
+        condition=effective_condition,
+        has_qr_label=True,
+        is_checked_out=False,
+    )
+
     try:
         with transaction.atomic():
             asset = Asset.objects.create(
@@ -314,8 +391,8 @@ def create_asset_for_label(
                 category=category,
                 model=(model or "").strip() or cleaned_name,
                 serial_number=(serial_number or "").strip() or None,
-                status=(status or "available").strip(),
-                condition=(condition or "good").strip(),
+                status=derived_status,
+                condition=effective_condition,
                 location=(location or "").strip() or None,
                 version=1,
             )
@@ -367,6 +444,10 @@ def edit_asset_details(
         locked.status = status.strip()
         update_fields.append("status")
 
+    locked.status = sync_asset_status(locked)
+    if "status" not in update_fields:
+        update_fields.append("status")
+
     locked.version = locked.version + 1
     locked.save(update_fields=update_fields)
     return locked
@@ -406,6 +487,13 @@ def link_label_to_asset(*, asset_id, label_code, expected_version=None):
         update_fields.append("old_tag_number")
 
     locked.unit_number = normalized_code
+    locked.status = derive_asset_status(
+        condition=locked.condition,
+        has_qr_label=True,
+        is_checked_out=is_asset_checked_out(locked),
+    )
+    if "status" not in update_fields:
+        update_fields.append("status")
     locked.version = locked.version + 1
     try:
         with transaction.atomic():
@@ -427,7 +515,7 @@ def unlink_label_from_asset(*, asset_id, expected_version=None):
             new_code = candidate
             break
 
-    update_fields = ["unit_number", "version"]
+    update_fields = ["unit_number", "status", "version"]
     if (
         previous_code
         and not previous_code.upper().startswith("AUTO-")
@@ -437,6 +525,11 @@ def unlink_label_from_asset(*, asset_id, expected_version=None):
         update_fields.append("old_tag_number")
 
     locked.unit_number = new_code
+    locked.status = derive_asset_status(
+        condition=locked.condition,
+        has_qr_label=False,
+        is_checked_out=is_asset_checked_out(locked),
+    )
     locked.version = locked.version + 1
     locked.save(update_fields=update_fields)
     return locked, previous_code
@@ -465,6 +558,10 @@ def verify_asset(
     if location is not None and location.strip():
         locked.location = location.strip()
         update_fields.append("location")
+
+    locked.status = sync_asset_status(locked)
+    if "status" not in update_fields:
+        update_fields.append("status")
 
     locked.version = locked.version + 1
     locked.save(update_fields=update_fields)

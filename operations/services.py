@@ -464,6 +464,12 @@ def remove_asset_qr_label(*, asset, actor):
     check_mode_permission(actor, "encode")
     now = timezone.now()
     with transaction.atomic():
+        if has_active_assignment(asset.pk, lock=True):
+            raise ScanOperationError(
+                "Cannot remove QR label while this asset is checked out. Check it in first.",
+                status_code=409,
+                code="custody_state_conflict",
+            )
         active_label = (
             QRLabel.objects.select_for_update()
             .filter(asset=asset, revoked_at__isnull=True)

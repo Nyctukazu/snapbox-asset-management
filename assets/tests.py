@@ -1003,3 +1003,103 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
                         self.client.get(reverse("assets:asset_create")).status_code, 403
                     )
 
+    def test_asset_status_derived_from_qr_deployment_and_condition(self):
+        # Create asset without QR code -> stored
+        resp_no_qr = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "name": "Stored Tripod",
+                "category": str(self.category.pk),
+                "condition": "good",
+                "status": "available",
+            },
+        )
+        self.assertEqual(resp_no_qr.status_code, 302)
+        stored_asset = Asset.objects.get(name="Stored Tripod")
+        self.assertTrue(stored_asset.unit_number.startswith("AUTO-"))
+        self.assertEqual(stored_asset.status, "stored")
+
+        # Create asset with QR code and good condition -> available
+        resp_qr = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "unit_number": "MNL-70001",
+                "name": "Deployed Camera",
+                "category": str(self.category.pk),
+                "condition": "good",
+                "status": "stored",
+            },
+        )
+        self.assertEqual(resp_qr.status_code, 302)
+        deployed_asset = Asset.objects.get(unit_number="MNL-70001")
+        self.assertEqual(deployed_asset.status, "available")
+
+        # Create asset with needs_repair -> unusable (even with QR code)
+        resp_repair = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "unit_number": "MNL-70002",
+                "name": "Broken Lens",
+                "category": str(self.category.pk),
+                "condition": "needs_repair",
+            },
+        )
+        self.assertEqual(resp_repair.status_code, 302)
+        repair_asset = Asset.objects.get(unit_number="MNL-70002")
+        self.assertEqual(repair_asset.status, "unusable")
+
+        # Edit condition to damaged -> unusable; back to good -> available (with QR) / stored (without QR)
+        edit_url = reverse("assets:asset_edit", args=[deployed_asset.unit_number])
+        self.client.post(
+            edit_url,
+            {
+                "name": deployed_asset.name,
+                "category": str(self.category.pk),
+                "condition": "damaged",
+            },
+        )
+        deployed_asset.refresh_from_db()
+        self.assertEqual(deployed_asset.status, "unusable")
+
+        self.client.post(
+            edit_url,
+            {
+                "name": deployed_asset.name,
+                "category": str(self.category.pk),
+                "condition": "good",
+            },
+        )
+        deployed_asset.refresh_from_db()
+        self.assertEqual(deployed_asset.status, "available")
+
+        # Asset detail hides Check out for stored & unusable assets for Assignment Officers
+        officer = get_user_model().objects.create_user(
+            email="officer-status-check@example.com",
+            password="Strong!Password2026",
+            first_name="Assign",
+            last_name="Check",
+        )
+        officer_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
+        UserRole.objects.create(user=officer, role=officer_role)
+        self.client.force_login(officer)
+
+        stored_detail = self.client.get(
+            reverse("assets:asset_detail", args=[stored_asset.unit_number])
+        )
+        self.assertContains(stored_detail, "Stored asset (no QR label)")
+        self.assertFalse(stored_detail.context["can_checkout_checkin"])
+        self.assertNotContains(stored_detail, "ad-action--primary")
+
+        unusable_detail = self.client.get(
+            reverse("assets:asset_detail", args=[repair_asset.unit_number])
+        )
+        self.assertContains(unusable_detail, "Unusable asset")
+        self.assertFalse(unusable_detail.context["can_checkout_checkin"])
+        self.assertNotContains(unusable_detail, "ad-action--primary")
+
+        available_detail = self.client.get(
+            reverse("assets:asset_detail", args=[deployed_asset.unit_number])
+        )
+        self.assertTrue(available_detail.context["can_checkout_checkin"])
+        self.assertContains(available_detail, "ad-action--primary")
+

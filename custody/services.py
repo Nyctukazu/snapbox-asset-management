@@ -6,7 +6,12 @@ All functions assume the caller has opened ``transaction.atomic()``.
 from django.utils import timezone
 
 from accounts.models import Role
-from assets.services import lock_asset_for_update
+from assets.services import (
+    UNUSABLE_CONDITIONS,
+    asset_has_active_qr_label,
+    derive_asset_status,
+    lock_asset_for_update,
+)
 
 from .models import Assignment
 
@@ -56,13 +61,17 @@ def checkout_asset(
         asset=locked, returned_at__isnull=True
     ).exists():
         raise CustodyStateError("This asset is already checked out.")
+    if not asset_has_active_qr_label(locked):
+        raise CustodyStateError(
+            "This asset has no QR label (stored) and cannot be checked out until a QR label is linked."
+        )
     if locked.status in ("unusable", "stored"):
         raise CustodyStateError(
             f"This asset is marked '{locked.status.replace('_', ' ')}' and cannot be checked out."
         )
-    if locked.condition == "damaged":
+    if (locked.condition or "").strip().lower() in UNUSABLE_CONDITIONS:
         raise CustodyStateError(
-            "This asset is damaged and cannot be checked out until repaired."
+            "This asset needs repair or is damaged (unusable) and cannot be checked out until repaired."
         )
 
     assignment = Assignment.objects.create(
@@ -106,7 +115,11 @@ def checkin_asset(
     active.save(update_fields=["returned_at", "return_condition", "notes"])
 
     locked.condition = return_condition
-    locked.status = "unusable" if return_condition == "damaged" else "available"
+    locked.status = derive_asset_status(
+        condition=return_condition,
+        has_qr_label=asset_has_active_qr_label(locked),
+        is_checked_out=False,
+    )
     locked.version = locked.version + 1
     locked.save(update_fields=["status", "condition", "version"])
     return locked, active

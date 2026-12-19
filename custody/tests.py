@@ -232,6 +232,8 @@ class CustodianListAndCreateTests(TestCase):
         self.assertEqual(assignment.holder_id, alice.pk)
 
     def test_checkout_blocks_unusable_stored_and_damaged_assets(self):
+        from custody.services import checkin_asset
+
         holder = Holder.objects.create(
             first_name="Bob",
             last_name="Builder",
@@ -240,18 +242,58 @@ class CustodianListAndCreateTests(TestCase):
             ministry="Ops",
         )
         category = Category.objects.create(name="Tools")
-        for idx, (status, condition) in enumerate(
-            [("unusable", "good"), ("stored", "good"), ("available", "damaged")]
+        for idx, (code, status, condition) in enumerate(
+            [
+                ("BLK-0", "unusable", "good"),
+                ("BLK-1", "stored", "good"),
+                ("BLK-2", "available", "damaged"),
+                ("BLK-3", "available", "needs_repair"),
+                ("AUTO-9999999999", "available", "good"),
+            ]
         ):
             asset = Asset.objects.create(
-                unit_number=f"BLK-{idx}",
+                unit_number=code,
                 category=category,
-                model="Test Tool",
+                model=f"Test Tool {idx}",
                 status=status,
                 condition=condition,
             )
             with self.assertRaises(CustodyStateError):
                 checkout_asset(asset_id=asset.pk, holder=holder, assigned_by=self.user)
+
+        # Deployed QR asset in good condition checks out and returns unusable on needs_repair/damaged
+        ok_asset = Asset.objects.create(
+            unit_number="MNL-90001",
+            category=category,
+            model="Good Drill",
+            status="available",
+            condition="good",
+        )
+        checkout_asset(asset_id=ok_asset.pk, holder=holder, assigned_by=self.user)
+        ok_asset.refresh_from_db()
+        self.assertEqual(ok_asset.status, "checked_out")
+
+        checkin_asset(asset_id=ok_asset.pk, return_condition="needs_repair")
+        ok_asset.refresh_from_db()
+        self.assertEqual(ok_asset.status, "unusable")
+        self.assertEqual(ok_asset.condition, "needs_repair")
+
+        with self.assertRaises(CustodyStateError):
+            checkout_asset(asset_id=ok_asset.pk, holder=holder, assigned_by=self.user)
+
+        # Repaired asset with active QR can be checked out again and returned good -> available
+        ok_asset.condition = "good"
+        ok_asset.status = "available"
+        ok_asset.save(update_fields=["condition", "status"])
+        checkout_asset(asset_id=ok_asset.pk, holder=holder, assigned_by=self.user)
+        checkin_asset(asset_id=ok_asset.pk, return_condition="good")
+        ok_asset.refresh_from_db()
+        self.assertEqual(ok_asset.status, "available")
+
+        checkout_asset(asset_id=ok_asset.pk, holder=holder, assigned_by=self.user)
+        checkin_asset(asset_id=ok_asset.pk, return_condition="damaged")
+        ok_asset.refresh_from_db()
+        self.assertEqual(ok_asset.status, "unusable")
 
     def test_web_custodian_add_and_edit_log_activity_without_pii(self):
         self.client.post(

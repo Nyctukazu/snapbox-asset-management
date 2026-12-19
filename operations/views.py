@@ -17,6 +17,7 @@ from assets.services import (
     AssetAlreadyExistsError,
     list_categories,
     search_linkable_assets,
+    sync_asset_status,
     verify_asset,
 )
 from custody.models import Assignment, Holder
@@ -502,10 +503,8 @@ def asset_report_problem(request, code):
                 issue=issue,
             )
             locked.condition = condition
-            update_fields = ["condition", "version"]
-            if condition == "damaged" and locked.status != "checked_out":
-                locked.status = "unusable"
-                update_fields.append("status")
+            update_fields = ["condition", "status", "version"]
+            locked.status = sync_asset_status(locked)
             locked.version = F("version") + 1
             locked.save(update_fields=update_fields)
 

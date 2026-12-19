@@ -20,13 +20,18 @@ from django.shortcuts import render, get_object_or_404
 from django.http import FileResponse, Http404, JsonResponse
 import json
 from .services import (
+    UNUSABLE_CONDITIONS,
     CategoryAlreadyExistsError,
     CategoryInUseError,
     CategoryNotFoundError,
     CategoryValidationError,
+    asset_has_active_qr_label,
     create_category,
     delete_category,
+    derive_asset_status,
+    is_official_qr_code,
     list_categories_with_counts,
+    sync_asset_status,
     update_category,
 )
 from django.urls import NoReverseMatch, reverse
@@ -347,6 +352,12 @@ def asset_create(request):
             if demo
             else Asset.objects.filter(unit_number__iexact=code, is_archived=False).exists()
         )
+        has_qr_label = is_official_qr_code(code)
+        derived_status = derive_asset_status(
+            condition=data["condition"],
+            has_qr_label=has_qr_label,
+            is_checked_out=False,
+        )
         if demo and data["photo"]:
             form.add_error("photo", "Photo uploads are not saved in preview mode.")
         elif duplicate:
@@ -358,7 +369,7 @@ def asset_create(request):
                 "name": data["name"].strip() or data["model"].strip(),
                 "model": data["model"].strip(),
                 "category": data["category"],
-                "status": data["status"],
+                "status": derived_status,
                 "condition": data["condition"],
                 "location": data["location"].strip(),
                 "serial_number": data["serial_number"].strip(),
@@ -377,7 +388,7 @@ def asset_create(request):
                         name=data["name"].strip() or data["model"].strip(),
                         model=data["model"].strip() or None,
                         category_id=int(data["category"]),
-                        status=data["status"],
+                        status=derived_status,
                         condition=data["condition"] or None,
                         photo=data["photo"] or None,
                         metadata=data["metadata"],
@@ -459,12 +470,35 @@ def asset_detail(request, code):
         })
 
     is_real_asset = db_asset is not None
-    can_checkout_checkin = (
+    has_custody_role = (
         is_real_asset
-        and request.user.is_active
+        and request.user.is_account_active
         and not request.user.is_viewer_only
         and (request.user.is_superadmin or request.user.has_role(Role.ASSIGNMENT_OFFICER))
     )
+    is_checked_out = asset.get("current") is not None
+    has_qr_label = asset_has_active_qr_label(db_asset) if is_real_asset else False
+    is_unusable = (
+        is_real_asset
+        and (
+            (db_asset.condition or "").strip().lower() in UNUSABLE_CONDITIONS
+            or db_asset.status == "unusable"
+        )
+    )
+    can_checkout_checkin = has_custody_role and (
+        is_checked_out
+        or (has_qr_label and not is_unusable and db_asset.status == "available")
+    )
+    checkout_blocked_reason = ""
+    if has_custody_role and not is_checked_out and not can_checkout_checkin:
+        if is_unusable:
+            checkout_blocked_reason = (
+                "Unusable asset (needs repair or damaged). Repair it before checking out."
+            )
+        elif not has_qr_label or db_asset.status == "stored":
+            checkout_blocked_reason = (
+                "Stored asset (no QR label). Link a QR label before checking out."
+            )
     can_verify_asset = (
         is_real_asset
         and request.user.is_account_active
@@ -483,8 +517,10 @@ def asset_detail(request, code):
         "active_nav": "inventory",
         "can_edit_asset": can_edit_asset(request),
         "can_checkout_checkin": can_checkout_checkin,
+        "checkout_blocked_reason": checkout_blocked_reason,
         "can_verify_asset": can_verify_asset,
         "can_manage_label": can_verify_asset,
+        "can_remove_label": can_verify_asset and not is_checked_out,
         "can_report_problem": can_report_problem,
         "tabs": tabs,
         "tab": tab,
@@ -580,6 +616,7 @@ def asset_edit(request, code):
                 locked.location = data["location"]
                 locked.condition = data["condition"]
                 locked.warranty_expiry = data["warranty_expiry"]
+                locked.status = sync_asset_status(locked)
                 update_fields = [
                     "name",
                     "model",
@@ -588,6 +625,7 @@ def asset_edit(request, code):
                     "old_tag_number",
                     "location",
                     "condition",
+                    "status",
                     "warranty_expiry",
                     "version",
                 ]
