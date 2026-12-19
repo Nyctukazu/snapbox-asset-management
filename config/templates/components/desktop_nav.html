@@ -1,16 +1,16 @@
 {% load static %}
 <header class="desktop-nav" aria-label="Primary navigation">
   <div class="desktop-nav__inner">
-    <a href="{% url 'core:home' %}" class="desktop-nav__brand">
-      <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="desktop-nav__logo" width="32" height="32">
-      <span class="desktop-nav__brand-text">SnapBOX</span>
-    </a>
-
     <button type="button" class="nav-menu-btn" id="nav-menu-btn"
             aria-label="Expand navigation menu"
             aria-controls="activity-menu-drawer" aria-expanded="false">
       <span></span><span></span><span></span>
     </button>
+
+    <a href="{% url 'core:home' %}" class="desktop-nav__brand">
+      <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="desktop-nav__logo" width="32" height="32">
+      <span class="desktop-nav__brand-text">SnapBOX</span>
+    </a>
 
     <nav class="desktop-nav__tabs" aria-label="Main pages">
       <a href="{% url 'core:home' %}"
@@ -95,12 +95,72 @@
       </div>
 
       {% if user.is_authenticated %}
-      <div class="nav-user">
-        <span class="avatar-circle" aria-hidden="true">{{ user.initials }}</span>
-        <span class="nav-user__meta">
-          <span class="nav-user__name">{{ user.full_name|default:user.email }}</span>
-          <span class="nav-user__email">{{ user.email }}</span>
-        </span>
+      <div class="nav-user-wrap">
+        <button type="button" class="nav-user" id="user-menu-toggle-btn"
+                aria-label="Account settings menu"
+                aria-haspopup="true" aria-expanded="false" aria-controls="user-popover">
+          <span class="avatar-circle" aria-hidden="true">
+            {% if user.avatar %}
+              <img src="{{ user.avatar.url }}" alt="">
+            {% else %}
+              {{ user.initials }}
+            {% endif %}
+          </span>
+          <span class="nav-user__meta">
+            <span class="nav-user__name">{{ user.full_name|default:user.email }}</span>
+            <span class="nav-user__email">{{ menu_primary_role|default:user.email }}</span>
+          </span>
+          <svg class="nav-user__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+
+        <div class="user-popover" id="user-popover" role="menu" hidden>
+          <div class="user-popover__head">
+            <strong class="user-popover__name">{{ user.full_name|default:user.email }}</strong>
+            <span class="user-popover__email">{{ user.email }}</span>
+            {% if menu_primary_role %}
+              <span class="user-popover__role">{{ menu_primary_role }}</span>
+            {% endif %}
+          </div>
+          <div class="user-popover__list">
+            <a href="#manage-profile" class="user-popover__item" role="menuitem" data-inline-panel-target="inline-profile-panel">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"/>
+              </svg>
+              <span>Manage Profile</span>
+            </a>
+            <a href="#security" class="user-popover__item" role="menuitem" data-inline-panel-target="inline-security-panel">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="11" width="14" height="10" rx="2"/>
+                <path d="M8 11V8a4 4 0 1 1 8 0v3"/>
+              </svg>
+              <span>Change Password</span>
+            </a>
+            <a href="#notifications" class="user-popover__item" role="menuitem" data-inline-panel-target="inline-notifications-panel">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+              </svg>
+              <span>Notification Settings</span>
+            </a>
+          </div>
+          <div class="user-popover__foot">
+            <form method="post" action="{% url 'accounts:logout' %}" class="user-popover__logout">
+              {% csrf_token %}
+              <button type="submit" class="user-popover__signout" role="menuitem">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                  <polyline points="16 17 21 12 16 7"/>
+                  <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+                <span>Sign Out</span>
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
       {% endif %}
     </div>

@@ -1,18 +1,21 @@
-<div class="input-field {% if focused %}input-field--focused{% endif %}">
+<div class="input-field{% if focused %} input-field--focused{% endif %}{% if error %} input-field--error{% endif %}">
+  {% if label %}
+    <label class="input-field__label" for="id_{{ name }}">{{ label }}</label>
+  {% endif %}
   <div class="input-field__inner">
     {% if icon == "email" %}
-      <svg class="input-field__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M4 6h16v12H4V6zm0 0l8 6 8-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <svg class="input-field__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 6h16v12H4V6zm0 0l8 6 8-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     {% elif icon == "password" %}
-      <svg class="input-field__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M8 11V8a4 4 0 118 0v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <svg class="input-field__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M8 11V8a4 4 0 118 0v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
     {% elif icon == "person" %}
-      <svg class="input-field__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M5 19c0-3.5 3-6 7-6s7 2.5 7 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <svg class="input-field__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M5 19c0-3.5 3-6 7-6s7 2.5 7 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
     {% endif %}
 
@@ -22,17 +25,26 @@
       id="id_{{ name }}"
       class="input-field__control"
       placeholder="{{ placeholder }}"
+      value="{{ value|default:'' }}"
       autocomplete="{{ autocomplete|default:'' }}"
+      {% if error %}aria-invalid="true" aria-describedby="err_{{ name }}"{% endif %}
       {% if required %}required{% endif %}
     >
 
     {% if show_toggle %}
-      <button type="button" class="input-field__toggle" aria-label="Show password" data-toggle-password>
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" stroke="currentColor" stroke-width="1.5"/>
-          <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.5"/>
+      <button type="button" class="input-field__toggle" aria-label="Show password" aria-pressed="false" data-toggle-password>
+        <svg class="pw-eye" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <g class="pw-eye__body">
+            <path class="pw-eye__lid" d="M2.25 12S5.75 5.5 12 5.5 21.75 12 21.75 12 18.25 18.5 12 18.5 2.25 12 2.25 12Z" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle class="pw-eye__pupil" cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.75"/>
+          </g>
+          <line class="pw-eye__slash-mask" x1="3.5" y1="3.5" x2="20.5" y2="20.5" stroke-width="3.6" stroke-linecap="round"/>
+          <line class="pw-eye__slash" x1="3.5" y1="3.5" x2="20.5" y2="20.5" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
         </svg>
       </button>
     {% endif %}
   </div>
+  {% if error %}
+    <p class="input-field__error" id="err_{{ name }}" role="alert">{{ error }}</p>
+  {% endif %}
 </div>

@@ -6,11 +6,28 @@
 
   const $ = (sel, root = document) => root.querySelector(sel);
 
-  /* ---------- Notification popover ---------- */
+  /* ---------- Notification & User Profile popovers ---------- */
   function setNotif(open) {
     const btn = $("#notif-toggle-btn");
     const pop = $("#notif-popover");
     if (!btn || !pop) return;
+    if (open) setUserMenu(false);
+    pop.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+  }
+
+  function setUserMenu(open) {
+    const btn = $("#user-menu-toggle-btn");
+    const pop = $("#user-popover");
+    if (!btn || !pop) return;
+    if (open) {
+      const notifBtn = $("#notif-toggle-btn");
+      const notifPop = $("#notif-popover");
+      if (notifBtn && notifPop) {
+        notifPop.hidden = true;
+        notifBtn.setAttribute("aria-expanded", "false");
+      }
+    }
     pop.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
   }
@@ -110,8 +127,21 @@
       return;
     }
 
-    // Click outside the popover closes it
+    // User profile popover toggle
+    if (t.closest("#user-menu-toggle-btn")) {
+      const pop = $("#user-popover");
+      setUserMenu(pop ? pop.hidden : false);
+      return;
+    }
+
+    // Close user popover after clicking an item inside it
+    if (t.closest(".user-popover__item")) {
+      setUserMenu(false);
+    }
+
+    // Click outside the popovers closes them
     if (!t.closest("#notif-popover")) setNotif(false);
+    if (!t.closest("#user-popover")) setUserMenu(false);
 
     // Drawer open / close
     const menuButton = t.closest("#nav-menu-btn, #menu-drawer-open");
@@ -135,6 +165,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       setNotif(false);
+      setUserMenu(false);
       const drawer = $("#activity-menu-drawer");
       if (drawer && desktopSidebar.matches && drawer.classList.contains("is-expanded")) {
         setDrawer(false);
@@ -159,6 +190,7 @@
   /* ---------- Changing primary input: don't leave overlays open ---------- */
   window.matchMedia("(hover: none) and (pointer: coarse)").addEventListener("change", function () {
     setNotif(false);
+    setUserMenu(false);
   });
 })();
 
@@ -171,3 +203,125 @@ document.addEventListener("click", (event) => {
   });
   link.classList.add("is-active");
 });
+
+/* ---------- SnapBox Splash Dissolve & >200ms Slow-Request Loader ---------- */
+(function () {
+  "use strict";
+
+  const loader = document.getElementById("sb-loader");
+  if (!loader) return;
+
+  let delayTimer = null;
+  let fadeTimer = null;
+  let failsafeTimer = null;
+
+  function clearTimers() {
+    if (delayTimer) {
+      window.clearTimeout(delayTimer);
+      delayTimer = null;
+    }
+    if (fadeTimer) {
+      window.clearTimeout(fadeTimer);
+      fadeTimer = null;
+    }
+    if (failsafeTimer) {
+      window.clearTimeout(failsafeTimer);
+      failsafeTimer = null;
+    }
+  }
+
+  function hideLoader() {
+    clearTimers();
+    document.documentElement.classList.remove("snapbox-splash-active");
+    loader.classList.remove("is-visible", "is-fading");
+    loader.hidden = true;
+  }
+
+  function scheduleShow() {
+    clearTimers();
+    delayTimer = window.setTimeout(() => {
+      loader.hidden = false;
+      loader.classList.remove("is-fading");
+      loader.classList.add("is-visible");
+      failsafeTimer = window.setTimeout(hideLoader, 10000);
+    }, 200);
+  }
+
+  // One-time non-blocking session splash dissolve (0ms delay on page render)
+  if (document.documentElement.classList.contains("snapbox-splash-active")) {
+    try {
+      sessionStorage.setItem("snapbox.splash.seen", "1");
+    } catch (error) {
+      // Ignore storage failures in private mode
+    }
+    loader.hidden = false;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        document.documentElement.classList.remove("snapbox-splash-active");
+        loader.classList.add("is-fading");
+        fadeTimer = window.setTimeout(hideLoader, 380);
+      });
+    });
+  }
+
+  // Show only for slow HTMX requests (>200ms)
+  document.addEventListener("htmx:beforeRequest", scheduleShow);
+  document.addEventListener("htmx:afterRequest", hideLoader);
+  document.addEventListener("htmx:responseError", hideLoader);
+  document.addEventListener("htmx:sendError", hideLoader);
+  document.addEventListener("htmx:abort", hideLoader);
+
+  // Show only for slow full-page form submissions (>200ms)
+  document.addEventListener("submit", (e) => {
+    if (e.defaultPrevented) return;
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if (form.target === "_blank" || form.hasAttribute("data-no-loader")) return;
+    if (form.hasAttribute("hx-get") || form.hasAttribute("hx-post")) return;
+    scheduleShow();
+  });
+
+  // Show only for slow same-origin link navigations (>200ms)
+  document.addEventListener("click", (e) => {
+    if (
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey
+    ) {
+      return;
+    }
+    const link = e.target.closest("a[href]");
+    if (!link) return;
+    if (
+      link.target === "_blank" ||
+      link.hasAttribute("download") ||
+      link.hasAttribute("data-inline-panel-target") ||
+      link.hasAttribute("data-no-loader") ||
+      link.hasAttribute("hx-get") ||
+      link.hasAttribute("hx-post")
+    ) {
+      return;
+    }
+    const rawHref = link.getAttribute("href") || "";
+    if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:")) {
+      return;
+    }
+    let url;
+    try {
+      url = new URL(link.href, window.location.origin);
+    } catch (error) {
+      return;
+    }
+    if (url.origin !== window.location.origin) return;
+    if (url.searchParams.get("export") === "csv" || url.pathname.indexOf("/labels/pdf") !== -1) {
+      return;
+    }
+    scheduleShow();
+  });
+
+  // Clear immediately when returning via browser Back/Forward cache
+  window.addEventListener("pageshow", hideLoader);
+})();

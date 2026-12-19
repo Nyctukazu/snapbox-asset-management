@@ -2,54 +2,61 @@
 {% load static %}
 
 {% block title %}Login{% endblock %}
+{% block body_class %}auth-body{% endblock %}
 
 {% block page_css %}
   <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
 {% endblock %}
 
 {% block header %}{% endblock %}
+{% block menu_drawer %}{% endblock %}
+{% block bottom_nav %}{% endblock %}
 {% block footer %}{% endblock %}
 
 {% block content %}
 <div class="auth-page">
-    {% include "accounts/partials/auth_brand.html" %}
+  {% include "accounts/partials/auth_brand.html" with brand_mode="login" %}
 
-    <div class="auth-card">
-        <div class="auth-card__header">
-        <h1 class="auth-card__title">Welcome Back</h1>
-        <p class="auth-card__subtitle">Login to continue to your account</p>
-        </div>
-
-        {% for message in messages %}
-            <p class="auth-card__message" role="status">{{ message }}</p>
-        {% endfor %}
-
-        <form method="post" class="auth-form" novalidate>
-        {% csrf_token %}
-
-            {% if form.non_field_errors %}
-                <p class="auth-error" role="alert">{{ form.non_field_errors.0 }}</p>
-            {% endif %}
-
-        <input type="hidden" name="next" value="{{ next }}">
-
-        {% include "accounts/partials/input_field.html" with name="username" type="email" placeholder="Email" icon="email" autocomplete="email" %}
-
-        {% include "accounts/partials/input_field.html" with name="password" type="password" placeholder="Password" icon="password" autocomplete="current-password" show_toggle=True %}
-
-        <div class="auth-form__forgot">
-            <a href="{% url 'accounts:password_reset' %}" class="auth-link">Forgot Password?</a>
-        </div>
-
-        <button type="submit" class="btn btn--primary btn--full">
-            Log In
-        </button>
-        </form>
-
-        <div class="auth-card__footer">
-        <span class="auth-card__footer-text">Don’t have an account?</span>
-        <a href="{% url 'accounts:register' %}" class="auth-link">Sign Up</a>
-        </div>
+  <div class="auth-card">
+    <div class="auth-card__header">
+      <h1 class="auth-card__title">Welcome back</h1>
+      <p class="auth-card__subtitle">Sign in with your SnapBox email and password</p>
     </div>
+
+    {% for message in messages %}
+      <p class="auth-card__message" role="status">{{ message }}</p>
+    {% endfor %}
+
+    <form method="post" class="auth-form" novalidate>
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+        <p class="auth-error" role="alert">{{ form.non_field_errors.0 }}</p>
+      {% endif %}
+
+      <input type="hidden" name="next" value="{{ next }}">
+
+      {% include "accounts/partials/input_field.html" with name="username" type="email" label="Email address" placeholder="name@example.com" icon="email" autocomplete="email" value=form.username.value error=form.username.errors.0 required=True %}
+
+      {% include "accounts/partials/input_field.html" with name="password" type="password" label="Password" placeholder="Enter your password" icon="password" autocomplete="current-password" show_toggle=True error=form.password.errors.0 required=True %}
+
+      <div class="auth-form__forgot">
+        <a href="{% url 'accounts:password_reset' %}" class="auth-link">Forgot Password?</a>
+      </div>
+
+      <button type="submit" class="btn btn--primary btn--full">
+        Log In
+      </button>
+    </form>
+
+    <div class="auth-card__footer">
+      <span class="auth-card__footer-text">Don&rsquo;t have an account?</span>
+      <a href="{% url 'accounts:register' %}" class="auth-link">Sign Up</a>
+    </div>
+  </div>
 </div>
+{% endblock %}
+
+{% block page_js %}
+  <script src="{% static 'accounts/js/auth.js' %}" defer></script>
 {% endblock %}

@@ -2,17 +2,20 @@
 {% load static %}
 
 {% block title %}Terms & Conditions{% endblock %}
+{% block body_class %}auth-body{% endblock %}
 
 {% block page_css %}
   <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
 {% endblock %}
 
 {% block header %}{% endblock %}
+{% block menu_drawer %}{% endblock %}
+{% block bottom_nav %}{% endblock %}
 {% block footer %}{% endblock %}
 
 {% block content %}
 <div class="auth-page">
-  {% include "accounts/partials/auth_brand.html" %}
+  {% include "accounts/partials/auth_brand.html" with brand_mode="register" %}
 
   <div class="auth-card auth-card--terms">
     <div class="auth-card__header">
@@ -30,7 +33,7 @@
         <h2>1. ABOUT SNAPBOX</h2>
         <p>
           SnapBox helps the church track and manage its assets using QR labels.
-          It is run by the church’s IT support team. This version is a
+          It is run by the church&rsquo;s IT support team. This version is a
           capstone prototype made by students of PUP IT.
         </p>
       </section>
@@ -38,7 +41,7 @@
       <section class="terms-section">
         <h2>2. WHO CAN USE SNAPBOX</h2>
         <p>
-          Only people with an account by an administrator may use SnapBox.
+          Only people with an account approved by an administrator may use SnapBox.
           Your account is yours alone. Do not share your login with anyone.
         </p>
       </section>
@@ -65,7 +68,7 @@
       <form method="post" action="{% url 'accounts:accept_terms' %}">
         {% csrf_token %}
         <button type="submit" name="action" value="accept" class="btn btn--primary btn--full">
-          Accept
+          Accept &amp; Continue
         </button>
       </form>
       <a href="{% url 'accounts:register' %}" class="btn btn--ghost btn--full">

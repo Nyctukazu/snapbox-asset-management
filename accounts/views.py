@@ -595,7 +595,7 @@ def password_reset_request(request):
         return render(
             request,
             "accounts/password_reset_request.html",
-            {"error": "Too many password reset requests. Please try again later."},
+            {"error": "Too many password reset requests. Please try again later.", "email": email},
             status=429,
         )
 
@@ -603,7 +603,7 @@ def password_reset_request(request):
         return render(
             request,
             "accounts/password_reset_request.html",
-            {"error": "Enter your email address."},
+            {"error": "Enter your email address.", "email": email},
         )
 
     record_attempt(
@@ -637,7 +637,7 @@ def password_reset_request(request):
             return render(
                 request,
                 "accounts/password_reset_request.html",
-                {"error": "We could not send your verification email. Please try again later."},
+                {"error": "We could not send your verification email. Please try again later.", "email": email},
                 status=503,
             )
         request.session[PWD_RESET_USER_ID] = user.pk

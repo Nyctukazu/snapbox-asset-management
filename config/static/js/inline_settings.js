@@ -12,6 +12,12 @@
       panel.hidden = !match;
       if (match) panel.scrollTop = 0;
     });
+    document.querySelectorAll(".user-menu__link").forEach((link) => {
+      link.classList.toggle(
+        "is-active",
+        link.getAttribute("data-inline-panel-target") === targetId
+      );
+    });
     if (targetId === "inline-labels-panel") {
       document.dispatchEvent(new CustomEvent("snapbox:inline-labels-open"));
     }

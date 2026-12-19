@@ -2,24 +2,27 @@
 {% load static %}
 
 {% block title %}{{ title|default:"Success" }}{% endblock %}
+{% block body_class %}auth-body{% endblock %}
 
 {% block page_css %}
   <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
 {% endblock %}
 
 {% block header %}{% endblock %}
+{% block menu_drawer %}{% endblock %}
+{% block bottom_nav %}{% endblock %}
 {% block footer %}{% endblock %}
 
 {% block content %}
 <div class="auth-page">
-  {% include "accounts/partials/auth_brand.html" %}
+  {% include "accounts/partials/auth_brand.html" with brand_mode="reset" %}
 
   <div class="auth-card auth-card--success">
     <div class="success-badge {% if status == 'error' %}success-badge--error{% endif %}">
       {% if status == 'error' %}
         <span class="success-badge__icon">!</span>
       {% else %}
-        <span class="success-badge__icon">✓</span>
+        <span class="success-badge__icon">&#10003;</span>
       {% endif %}
     </div>
 

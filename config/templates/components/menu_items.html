@@ -18,16 +18,13 @@
       <ul class="user-menu__list">
         <li>
           <a class="user-menu__link{% if active_nav == 'profile' %} is-active{% endif %}"
-             href="{{ u_profile|default:'#manage-profile' }}"
+             href="#manage-profile"
              data-inline-panel-target="inline-profile-panel"
              title="Manage Profile">
-            <span class="user-menu__icon user-menu__icon--badge" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
-                <circle cx="13" cy="13" r="12" fill="#F4A261"/>
-                <rect x="8.5" y="8.5" width="3.6" height="3.6" rx="0.8" stroke="#FFF8F3" stroke-width="1.3"/>
-                <rect x="13.9" y="8.5" width="3.6" height="3.6" rx="0.8" stroke="#FFF8F3" stroke-width="1.3"/>
-                <rect x="8.5" y="13.9" width="3.6" height="3.6" rx="0.8" stroke="#FFF8F3" stroke-width="1.3"/>
-                <path d="M13.9 15.7H17.5M15.7 13.9V17.5" stroke="#FFF8F3" stroke-width="1.3" stroke-linecap="round"/>
+            <span class="user-menu__icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"/>
               </svg>
             </span>
             <span class="user-menu__copy">
@@ -219,37 +216,37 @@
     </section>
     {% endif %}
 
-    <div class="user-menu__actions">
-      {% if user.is_authenticated %}
-      <form method="post" action="{{ u_logout|default:'#' }}" class="user-menu__logout">
-        {% csrf_token %}
-        <button type="submit" class="user-menu__signout" title="Sign Out">
-          {% include "core/partials/icon.html" with name="logout" size=20 %}
-          <span>SIGN OUT</span>
-        </button>
-      </form>
-      {% endif %}
-      <p class="user-menu__version">Version {{ app_version|default:"1.0.0" }}</p>
-    </div>
   </div>
 
   {% if user.is_authenticated %}
-  <a href="{{ u_profile|default:'#manage-profile' }}"
-     data-inline-panel-target="inline-profile-panel"
-     class="user-menu__profile"
-     title="Manage Profile">
-    <div class="user-menu__avatar" aria-hidden="true">
-      {% if user.avatar %}
-        <img src="{{ user.avatar.url }}" alt="">
-      {% else %}
-        {{ user.initials }}
-      {% endif %}
-    </div>
-    <div class="user-menu__identity">
-      <p class="user-menu__name">{{ user.full_name|default:user.email }}</p>
-      <p class="user-menu__email">{{ user.email }}</p>
-    </div>
-  </a>
+  <div class="user-menu__footer">
+    <a href="#manage-profile"
+       data-inline-panel-target="inline-profile-panel"
+       class="user-menu__profile"
+       title="Manage Profile">
+      <div class="user-menu__avatar" aria-hidden="true">
+        {% if user.avatar %}
+          <img src="{{ user.avatar.url }}" alt="">
+        {% else %}
+          {{ user.initials }}
+        {% endif %}
+      </div>
+      <div class="user-menu__identity">
+        <p class="user-menu__name">{{ user.full_name|default:user.email }}</p>
+        <p class="user-menu__email">{{ user.email }}</p>
+      </div>
+    </a>
+    <form method="post" action="{{ u_logout|default:'#' }}" class="user-menu__logout">
+      {% csrf_token %}
+      <button type="submit" class="user-menu__signout-icon" title="Sign Out" aria-label="Sign Out">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/>
+          <path d="M15 8l4 4-4 4"/>
+          <line x1="9" y1="12" x2="19" y2="12"/>
+        </svg>
+      </button>
+    </form>
+  </div>
   {% endif %}
 </nav>
 
@@ -562,7 +559,7 @@
 
           <ul class="inline-settings__rows">
             <li>
-              <button type="button" class="inline-security__row-btn">
+              <a href="{% url 'accounts:security' %}" class="inline-security__row-btn">
                 <span class="inline-settings__row-badge" aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
@@ -581,7 +578,7 @@
                     <polyline points="9 18 15 12 9 6"/>
                   </svg>
                 </span>
-              </button>
+              </a>
             </li>
           </ul>
         </div>
@@ -598,7 +595,7 @@
 
           <ul class="inline-settings__rows">
             <li>
-              <button type="button" class="inline-security__row-btn">
+              <a href="{% url 'accounts:security' %}" class="inline-security__row-btn">
                 <span class="inline-settings__row-badge" aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="2" y="3" width="20" height="14" rx="2"/>
@@ -615,7 +612,7 @@
                     <polyline points="9 18 15 12 9 6"/>
                   </svg>
                 </span>
-              </button>
+              </a>
             </li>
 
             <li>
