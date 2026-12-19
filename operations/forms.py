@@ -1,4 +1,5 @@
 from django import forms
+from assets.services import list_locations
 from custody.models import Holder
 
 CHECKIN_CONDITIONS = [
@@ -59,8 +60,7 @@ class VerifyForm(forms.Form):
         label="Observed condition",
         widget=forms.RadioSelect,
     )
-    location = forms.CharField(
-        max_length=100,
+    location = forms.ChoiceField(
         required=False,
         label="Current location",
     )
@@ -68,6 +68,22 @@ class VerifyForm(forms.Form):
         required=False,
         widget=forms.Textarea(attrs={"rows": 2, "placeholder": "Optional verification notes"}),
     )
+
+    def __init__(self, *args, locations=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if locations is None:
+            location_names = list_locations()
+        else:
+            location_names = [
+                str(loc).strip() for loc in locations if loc and str(loc).strip()
+            ]
+        location_choices = [("", "Keep current location")] + [
+            (name, name) for name in location_names
+        ]
+        current_location = (self.initial.get("location") or "").strip()
+        if current_location and current_location not in dict(location_choices):
+            location_choices.append((current_location, current_location))
+        self.fields["location"].choices = location_choices
 
 
 class ReportProblemForm(forms.Form):

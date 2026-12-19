@@ -179,7 +179,12 @@
         </label>
         <label class="scanner-field">
           <span>Location (optional)</span>
-          <input type="text" name="location" placeholder="e.g. Main Booth">
+          <select name="location">
+            <option value="">No location</option>
+            {% for loc in locations %}
+              <option value="{{ loc }}">{{ loc }}</option>
+            {% endfor %}
+          </select>
         </label>
         <label class="scanner-field">
           <span>Serial number (optional)</span>
@@ -336,20 +341,19 @@
         </label>
         <label class="scanner-field">
           <span>Location</span>
-          <input type="text" name="location" value="{{ asset.location }}" placeholder="e.g. Main Booth">
+          <select name="location">
+            <option value="" {% if not asset.location %}selected{% endif %}>No location</option>
+            {% if asset.location and asset.location not in locations %}
+              <option value="{{ asset.location }}" selected>{{ asset.location }}</option>
+            {% endif %}
+            {% for loc in locations %}
+              <option value="{{ loc }}" {% if asset.location == loc %}selected{% endif %}>{{ loc }}</option>
+            {% endfor %}
+          </select>
         </label>
         <label class="scanner-field">
           <span>Serial number</span>
           <input type="text" name="serial_number" value="{{ asset.serial_number }}" placeholder="Optional serial number">
-        </label>
-        <label class="scanner-field">
-          <span>Condition</span>
-          <select name="condition">
-            <option value="good" {% if asset.condition == "good" %}selected{% endif %}>Good</option>
-            <option value="fair" {% if asset.condition == "fair" %}selected{% endif %}>Fair</option>
-            <option value="needs_repair" {% if asset.condition == "needs_repair" %}selected{% endif %}>Needs repair</option>
-            <option value="damaged" {% if asset.condition == "damaged" %}selected{% endif %}>Damaged</option>
-          </select>
         </label>
         <div class="scanner-feedback__actions">
           <button type="submit" class="scanner-action-btn scanner-action-btn--primary">
@@ -420,7 +424,15 @@
           </p>
           <label class="scanner-field">
             <span>Location (optional)</span>
-            <input type="text" name="location" value="{{ asset.location }}" placeholder="e.g. Media Booth">
+            <select name="location">
+              <option value="" {% if not asset.location %}selected{% endif %}>Keep current location</option>
+              {% if asset.location and asset.location not in locations %}
+                <option value="{{ asset.location }}" selected>{{ asset.location }}</option>
+              {% endif %}
+              {% for loc in locations %}
+                <option value="{{ loc }}" {% if asset.location == loc %}selected{% endif %}>{{ loc }}</option>
+              {% endfor %}
+            </select>
           </label>
           <label class="scanner-field">
             <span>Audit notes (optional)</span>

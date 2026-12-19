@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from django import forms
-from .models import Category, validate_unit_number
+from .models import Category, Location, validate_unit_number
 
 MAX_ASSET_PHOTO_BYTES = 5 * 1024 * 1024
 ALLOWED_PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -45,8 +45,8 @@ class AssetEditForm(forms.Form):
     category = forms.ChoiceField(label="Category")
     serial_number = forms.CharField(max_length=50, required=False)
     old_tag_number = forms.CharField(max_length=50, required=False)
-    location = forms.CharField(max_length=100, required=False)
-    condition = forms.ChoiceField(choices=CONDITIONS, required=False, widget=forms.RadioSelect)
+    location = forms.ChoiceField(label="Location", required=False)
+    metadata = forms.JSONField(required=False, widget=forms.HiddenInput, initial=dict)
     warranty_expiry = forms.DateField(required=False, widget=forms.DateInput(format="%Y-%m-%d", attrs={"type":"date"}))
     photo = forms.ImageField(
         required=False,
@@ -63,15 +63,35 @@ class AssetEditForm(forms.Form):
         widget=forms.HiddenInput(attrs={"data-photo-remove-input": ""}),
     )
 
-    def __init__(self, *args, categories, **kwargs):
+    def __init__(self, *args, categories, locations=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["category"].choices = categories
-        current = self.initial.get("condition")
-        if current and current not in dict(CONDITIONS):
-            self.fields["condition"].choices = CONDITIONS + [(current, current.replace("_", " ").title())]
+        if locations is None:
+            location_names = list(
+                Location.objects.all()
+                .order_by("location_name")
+                .values_list("location_name", flat=True)
+            )
+        else:
+            location_names = [
+                str(loc).strip() for loc in locations if loc and str(loc).strip()
+            ]
+        location_choices = [("", "No location")] + [
+            (name, name) for name in location_names
+        ]
+        current_location = (self.initial.get("location") or "").strip()
+        if current_location and current_location not in dict(location_choices):
+            location_choices.append((current_location, current_location))
+        self.fields["location"].choices = location_choices
 
     def clean_photo(self):
         return _validate_asset_photo(self.cleaned_data.get("photo"))
+
+    def clean_metadata(self):
+        metadata = self.cleaned_data.get("metadata") or {}
+        if not isinstance(metadata, dict):
+            raise forms.ValidationError("Metadata must be a set of key-value pairs.")
+        return metadata
 
 
 class AssetCreateForm(AssetEditForm):
@@ -88,7 +108,6 @@ class AssetCreateForm(AssetEditForm):
             }
         ),
     )
-    metadata = forms.JSONField(required=False, widget=forms.HiddenInput, initial=dict)
     status = forms.ChoiceField(
         choices=ASSET_STATUSES,
         required=False,
@@ -101,7 +120,7 @@ class AssetCreateForm(AssetEditForm):
         self.fields.pop("remove_photo", None)
         self.fields["category"].choices = [("", "Add"), *self.fields["category"].choices]
         self.order_fields([
-            "name", "category", "condition", "unit_number", "model",
+            "name", "category", "unit_number", "model",
             "serial_number", "location", "warranty_expiry", "photo",
             "metadata", "old_tag_number", "status",
         ])
@@ -121,9 +140,3 @@ class AssetCreateForm(AssetEditForm):
         elif not name:
             self.add_error("name", "Enter an asset name.")
         return cleaned_data
-
-    def clean_metadata(self):
-        metadata = self.cleaned_data.get("metadata") or {}
-        if not isinstance(metadata, dict):
-            raise forms.ValidationError("Metadata must be a set of key-value pairs.")
-        return metadata

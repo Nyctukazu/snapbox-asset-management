@@ -18,7 +18,7 @@
     }
   }
 
-  const form = document.getElementById("asset-create-form");
+  const form = document.querySelector("[data-asset-metadata-form]") || document.getElementById("asset-create-form");
   if (!form) return;
 
   /* Photo preview & camera capture handled by photo_picker.js */
@@ -28,7 +28,32 @@
   const metadataRows = document.getElementById("ae-metadata-rows");
   if (!addButton || !metadataInput || !metadataRows) return;
 
-  const addRow = (key = "", value = "") => {
+  const formatMetadataValue = (value) => {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "object") return JSON.stringify(value);
+    return String(value);
+  };
+
+  const clearRowValidity = () => {
+    for (const input of metadataRows.querySelectorAll(".ae-metadata-row input")) {
+      input.setCustomValidity("");
+    }
+  };
+
+  const syncMetadata = () => {
+    const metadata = Object.create(null);
+    for (const row of metadataRows.querySelectorAll(".ae-metadata-row")) {
+      const [keyInput, valueInput] = row.querySelectorAll("input");
+      const key = keyInput.value.trim();
+      const value = valueInput.value;
+      if (!key && !value.trim()) continue;
+      if (!key) continue;
+      metadata[key] = value;
+    }
+    metadataInput.value = JSON.stringify(metadata);
+  };
+
+  const addRow = (key = "", value = "", { focus = false } = {}) => {
     const row = document.createElement("div");
     row.className = "ae-metadata-row";
 
@@ -37,48 +62,62 @@
     keyInput.placeholder = "Key";
     keyInput.setAttribute("aria-label", "Metadata key");
     keyInput.value = key;
-    keyInput.required = true;
 
     const valueInput = document.createElement("input");
     valueInput.type = "text";
     valueInput.placeholder = "Value";
     valueInput.setAttribute("aria-label", "Metadata value");
     valueInput.value = value;
-    valueInput.required = true;
+
+    const onInput = () => {
+      clearRowValidity();
+      syncMetadata();
+    };
+    keyInput.addEventListener("input", onInput);
+    valueInput.addEventListener("input", onInput);
 
     const removeButton = document.createElement("button");
     removeButton.type = "button";
     removeButton.className = "ae-metadata-remove";
     removeButton.setAttribute("aria-label", "Remove metadata field");
     removeButton.textContent = "×";
-    removeButton.addEventListener("click", () => row.remove());
+    removeButton.addEventListener("click", () => {
+      row.remove();
+      clearRowValidity();
+      syncMetadata();
+    });
 
     row.append(keyInput, valueInput, removeButton);
     metadataRows.append(row);
+    if (focus) keyInput.focus();
   };
 
-  addButton.addEventListener("click", () => addRow());
+  addButton.addEventListener("click", () => addRow("", "", { focus: true }));
   form.addEventListener("submit", (event) => {
+    clearRowValidity();
     const metadata = Object.create(null);
     const keys = new Set();
     for (const row of metadataRows.querySelectorAll(".ae-metadata-row")) {
       const [keyInput, valueInput] = row.querySelectorAll("input");
-      keyInput.setCustomValidity("");
-      const key = keyInput.value.trim();
-      if (!key) {
+      const rawKey = keyInput.value.trim();
+      const rawValue = valueInput.value;
+      if (!rawKey && !rawValue.trim()) {
+        continue;
+      }
+      if (!rawKey) {
         keyInput.setCustomValidity("Enter a metadata key.");
         keyInput.reportValidity();
         event.preventDefault();
         return;
       }
-      if (keys.has(key)) {
+      if (keys.has(rawKey)) {
         keyInput.setCustomValidity("Metadata keys must be unique.");
         keyInput.reportValidity();
         event.preventDefault();
         return;
       }
-      keys.add(key);
-      metadata[key] = valueInput.value;
+      keys.add(rawKey);
+      metadata[rawKey] = rawValue;
     }
     metadataInput.value = JSON.stringify(metadata);
   });
@@ -86,8 +125,11 @@
   try {
     const metadata = JSON.parse(metadataInput.value || "{}");
     if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
-      Object.entries(metadata).forEach(([key, value]) => addRow(key, String(value)));
+      Object.entries(metadata).forEach(([key, value]) =>
+        addRow(key, formatMetadataValue(value))
+      );
     }
+    syncMetadata();
   } catch (error) {
     console.error("Could not load asset metadata.", error);
   }

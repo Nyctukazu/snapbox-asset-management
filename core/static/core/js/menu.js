@@ -181,34 +181,112 @@
   var locationSearchInput = document.getElementById("locationSearchInput");
   var locationsCountLabel = document.getElementById("locationsCountLabel");
   var addLocationBtn = document.getElementById("addLocationBtn");
+  var editLocationSheetTitle = document.getElementById("editLocationSheetTitle");
   var editLocationForm = document.getElementById("editLocationForm");
   var editLocationNameInput = document.getElementById("editLocationNameInput");
   var editLocationDescInput = document.getElementById("editLocationDescInput");
   var deleteLocationSheetTitle = document.getElementById("deleteLocationSheetTitle");
   var deleteLocationSheetDesc = document.getElementById("deleteLocationSheetDesc");
   var confirmDeleteLocationBtn = document.getElementById("confirmDeleteLocationBtn");
+  var locationsApiUrl = locationsView
+    ? (locationsView.getAttribute("data-locations-url") || "/assets/locations/")
+    : "/assets/locations/";
+
+  function locationRequest(url, method, payload) {
+    var headers = {
+      "X-CSRFToken": getCsrfToken(),
+      "Accept": "application/json",
+    };
+    var options = {
+      method: method,
+      headers: headers,
+      credentials: "same-origin",
+    };
+    if (payload !== undefined) {
+      headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(payload);
+    }
+    return fetch(url, options).then(function (resp) {
+      return resp.json().catch(function () { return {}; }).then(function (data) {
+        if (!resp.ok) {
+          throw new Error(data.error || "Unable to save location change.");
+        }
+        return data;
+      });
+    });
+  }
 
   function updateLocationsCount() {
     if (!locationsList || !locationsCountLabel) return;
-    var total = locationsList.querySelectorAll(".location-row").length;
+    var total = locationsList.querySelectorAll(".location-row[data-location-id]").length;
     locationsCountLabel.textContent = "LOCATIONS (" + total + ")";
+  }
+
+  function syncLocationsEmptyState() {
+    if (!locationsList) return;
+    var existingEmpty = locationsList.querySelector("[data-locations-empty]");
+    var hasRows = locationsList.querySelectorAll(".location-row[data-location-id]").length > 0;
+    if (hasRows && existingEmpty) {
+      existingEmpty.remove();
+    } else if (!hasRows && !existingEmpty) {
+      var li = document.createElement("li");
+      li.className = "location-row";
+      li.setAttribute("data-locations-empty", "");
+      li.innerHTML =
+        '<span class="location-row__info">' +
+          '<span class="location-row__name">No locations recorded yet</span>' +
+          '<span class="location-row__meta">0 assets</span>' +
+        "</span>";
+      locationsList.appendChild(li);
+    }
   }
 
   function filterLocations() {
     if (!locationsList || !locationSearchInput) return;
     var query = locationSearchInput.value.trim().toLowerCase();
-    locationsList.querySelectorAll(".location-row").forEach(function (row) {
-      var name = (row.dataset.name || "").toLowerCase();
-      row.hidden = query !== "" && name.indexOf(query) === -1;
+    locationsList.querySelectorAll(".location-row[data-location-id]").forEach(function (row) {
+      var hay = ((row.dataset.name || "") + " " + (row.dataset.desc || "")).toLowerCase();
+      row.hidden = query !== "" && hay.indexOf(query) === -1;
     });
   }
 
-  function buildLocationRow(name, desc, assetsCount) {
+  function applyLocationToRow(li, loc) {
+    var locName = loc.location_name || loc.name || "";
+    var desc = loc.description || "";
+    var assetsCount = Number(loc.asset_count != null ? loc.asset_count : (loc.count || 0));
+    li.dataset.locationId = String(loc.id);
+    li.dataset.detailUrl = loc.detail_url || ("/assets/locations/" + loc.id + "/");
+    li.dataset.name = locName;
+    li.dataset.desc = desc;
+    li.dataset.assets = String(assetsCount);
+
+    var info = li.querySelector(".location-row__info");
+    if (info) {
+      var nameEl = info.querySelector(".location-row__name");
+      if (nameEl) nameEl.textContent = locName;
+      var descEl = info.querySelector(".location-row__desc");
+      if (desc) {
+        if (!descEl) {
+          descEl = document.createElement("span");
+          descEl.className = "location-row__desc";
+          info.insertBefore(descEl, info.querySelector(".location-row__meta"));
+        }
+        descEl.textContent = desc;
+      } else if (descEl) {
+        descEl.remove();
+      }
+      var metaEl = info.querySelector(".location-row__meta");
+      if (metaEl) metaEl.textContent = formatAssetCount(assetsCount);
+    }
+    var editBtn = li.querySelector("[data-edit-location]");
+    var delBtn = li.querySelector("[data-delete-location]");
+    if (editBtn) editBtn.setAttribute("aria-label", "Edit " + locName);
+    if (delBtn) delBtn.setAttribute("aria-label", "Delete " + locName);
+  }
+
+  function buildLocationRow(loc) {
     var li = document.createElement("li");
     li.className = "location-row";
-    li.dataset.name = name;
-    li.dataset.desc = desc || "";
-    li.dataset.assets = String(assetsCount || 0);
     li.innerHTML =
       '<span class="subview-page__icon" aria-hidden="true">' +
         '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -236,10 +314,7 @@
           "</svg>" +
         "</button>" +
       "</div>";
-    li.querySelector(".location-row__name").textContent = name;
-    li.querySelector(".location-row__meta").textContent = (assetsCount || 0) + " assets";
-    li.querySelector("[data-edit-location]").setAttribute("aria-label", "Edit " + name);
-    li.querySelector("[data-delete-location]").setAttribute("aria-label", "Delete " + name);
+    applyLocationToRow(li, loc);
     return li;
   }
 
@@ -249,13 +324,12 @@
 
   if (addLocationBtn && locationsList) {
     addLocationBtn.addEventListener("click", function () {
-      var newName = window.prompt("Enter new location name:");
-      if (!newName || !newName.trim()) return;
-      var newDesc = window.prompt("Enter location description (optional):") || "";
-      var row = buildLocationRow(newName.trim(), newDesc.trim(), 0);
-      locationsList.appendChild(row);
-      updateLocationsCount();
-      filterLocations();
+      activeLocationRow = null;
+      if (editLocationSheetTitle) editLocationSheetTitle.textContent = "Add location";
+      if (editLocationNameInput) editLocationNameInput.value = "";
+      if (editLocationDescInput) editLocationDescInput.value = "";
+      openSheet(editLocationSheet);
+      if (editLocationNameInput) window.setTimeout(function () { editLocationNameInput.focus(); }, 10);
     });
   }
 
@@ -263,11 +337,12 @@
     locationsList.addEventListener("click", function (event) {
       var editBtn = event.target.closest("[data-edit-location]");
       var deleteBtn = event.target.closest("[data-delete-location]");
-      var row = event.target.closest(".location-row");
+      var row = event.target.closest(".location-row[data-location-id]");
       if (!row) return;
 
       if (editBtn) {
         activeLocationRow = row;
+        if (editLocationSheetTitle) editLocationSheetTitle.textContent = "Edit location";
         if (editLocationNameInput) editLocationNameInput.value = row.dataset.name || "";
         if (editLocationDescInput) editLocationDescInput.value = row.dataset.desc || "";
         openSheet(editLocationSheet);
@@ -280,9 +355,9 @@
         }
         if (deleteLocationSheetDesc) {
           deleteLocationSheetDesc.textContent =
-            "This removes the location. The " +
-            assetCount +
-            " assets assigned to it will need a new location.";
+            assetCount === 1
+              ? "This removes the location. The 1 asset assigned to it will need a new location."
+              : "This removes the location. The " + assetCount + " assets assigned to it will need a new location.";
         }
         openSheet(deleteLocationSheet);
       }
@@ -292,32 +367,52 @@
   if (editLocationForm) {
     editLocationForm.addEventListener("submit", function (event) {
       event.preventDefault();
-      if (!activeLocationRow || !editLocationNameInput) return;
+      if (!editLocationNameInput) return;
       var updatedName = editLocationNameInput.value.trim();
       if (!updatedName) return;
       var updatedDesc = editLocationDescInput ? editLocationDescInput.value.trim() : "";
 
-      activeLocationRow.dataset.name = updatedName;
-      activeLocationRow.dataset.desc = updatedDesc;
-      var nameEl = activeLocationRow.querySelector(".location-row__name");
-      if (nameEl) nameEl.textContent = updatedName;
+      var isEdit = Boolean(activeLocationRow && activeLocationRow.dataset.detailUrl);
+      var url = isEdit ? activeLocationRow.dataset.detailUrl : locationsApiUrl;
+      var method = isEdit ? "PATCH" : "POST";
 
-      var editBtn = activeLocationRow.querySelector("[data-edit-location]");
-      var delBtn = activeLocationRow.querySelector("[data-delete-location]");
-      if (editBtn) editBtn.setAttribute("aria-label", "Edit " + updatedName);
-      if (delBtn) delBtn.setAttribute("aria-label", "Delete " + updatedName);
-
-      filterLocations();
-      closeAllSheets();
+      locationRequest(url, method, { location_name: updatedName, description: updatedDesc })
+        .then(function (data) {
+          var loc = data.location;
+          if (isEdit && activeLocationRow) {
+            applyLocationToRow(activeLocationRow, loc);
+          } else if (locationsList) {
+            syncLocationsEmptyState();
+            locationsList.appendChild(buildLocationRow(loc));
+            syncLocationsEmptyState();
+            updateLocationsCount();
+          }
+          filterLocations();
+          closeAllSheets();
+        })
+        .catch(function (err) {
+          window.alert(err.message);
+        });
     });
   }
 
   if (confirmDeleteLocationBtn) {
     confirmDeleteLocationBtn.addEventListener("click", function () {
-      if (!activeLocationRow) return;
-      activeLocationRow.remove();
-      updateLocationsCount();
-      closeAllSheets();
+      if (!activeLocationRow || !activeLocationRow.dataset.detailUrl) {
+        closeAllSheets();
+        return;
+      }
+      var row = activeLocationRow;
+      locationRequest(row.dataset.detailUrl, "DELETE")
+        .then(function () {
+          row.remove();
+          syncLocationsEmptyState();
+          updateLocationsCount();
+          closeAllSheets();
+        })
+        .catch(function (err) {
+          window.alert(err.message);
+        });
     });
   }
 

@@ -2,12 +2,18 @@ from django.contrib import admin
 
 from config.admin import ReadOnlyAdminMixin
 
-from .models import Asset, Category
+from .models import Asset, Category, Location
 
 
 @admin.register(Category)
 class CategoryAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     search_fields = ('name',)
+
+
+@admin.register(Location)
+class LocationAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    list_display = ('location_name', 'description')
+    search_fields = ('location_name', 'description')
 
 
 @admin.register(Asset)

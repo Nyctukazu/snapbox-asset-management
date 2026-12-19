@@ -442,9 +442,119 @@
     let editingRow = null;
     let deletingRow = null;
 
+    const locationsApiUrl = locationsPanel.getAttribute("data-locations-url") || "/assets/locations/";
+
+    const getCsrfToken = () => {
+      try {
+        const headers = JSON.parse(document.body.getAttribute("hx-headers") || "{}");
+        return headers["X-CSRFToken"] || "";
+      } catch (err) {
+        return "";
+      }
+    };
+
+    const locationRequest = (url, method, payload) => {
+      const headers = {
+        "X-CSRFToken": getCsrfToken(),
+        "Accept": "application/json",
+      };
+      const options = { method, headers, credentials: "same-origin" };
+      if (payload !== undefined) {
+        headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(payload);
+      }
+      return fetch(url, options).then((resp) =>
+        resp.json().catch(() => ({})).then((data) => {
+          if (!resp.ok) throw new Error(data.error || "Unable to save location change.");
+          return data;
+        })
+      );
+    };
+
+    const formatAssetCount = (count) => {
+      const n = Number(count || 0);
+      return `${n} asset${n === 1 ? "" : "s"}`;
+    };
+
     const updateLocationCount = () => {
       if (!locTableBody || !locCountEl) return;
-      locCountEl.textContent = String(locTableBody.querySelectorAll("tr").length);
+      locCountEl.textContent = String(locTableBody.querySelectorAll("tr[data-location-id]").length);
+    };
+
+    const syncEmptyRow = () => {
+      if (!locTableBody) return;
+      const existingEmpty = locTableBody.querySelector("[data-inline-locations-empty]");
+      const hasRows = locTableBody.querySelectorAll("tr[data-location-id]").length > 0;
+      if (hasRows && existingEmpty) {
+        existingEmpty.remove();
+      } else if (!hasRows && !existingEmpty) {
+        const tr = document.createElement("tr");
+        tr.setAttribute("data-inline-locations-empty", "");
+        tr.innerHTML = '<td colspan="4" class="inline-settings__muted">No locations recorded yet.</td>';
+        locTableBody.appendChild(tr);
+      }
+    };
+
+    const applyLocationRow = (tr, loc) => {
+      const locName = loc.location_name || loc.name || "";
+      const desc = loc.description || "";
+      const assetsCount = Number(loc.asset_count != null ? loc.asset_count : (loc.count || 0));
+      tr.dataset.locationId = String(loc.id);
+      tr.dataset.detailUrl = loc.detail_url || `/assets/locations/${loc.id}/`;
+      tr.dataset.name = locName;
+      tr.dataset.desc = desc;
+      tr.dataset.assets = String(assetsCount);
+      tr.dataset.search = (loc.search || `${locName} ${desc}`).trim().toLowerCase();
+
+      const titleEl = tr.querySelector(".inline-locations__title");
+      const descEl = tr.querySelector(".inline-settings__muted");
+      if (titleEl) titleEl.textContent = locName;
+      if (descEl) descEl.textContent = desc || "—";
+      if (tr.children[2]) tr.children[2].textContent = formatAssetCount(assetsCount);
+      const editBtn = tr.querySelector("[data-edit-location]");
+      const delBtn = tr.querySelector("[data-delete-location]");
+      if (editBtn) editBtn.setAttribute("aria-label", `Edit ${locName}`);
+      if (delBtn) delBtn.setAttribute("aria-label", `Delete ${locName}`);
+    };
+
+    const buildLocationRow = (loc) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>
+          <div class="inline-locations__name-cell">
+            <span class="inline-locations__pin" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 21.5c-4.5-3.8-7.5-7.4-7.5-11.2a7.5 7.5 0 0 1 15 0c0 3.8-3 7.4-7.5 11.2z"/>
+                <circle cx="12" cy="10.2" r="2.6"/>
+              </svg>
+            </span>
+            <strong class="inline-locations__title"></strong>
+          </div>
+        </td>
+        <td class="inline-settings__muted"></td>
+        <td>0 assets</td>
+        <td class="inline-locations__col-actions">
+          <div class="inline-locations__actions">
+            <button type="button" class="inline-locations__icon-btn" data-edit-location title="Edit location">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+              </svg>
+            </button>
+            <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7h16"/>
+                <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
+                <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7"/>
+                <line x1="10" y1="11" x2="10" y2="17"/>
+                <line x1="14" y1="11" x2="14" y2="17"/>
+              </svg>
+            </button>
+          </div>
+        </td>
+      `;
+      applyLocationRow(tr, loc);
+      return tr;
     };
 
     const closeLocationModals = () => {
@@ -459,11 +569,11 @@
       editingRow = row;
 
       if (row) {
-        const currentName = row.querySelector(".inline-locations__title")?.textContent.trim() || "";
-        const currentDesc = row.querySelector(".inline-settings__muted")?.textContent.trim() || "";
+        const currentName = row.dataset.name || row.querySelector(".inline-locations__title")?.textContent.trim() || "";
+        const currentDesc = row.dataset.desc != null ? row.dataset.desc : "";
         if (modalTitle) modalTitle.textContent = "Edit location";
         nameInput.value = currentName;
-        descInput.value = currentDesc === "—" ? "" : currentDesc;
+        descInput.value = currentDesc;
       } else {
         if (modalTitle) modalTitle.textContent = "Add location";
         nameInput.value = "";
@@ -478,9 +588,8 @@
       if (!deleteModal || !row) return;
       deletingRow = row;
 
-      const locName = row.querySelector(".inline-locations__title")?.textContent.trim() || "this location";
-      const assetsText = row.children[2]?.textContent.trim() || "0 assets";
-      const assetCount = parseInt(assetsText, 10) || 0;
+      const locName = row.dataset.name || row.querySelector(".inline-locations__title")?.textContent.trim() || "this location";
+      const assetCount = parseInt(row.dataset.assets || row.children[2]?.textContent.trim() || "0", 10) || 0;
 
       if (deleteTitle) {
         deleteTitle.textContent = `Delete ${locName}?`;
@@ -502,7 +611,7 @@
     if (locSearch && locTableBody) {
       locSearch.addEventListener("input", () => {
         const query = locSearch.value.trim().toLowerCase();
-        locTableBody.querySelectorAll("tr").forEach((row) => {
+        locTableBody.querySelectorAll("tr[data-location-id]").forEach((row) => {
           const text = (row.dataset.search || row.textContent || "").toLowerCase();
           row.hidden = Boolean(query) && !text.includes(query);
         });
@@ -515,15 +624,17 @@
 
     if (locTableBody) {
       locTableBody.addEventListener("click", (e) => {
+        const row = e.target.closest("tr[data-location-id]");
+        if (!row) return;
         const editBtn = e.target.closest("[data-edit-location]");
         if (editBtn) {
-          openFormModal(editBtn.closest("tr"));
+          openFormModal(row);
           return;
         }
 
         const delBtn = e.target.closest("[data-delete-location]");
         if (delBtn) {
-          openDeleteModal(delBtn.closest("tr"));
+          openDeleteModal(row);
         }
       });
     }
@@ -533,68 +644,42 @@
         e.preventDefault();
         const cleanName = nameInput.value.trim();
         if (!cleanName) return;
-        const cleanDesc = descInput.value.trim() || "—";
+        const cleanDesc = descInput.value.trim();
+        const isEdit = Boolean(editingRow && editingRow.dataset.detailUrl);
+        const url = isEdit ? editingRow.dataset.detailUrl : locationsApiUrl;
+        const method = isEdit ? "PATCH" : "POST";
 
-        if (editingRow) {
-          const titleEl = editingRow.querySelector(".inline-locations__title");
-          const descEl = editingRow.querySelector(".inline-settings__muted");
-          if (titleEl) titleEl.textContent = cleanName;
-          if (descEl) descEl.textContent = cleanDesc;
-          editingRow.dataset.search = `${cleanName} ${cleanDesc}`.toLowerCase();
-        } else {
-          const tr = document.createElement("tr");
-          tr.dataset.search = `${cleanName} ${cleanDesc}`.toLowerCase();
-          tr.innerHTML = `
-            <td>
-              <div class="inline-locations__name-cell">
-                <span class="inline-locations__pin" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 21.5c-4.5-3.8-7.5-7.4-7.5-11.2a7.5 7.5 0 0 1 15 0c0 3.8-3 7.4-7.5 11.2z"/>
-                    <circle cx="12" cy="10.2" r="2.6"/>
-                  </svg>
-                </span>
-                <strong class="inline-locations__title"></strong>
-              </div>
-            </td>
-            <td class="inline-settings__muted"></td>
-            <td>0 assets</td>
-            <td class="inline-locations__col-actions">
-              <div class="inline-locations__actions">
-                <button type="button" class="inline-locations__icon-btn" data-edit-location title="Rename location">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                  </svg>
-                </button>
-                <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 7h16"/>
-                    <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
-                    <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7"/>
-                    <line x1="10" y1="11" x2="10" y2="17"/>
-                    <line x1="14" y1="11" x2="14" y2="17"/>
-                  </svg>
-                </button>
-              </div>
-            </td>
-          `;
-          tr.querySelector(".inline-locations__title").textContent = cleanName;
-          tr.querySelector(".inline-settings__muted").textContent = cleanDesc;
-          locTableBody.appendChild(tr);
-          updateLocationCount();
-        }
-
-        closeLocationModals();
+        locationRequest(url, method, { location_name: cleanName, description: cleanDesc })
+          .then((data) => {
+            if (isEdit && editingRow) {
+              applyLocationRow(editingRow, data.location);
+            } else {
+              const empty = locTableBody.querySelector("[data-inline-locations-empty]");
+              if (empty) empty.remove();
+              locTableBody.appendChild(buildLocationRow(data.location));
+              updateLocationCount();
+            }
+            closeLocationModals();
+          })
+          .catch((err) => window.alert(err.message));
       });
     }
 
     if (confirmDeleteBtn) {
       confirmDeleteBtn.addEventListener("click", () => {
-        if (deletingRow) {
-          deletingRow.remove();
-          updateLocationCount();
+        if (!deletingRow || !deletingRow.dataset.detailUrl) {
+          closeLocationModals();
+          return;
         }
-        closeLocationModals();
+        const row = deletingRow;
+        locationRequest(row.dataset.detailUrl, "DELETE")
+          .then(() => {
+            row.remove();
+            syncEmptyRow();
+            updateLocationCount();
+            closeLocationModals();
+          })
+          .catch((err) => window.alert(err.message));
       });
     }
   }

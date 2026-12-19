@@ -1,4 +1,8 @@
-<section class="subview-page" id="manageLocationsView" aria-label="Manage Locations" hidden>
+<section class="subview-page"
+         id="manageLocationsView"
+         aria-label="Manage Locations"
+         data-locations-url="{% url 'assets:locations_api' %}"
+         hidden>
   {% include "core/partials/menu/subview_topbar.html" with title="Manage Locations" %}
 
   <div class="tool-search">
@@ -32,7 +36,12 @@
 
   <ul class="subview-page__card" id="locationsList">
     {% for loc in menu_locations %}
-    <li class="location-row" data-name="{{ loc.name }}" data-desc="" data-assets="{{ loc.count }}">
+    <li class="location-row"
+        data-location-id="{{ loc.id }}"
+        data-detail-url="{% url 'assets:location_detail_api' loc.id %}"
+        data-name="{{ loc.location_name }}"
+        data-desc="{{ loc.description }}"
+        data-assets="{{ loc.asset_count }}">
       <span class="subview-page__icon" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"></path>
@@ -40,18 +49,21 @@
         </svg>
       </span>
       <span class="location-row__info">
-        <span class="location-row__name">{{ loc.name }}</span>
-        <span class="location-row__meta">{{ loc.count }} asset{{ loc.count|pluralize }}</span>
+        <span class="location-row__name">{{ loc.location_name }}</span>
+        {% if loc.description %}
+        <span class="location-row__desc">{{ loc.description }}</span>
+        {% endif %}
+        <span class="location-row__meta">{{ loc.asset_count }} asset{{ loc.asset_count|pluralize }}</span>
       </span>
       {% if can_manage_locations %}
       <div class="location-row__actions">
-        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-location aria-label="Edit {{ loc.name }}" title="Edit">
+        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-location aria-label="Edit {{ loc.location_name }}" title="Edit">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"></path>
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
           </svg>
         </button>
-        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-location aria-label="Delete {{ loc.name }}" title="Delete">
+        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-location aria-label="Delete {{ loc.location_name }}" title="Delete">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="3 6 5 6 21 6"></polyline>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -63,7 +75,7 @@
       {% endif %}
     </li>
     {% empty %}
-    <li class="location-row">
+    <li class="location-row" data-locations-empty>
       <span class="location-row__info">
         <span class="location-row__name">No locations recorded yet</span>
         <span class="location-row__meta">0 assets</span>

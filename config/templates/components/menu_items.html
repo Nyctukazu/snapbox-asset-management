@@ -1157,9 +1157,9 @@
               <div class="inline-reports__select-wrap">
                 <select id="export_location" class="inline-reports__select">
                   <option value="all">All locations</option>
-                  <option value="yadah">Yadah Room</option>
-                  <option value="storage1">Storage Room 1</option>
-                  <option value="storage2">Storage Room 2</option>
+                  {% for loc in menu_locations %}
+                  <option value="{{ loc.location_name }}">{{ loc.location_name }}</option>
+                  {% endfor %}
                 </select>
                 <span class="inline-reports__select-arrow" aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1255,7 +1255,11 @@
   </section>
 
   <!-- ==================== 6. MANAGE LOCATIONS PANEL ==================== -->
-  <section class="inline-settings-panel" id="inline-locations-panel" aria-labelledby="inline-locations-heading" hidden>
+  <section class="inline-settings-panel"
+           id="inline-locations-panel"
+           aria-labelledby="inline-locations-heading"
+           data-locations-url="{% url 'assets:locations_api' %}"
+           hidden>
     <div class="inline-settings__inner">
       <header class="inline-settings__head">
         <div>
@@ -1306,7 +1310,12 @@
             </thead>
             <tbody>
               {% for loc in menu_locations %}
-              <tr data-search="{{ loc.search }}">
+              <tr data-location-id="{{ loc.id }}"
+                  data-detail-url="{% url 'assets:location_detail_api' loc.id %}"
+                  data-name="{{ loc.location_name }}"
+                  data-desc="{{ loc.description }}"
+                  data-assets="{{ loc.asset_count }}"
+                  data-search="{{ loc.search }}">
                 <td>
                   <div class="inline-locations__name-cell">
                     <span class="inline-locations__pin" aria-hidden="true">
@@ -1315,21 +1324,21 @@
                         <circle cx="12" cy="10.2" r="2.6"/>
                       </svg>
                     </span>
-                    <strong class="inline-locations__title">{{ loc.name }}</strong>
+                    <strong class="inline-locations__title">{{ loc.location_name }}</strong>
                   </div>
                 </td>
-                <td class="inline-settings__muted">—</td>
-                <td>{{ loc.count }} asset{{ loc.count|pluralize }}</td>
+                <td class="inline-settings__muted">{{ loc.description|default:"—" }}</td>
+                <td>{{ loc.asset_count }} asset{{ loc.asset_count|pluralize }}</td>
                 {% if can_manage_locations %}
                 <td class="inline-locations__col-actions">
                   <div class="inline-locations__actions">
-                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Rename location" aria-label="Rename {{ loc.name }}">
+                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Edit location" aria-label="Edit {{ loc.location_name }}">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                       </svg>
                     </button>
-                    <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location" aria-label="Delete {{ loc.name }}">
+                    <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location" aria-label="Delete {{ loc.location_name }}">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M4 7h16"/>
                         <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
@@ -1343,8 +1352,8 @@
                 {% endif %}
               </tr>
               {% empty %}
-              <tr>
-                <td colspan="{% if can_manage_locations %}4{% else %}3{% endif %}" class="inline-settings__muted">No active asset locations recorded yet.</td>
+              <tr data-inline-locations-empty>
+                <td colspan="{% if can_manage_locations %}4{% else %}3{% endif %}" class="inline-settings__muted">No locations recorded yet.</td>
               </tr>
               {% endfor %}
             </tbody>
@@ -1743,5 +1752,5 @@
   </section>
 </div>
 
-<script src="{% static 'js/inline_settings.js' %}?v=3" defer></script>
+<script src="{% static 'js/inline_settings.js' %}?v=4" defer></script>
 {% endif %}

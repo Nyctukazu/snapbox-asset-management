@@ -507,3 +507,134 @@ class CategoryManagementTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(forbidden.status_code, 403)
+
+
+class LocationManagementTests(TestCase):
+    def setUp(self):
+        from accounts.models import Role, UserRole
+
+        self.manager = User.objects.create_user(
+            email="loc-mgr@example.com",
+            password="Strong!Password2026",
+            first_name="Loc",
+            last_name="Manager",
+        )
+        role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        UserRole.objects.create(user=self.manager, role=role)
+
+        self.viewer = User.objects.create_user(
+            email="loc-viewer@example.com",
+            password="Strong!Password2026",
+            first_name="Loc",
+            last_name="Viewer",
+            is_viewer_only=True,
+        )
+
+    def test_location_crud_syncs_assets_enforces_rbac_and_renders_db_rows(self):
+        import json
+        from assets.models import Asset, Category, Location
+        from integrity.models import ActivityLog
+
+        list_url = reverse("assets:locations_api")
+        self.client.force_login(self.manager)
+
+        # Validation: blank location_name rejected (400)
+        blank_resp = self.client.post(
+            list_url,
+            data=json.dumps({"location_name": "   ", "description": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(blank_resp.status_code, 400)
+
+        # Create location with optional description (201)
+        create_resp = self.client.post(
+            list_url,
+            data=json.dumps(
+                {"location_name": "Yadah Room", "description": "Second floor studio"}
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(create_resp.status_code, 201)
+        loc = create_resp.json()["location"]
+        self.assertEqual(loc["location_name"], "Yadah Room")
+        self.assertEqual(loc["description"], "Second floor studio")
+        detail_url = loc["detail_url"]
+
+        # Duplicate case-insensitive rejected (409)
+        dup_resp = self.client.post(
+            list_url,
+            data=json.dumps({"location_name": "yadah room", "description": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(dup_resp.status_code, 409)
+
+        # Asset in this location is counted and displayed in mobile menu & desktop drawer
+        cat = Category.objects.create(name="Audio")
+        asset = Asset.objects.create(
+            unit_number="MNL-55001",
+            category=cat,
+            model="Speaker",
+            status="available",
+            condition="good",
+            location="Yadah Room",
+        )
+        get_resp = self.client.get(list_url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertEqual(get_resp.json()["locations"][0]["asset_count"], 1)
+
+        menu_resp = self.client.get(reverse("core:menu"))
+        self.assertContains(menu_resp, 'data-locations-url="/assets/locations/"')
+        self.assertContains(menu_resp, "Yadah Room")
+        self.assertContains(menu_resp, "Second floor studio")
+        self.assertContains(menu_resp, "1 asset")
+
+        home_resp = self.client.get(reverse("core:home"))
+        self.assertContains(home_resp, 'id="inline-locations-panel"')
+        self.assertContains(home_resp, "Yadah Room")
+        self.assertContains(home_resp, "Second floor studio")
+
+        # Update / rename propagates to existing Asset.location
+        patch_resp = self.client.patch(
+            detail_url,
+            data=json.dumps(
+                {"location_name": "Media Control Room", "description": "Booth A"}
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(patch_resp.status_code, 200)
+        asset.refresh_from_db()
+        self.assertEqual(asset.location, "Media Control Room")
+        self.assertEqual(patch_resp.json()["location"]["asset_count"], 1)
+
+        # Viewer can GET list, but gets 403 on write endpoints
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(list_url).status_code, 200)
+        self.assertEqual(
+            self.client.post(
+                list_url,
+                data=json.dumps({"location_name": "Nope", "description": ""}),
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(
+                detail_url,
+                data=json.dumps({"location_name": "Nope", "description": ""}),
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(self.client.delete(detail_url).status_code, 403)
+
+        # Delete clears Asset.location to None and removes Location row
+        self.client.force_login(self.manager)
+        del_resp = self.client.delete(detail_url)
+        self.assertEqual(del_resp.status_code, 200)
+        self.assertFalse(Location.objects.filter(pk=loc["id"]).exists())
+        asset.refresh_from_db()
+        self.assertIsNone(asset.location)
+
+        for action in ("location.create", "location.update", "location.delete"):
+            self.assertTrue(ActivityLog.objects.filter(action=action).exists())
+        self.assertIsNone(ActivityLog.verify_chain())

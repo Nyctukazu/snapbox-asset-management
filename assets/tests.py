@@ -13,7 +13,7 @@ from accounts.models import Role, UserRole
 from core.context_processors import build_user_notifications
 from custody.models import Assignment, Holder
 from integrity.models import ActivityLog
-from .models import Asset, Category
+from .models import Asset, Category, Location
 from .services import AssetAlreadyExistsError, create_asset_for_label, link_label_to_asset
 
 
@@ -378,7 +378,7 @@ class AssetInventoryTests(TestCase):
         asset.refresh_from_db()
         self.assertEqual(asset.name, long_name)
         self.assertEqual(asset.model, "Sony FX6")
-        self.assertEqual(asset.condition, "fair")
+        self.assertEqual(asset.condition, "good")
         detail_resp = self.client.get(
             reverse("assets:asset_detail", args=[asset.unit_number])
         )
@@ -1004,7 +1004,7 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
                     )
 
     def test_asset_status_derived_from_qr_deployment_and_condition(self):
-        # Create asset without QR code -> stored
+        # Create asset without QR code -> stored (condition unset)
         resp_no_qr = self.client.post(
             reverse("assets:asset_create"),
             {
@@ -1018,49 +1018,34 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
         stored_asset = Asset.objects.get(name="Stored Tripod")
         self.assertTrue(stored_asset.unit_number.startswith("AUTO-"))
         self.assertEqual(stored_asset.status, "stored")
+        self.assertIsNone(stored_asset.condition)
 
-        # Create asset with QR code and good condition -> available
+        # Create asset with QR code -> available (condition unset)
         resp_qr = self.client.post(
             reverse("assets:asset_create"),
             {
                 "unit_number": "MNL-70001",
                 "name": "Deployed Camera",
                 "category": str(self.category.pk),
-                "condition": "good",
+                "condition": "needs_repair",
                 "status": "stored",
             },
         )
         self.assertEqual(resp_qr.status_code, 302)
         deployed_asset = Asset.objects.get(unit_number="MNL-70001")
         self.assertEqual(deployed_asset.status, "available")
+        self.assertIsNone(deployed_asset.condition)
 
-        # Create asset with needs_repair -> unusable (even with QR code)
-        resp_repair = self.client.post(
-            reverse("assets:asset_create"),
-            {
-                "unit_number": "MNL-70002",
-                "name": "Broken Lens",
-                "category": str(self.category.pk),
-                "condition": "needs_repair",
-            },
-        )
-        self.assertEqual(resp_repair.status_code, 302)
-        repair_asset = Asset.objects.get(unit_number="MNL-70002")
-        self.assertEqual(repair_asset.status, "unusable")
-
-        # Edit condition to damaged -> unusable; back to good -> available (with QR) / stored (without QR)
-        edit_url = reverse("assets:asset_edit", args=[deployed_asset.unit_number])
+        # Report problem marks unusable (with QR code); edit does not alter condition
         self.client.post(
-            edit_url,
-            {
-                "name": deployed_asset.name,
-                "category": str(self.category.pk),
-                "condition": "damaged",
-            },
+            reverse("operations:asset_report_problem", args=[deployed_asset.unit_number]),
+            {"issue": "Cracked screen", "condition": "damaged"},
         )
         deployed_asset.refresh_from_db()
+        self.assertEqual(deployed_asset.condition, "damaged")
         self.assertEqual(deployed_asset.status, "unusable")
 
+        edit_url = reverse("assets:asset_edit", args=[deployed_asset.unit_number])
         self.client.post(
             edit_url,
             {
@@ -1070,7 +1055,25 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
             },
         )
         deployed_asset.refresh_from_db()
+        self.assertEqual(deployed_asset.condition, "damaged")
+        self.assertEqual(deployed_asset.status, "unusable")
+
+        # Verify back to good -> available (with QR)
+        self.client.post(
+            reverse("operations:asset_verify", args=[deployed_asset.unit_number]),
+            {"condition": "good", "notes": "Repaired"},
+        )
+        deployed_asset.refresh_from_db()
+        self.assertEqual(deployed_asset.condition, "good")
         self.assertEqual(deployed_asset.status, "available")
+
+        repair_asset = Asset.objects.create(
+            unit_number="MNL-70002",
+            name="Broken Lens",
+            category=self.category,
+            condition="needs_repair",
+            status="unusable",
+        )
 
         # Asset detail hides Check out for stored & unusable assets for Assignment Officers
         officer = get_user_model().objects.create_user(
@@ -1259,4 +1262,155 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
                 403,
             )
         self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_asset_create_and_edit_use_database_location_dropdown(self):
+        Location.objects.create(location_name="Booth A", description="Main audio booth")
+        Location.objects.create(location_name="Storage Room")
+
+        create_get = self.client.get(reverse("assets:asset_create"))
+        self.assertEqual(create_get.status_code, 200)
+        self.assertContains(create_get, '<select name="location"')
+        self.assertContains(create_get, '<option value="Booth A">Booth A</option>')
+        self.assertContains(create_get, '<option value="Storage Room">Storage Room</option>')
+
+        invalid_create = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "unit_number": "ASSET-BAD-LOC",
+                "model": "Camera",
+                "category": str(self.category.pk),
+                "location": "Unlisted Room",
+            },
+        )
+        self.assertEqual(invalid_create.status_code, 200)
+        self.assertIn("location", invalid_create.context["form"].errors)
+        self.assertFalse(Asset.objects.filter(unit_number="ASSET-BAD-LOC").exists())
+
+        valid_create = self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "unit_number": "ASSET-LOC-1",
+                "model": "Camera",
+                "category": str(self.category.pk),
+                "location": "Booth A",
+            },
+        )
+        self.assertEqual(valid_create.status_code, 302)
+        created = Asset.objects.get(unit_number="ASSET-LOC-1")
+        self.assertEqual(created.location, "Booth A")
+
+        # Edit preserves a legacy asset.location value not yet in Location table
+        legacy = Asset.objects.create(
+            unit_number="ASSET-LEGACY-LOC",
+            name="Legacy Tripod",
+            category=self.category,
+            location="Old Balcony",
+            status="stored",
+        )
+        edit_get = self.client.get(reverse("assets:asset_edit", args=[legacy.unit_number]))
+        self.assertEqual(edit_get.status_code, 200)
+        self.assertContains(edit_get, '<select name="location"')
+        self.assertContains(edit_get, '<option value="Old Balcony" selected>Old Balcony</option>')
+        self.assertContains(edit_get, '<option value="Storage Room">Storage Room</option>')
+
+        invalid_edit = self.client.post(
+            reverse("assets:asset_edit", args=[legacy.unit_number]),
+            {
+                "name": "Legacy Tripod",
+                "category": str(self.category.pk),
+                "location": "Ghost Location",
+            },
+        )
+        self.assertEqual(invalid_edit.status_code, 200)
+        self.assertIn("location", invalid_edit.context["form"].errors)
+
+        valid_edit = self.client.post(
+            reverse("assets:asset_edit", args=[legacy.unit_number]),
+            {
+                "name": "Legacy Tripod",
+                "category": str(self.category.pk),
+                "location": "Storage Room",
+            },
+        )
+        self.assertEqual(valid_edit.status_code, 302)
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.location, "Storage Room")
+
+    def test_asset_create_and_edit_omit_condition_and_edit_saves_metadata(self):
+        create_get = self.client.get(reverse("assets:asset_create"))
+        self.assertEqual(create_get.status_code, 200)
+        self.assertNotContains(create_get, 'name="condition"')
+
+        asset = Asset.objects.create(
+            unit_number="ASSET-META-1",
+            name="Stage Mixer",
+            category=self.category,
+            condition="fair",
+            status="stored",
+            metadata={"Channels": "16", "Voltage": "220V"},
+        )
+        edit_url = reverse("assets:asset_edit", args=[asset.unit_number])
+        edit_get = self.client.get(edit_url)
+        self.assertEqual(edit_get.status_code, 200)
+        self.assertNotContains(edit_get, 'name="condition"')
+        self.assertContains(edit_get, 'id="ae-add-metadata"')
+        self.assertContains(edit_get, 'id="ae-metadata-rows"')
+        self.assertContains(edit_get, 'id="id_metadata"')
+        self.assertContains(edit_get, 'asset-create.js?v=2')
+        self.assertContains(edit_get, 'asset_edit.css?v=2')
+        self.assertEqual(
+            edit_get.context["form"].initial["metadata"],
+            {"Channels": "16", "Voltage": "220V"},
+        )
+
+        bad_meta = self.client.post(
+            edit_url,
+            {
+                "name": "Stage Mixer",
+                "category": str(self.category.pk),
+                "metadata": '["not", "an", "object"]',
+            },
+        )
+        self.assertEqual(bad_meta.status_code, 200)
+        self.assertIn("metadata", bad_meta.context["form"].errors)
+
+        ok_edit = self.client.post(
+            edit_url,
+            {
+                "name": "Stage Mixer",
+                "category": str(self.category.pk),
+                "condition": "damaged",
+                "metadata": '{"Channels": "24", "Rack": "Main"}',
+            },
+        )
+        self.assertEqual(ok_edit.status_code, 302)
+        asset.refresh_from_db()
+        self.assertEqual(asset.condition, "fair")
+        self.assertEqual(asset.metadata, {"Channels": "24", "Rack": "Main"})
+
+        detail_after_save = self.client.get(
+            reverse("assets:asset_detail", args=[asset.unit_number])
+        )
+        self.assertContains(detail_after_save, "ad-metadata-panel")
+        self.assertContains(detail_after_save, "Channels")
+        self.assertContains(detail_after_save, "24")
+        self.assertContains(detail_after_save, "Rack")
+        self.assertContains(detail_after_save, "Main")
+
+        clear_edit = self.client.post(
+            edit_url,
+            {
+                "name": "Stage Mixer",
+                "category": str(self.category.pk),
+                "metadata": "{}",
+            },
+        )
+        self.assertEqual(clear_edit.status_code, 302)
+        asset.refresh_from_db()
+        self.assertEqual(asset.metadata, {})
+
+        detail_after_clear = self.client.get(
+            reverse("assets:asset_detail", args=[asset.unit_number])
+        )
+        self.assertNotContains(detail_after_clear, "ad-metadata-panel")
 

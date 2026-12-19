@@ -26,7 +26,7 @@ from .label_services import (
     render_labels_pdf,
     resolve_labels_for_export,
 )
-from .models import Asset, Category, validate_unit_number
+from .models import Asset, Category, Location, validate_unit_number
 
 
 UNUSABLE_CONDITIONS = frozenset({"needs_repair", "damaged"})
@@ -275,6 +275,170 @@ def delete_category(*, category_id, actor=None, role=None):
                 user=actor,
                 role=role,
                 details={"name": deleted_name, "source": "menu"},
+            )
+    return deleted_id
+
+
+class LocationValidationError(Exception):
+    """Raised when a location name or description fails validation."""
+
+
+class LocationAlreadyExistsError(Exception):
+    """Raised when creating or renaming a location to an existing name."""
+
+
+class LocationNotFoundError(Exception):
+    """Raised when a requested location does not exist."""
+
+
+def _normalize_location_fields(location_name, description=""):
+    cleaned_name = (location_name or "").strip()
+    cleaned_desc = (description or "").strip()
+    if not cleaned_name:
+        raise LocationValidationError("Location name is required.")
+    if len(cleaned_name) > 100:
+        raise LocationValidationError("Location name must be 100 characters or fewer.")
+    return cleaned_name, cleaned_desc
+
+
+def _serialize_location(loc, asset_count=0):
+    return {
+        "id": loc.pk,
+        "location_name": loc.location_name,
+        "name": loc.location_name,
+        "description": loc.description or "",
+        "asset_count": asset_count,
+        "count": asset_count,
+        "search": f"{loc.location_name} {loc.description or ''}".strip().lower(),
+    }
+
+
+def list_locations():
+    """Return all Location names ordered alphabetically for form dropdowns."""
+    return list(
+        Location.objects.all()
+        .order_by("location_name")
+        .values_list("location_name", flat=True)
+    )
+
+
+def list_locations_with_counts():
+    """Return all locations ordered by location_name with active asset counts."""
+    count_rows = (
+        Asset.objects.filter(is_archived=False)
+        .exclude(location__isnull=True)
+        .exclude(location="")
+        .values("location")
+        .annotate(count=Count("pk"))
+    )
+    count_by_lower = {}
+    for row in count_rows:
+        key = (row["location"] or "").strip().casefold()
+        if key:
+            count_by_lower[key] = count_by_lower.get(key, 0) + row["count"]
+    return [
+        _serialize_location(loc, count_by_lower.get(loc.location_name.casefold(), 0))
+        for loc in Location.objects.all().order_by("location_name")
+    ]
+
+
+def create_location(*, location_name, description="", actor=None, role=None):
+    cleaned_name, cleaned_desc = _normalize_location_fields(location_name, description)
+    with transaction.atomic():
+        if Location.objects.filter(location_name__iexact=cleaned_name).exists():
+            raise LocationAlreadyExistsError(
+                f"A location named '{cleaned_name}' already exists."
+            )
+        try:
+            loc = Location.objects.create(
+                location_name=cleaned_name, description=cleaned_desc
+            )
+        except IntegrityError as exc:
+            raise LocationAlreadyExistsError(
+                f"A location named '{cleaned_name}' already exists."
+            ) from exc
+        active_count = Asset.objects.filter(
+            is_archived=False, location__iexact=loc.location_name
+        ).count()
+        if actor is not None:
+            log_activity(
+                action="location.create",
+                entity="location",
+                entity_id=loc.pk,
+                user=actor,
+                role=role,
+                details={"location_name": loc.location_name, "source": "menu"},
+            )
+    return _serialize_location(loc, asset_count=active_count)
+
+
+def update_location(*, location_id, location_name, description="", actor=None, role=None):
+    cleaned_name, cleaned_desc = _normalize_location_fields(location_name, description)
+    with transaction.atomic():
+        loc = Location.objects.select_for_update().filter(pk=location_id).first()
+        if loc is None:
+            raise LocationNotFoundError("Location not found.")
+        if (
+            Location.objects.filter(location_name__iexact=cleaned_name)
+            .exclude(pk=loc.pk)
+            .exists()
+        ):
+            raise LocationAlreadyExistsError(
+                f"A location named '{cleaned_name}' already exists."
+            )
+        old_name = loc.location_name
+        loc.location_name = cleaned_name
+        loc.description = cleaned_desc
+        try:
+            loc.save(update_fields=["location_name", "description"])
+        except IntegrityError as exc:
+            raise LocationAlreadyExistsError(
+                f"A location named '{cleaned_name}' already exists."
+            ) from exc
+        if old_name.casefold() != cleaned_name.casefold():
+            Asset.objects.filter(location__iexact=old_name).update(location=cleaned_name)
+        active_count = Asset.objects.filter(
+            is_archived=False, location__iexact=loc.location_name
+        ).count()
+        if actor is not None:
+            log_activity(
+                action="location.update",
+                entity="location",
+                entity_id=loc.pk,
+                user=actor,
+                role=role,
+                details={
+                    "old_name": old_name,
+                    "location_name": loc.location_name,
+                    "source": "menu",
+                },
+            )
+    return _serialize_location(loc, asset_count=active_count)
+
+
+def delete_location(*, location_id, actor=None, role=None):
+    with transaction.atomic():
+        loc = Location.objects.select_for_update().filter(pk=location_id).first()
+        if loc is None:
+            raise LocationNotFoundError("Location not found.")
+        deleted_name = loc.location_name
+        deleted_id = loc.pk
+        cleared_count = Asset.objects.filter(location__iexact=deleted_name).update(
+            location=None
+        )
+        loc.delete()
+        if actor is not None:
+            log_activity(
+                action="location.delete",
+                entity="location",
+                entity_id=deleted_id,
+                user=actor,
+                role=role,
+                details={
+                    "location_name": deleted_name,
+                    "cleared_assets": cleared_count,
+                    "source": "menu",
+                },
             )
     return deleted_id
 

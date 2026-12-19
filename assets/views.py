@@ -27,18 +27,26 @@ from .services import (
     CategoryInUseError,
     CategoryNotFoundError,
     CategoryValidationError,
+    LocationAlreadyExistsError,
+    LocationNotFoundError,
+    LocationValidationError,
     archive_asset,
     asset_has_active_qr_label,
     asset_has_footprint,
     create_category,
+    create_location,
     delete_category,
+    delete_location,
     derive_asset_status,
     is_official_qr_code,
     list_categories_with_counts,
+    list_locations,
+    list_locations_with_counts,
     permanently_delete_asset,
     restore_archived_asset,
     sync_asset_status,
     update_category,
+    update_location,
 )
 from django.urls import NoReverseMatch, reverse
 from django.views.decorators.http import require_safe
@@ -118,6 +126,7 @@ def samples(request):
             serial_number=row.get("serial_number", ""),
             old_tag_number=row.get("old_tag_number", ""),
             warranty_expiry=row.get("warranty_expiry"),
+            metadata=row.get("metadata") or {},
             created_at=row.get("created_at", 0),
         ))
     for asset in rows:
@@ -171,6 +180,7 @@ def real_asset(asset):
         serial_number=asset.serial_number,
         old_tag_number=asset.old_tag_number,
         warranty_expiry=asset.warranty_expiry,
+        metadata=asset.metadata or {},
         created_at=asset.created_at,
     )
 
@@ -331,6 +341,11 @@ def asset_create(request):
         if demo
         else [(str(pk), name) for pk, name in Category.objects.values_list("pk", "name")]
     )
+    locations = (
+        sorted({asset["location"] for asset in samples(request) if asset.get("location")})
+        if demo
+        else list_locations()
+    )
     is_category_post = (
         request.method == "POST" and request.POST.get("add_category") == "1"
     )
@@ -358,6 +373,7 @@ def asset_create(request):
         request.POST if request.method == "POST" and not is_category_post else None,
         request.FILES if request.method == "POST" and not is_category_post else None,
         categories=categories,
+        locations=locations,
         initial=initial,
     )
     if request.method == "POST" and not is_category_post and form.is_valid():
@@ -372,7 +388,7 @@ def asset_create(request):
         )
         has_qr_label = is_official_qr_code(code)
         derived_status = derive_asset_status(
-            condition=data["condition"],
+            condition=None,
             has_qr_label=has_qr_label,
             is_checked_out=False,
         )
@@ -388,7 +404,7 @@ def asset_create(request):
                 "model": data["model"].strip(),
                 "category": data["category"],
                 "status": derived_status,
-                "condition": data["condition"],
+                "condition": "",
                 "location": data["location"].strip(),
                 "serial_number": data["serial_number"].strip(),
                 "old_tag_number": data["old_tag_number"].strip(),
@@ -407,7 +423,7 @@ def asset_create(request):
                         model=data["model"].strip() or None,
                         category_id=int(data["category"]),
                         status=derived_status,
-                        condition=data["condition"] or None,
+                        condition=None,
                         photo=data["photo"] or None,
                         metadata=data["metadata"],
                         serial_number=data["serial_number"].strip() or None,
@@ -622,13 +638,23 @@ def asset_edit(request, code):
         categories = sorted({c for _, c in SAMPLE_ASSETS} | {asset["category"]})
         choices = [(c, c) for c in categories]
         category = asset["category"]
+        locations = sorted(
+            {a["location"] for a in samples(request) if a.get("location")}
+            | ({asset["location"]} if asset.get("location") else set())
+        )
     else:
         db_asset = get_object_or_404(Asset.objects.select_related("category"), unit_number=code, is_archived=False)
         asset = real_asset(db_asset)
         choices = [(str(c.pk), c.name) for c in Category.objects.all()]
         category = str(db_asset.category_id)
-    initial = {k: asset.get(k) for k in ("serial_number", "old_tag_number", "location", "condition", "warranty_expiry")}
-    initial.update(name=asset["name"], model=asset.get("model") or "", category=category)
+        locations = list_locations()
+    initial = {k: asset.get(k) for k in ("serial_number", "old_tag_number", "location", "warranty_expiry")}
+    initial.update(
+        name=asset["name"],
+        model=asset.get("model") or "",
+        category=category,
+        metadata=asset.get("metadata") or {},
+    )
     tab = request.GET.get("tab", "custody")
     if tab not in ("custody", "repairs", "activity", "label"):
         tab = "custody"
@@ -642,6 +668,7 @@ def asset_edit(request, code):
         request.FILES if request.method == "POST" else None,
         initial=initial,
         categories=choices,
+        locations=locations,
     )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data.copy()
@@ -659,7 +686,7 @@ def asset_edit(request, code):
             return redirect(cancel_url)
         else:
             category_id = int(data.pop("category"))
-            for nullable_key in ("model", "serial_number", "old_tag_number", "location", "condition"):
+            for nullable_key in ("model", "serial_number", "old_tag_number", "location"):
                 if not data.get(nullable_key):
                     data[nullable_key] = None
             with transaction.atomic():
@@ -672,7 +699,7 @@ def asset_edit(request, code):
                 locked.serial_number = data["serial_number"]
                 locked.old_tag_number = data["old_tag_number"]
                 locked.location = data["location"]
-                locked.condition = data["condition"]
+                locked.metadata = data["metadata"]
                 locked.warranty_expiry = data["warranty_expiry"]
                 locked.status = sync_asset_status(locked)
                 update_fields = [
@@ -682,7 +709,7 @@ def asset_edit(request, code):
                     "serial_number",
                     "old_tag_number",
                     "location",
-                    "condition",
+                    "metadata",
                     "status",
                     "warranty_expiry",
                     "version",
@@ -902,3 +929,98 @@ def category_detail_api(request, category_id):
         return JsonResponse({"error": str(exc)}, status=409)
     cat["detail_url"] = reverse("assets:category_detail_api", args=[cat["id"]])
     return JsonResponse({"category": cat})
+
+
+def _parse_location_payload(request):
+    content_type = (request.content_type or "").lower()
+    if "application/json" in content_type:
+        try:
+            payload = json.loads(request.body.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return None, None, "Invalid JSON payload."
+        if not isinstance(payload, dict):
+            return None, None, "Invalid JSON payload."
+        raw_name = payload.get("location_name")
+        if raw_name is None:
+            raw_name = payload.get("name", "")
+        return raw_name, payload.get("description", ""), None
+    raw_name = request.POST.get("location_name")
+    if raw_name is None:
+        raw_name = request.POST.get("name", "")
+    return raw_name, request.POST.get("description", ""), None
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def locations_api(request):
+    if request.method == "GET":
+        rows = [
+            {
+                **row,
+                "detail_url": reverse("assets:location_detail_api", args=[row["id"]]),
+            }
+            for row in list_locations_with_counts()
+        ]
+        return JsonResponse({"locations": rows})
+
+    if not can_edit_asset(request):
+        return JsonResponse(
+            {"error": "You do not have permission to manage locations."},
+            status=403,
+        )
+    location_name, description, err = _parse_location_payload(request)
+    if err:
+        return JsonResponse({"error": err}, status=400)
+    try:
+        loc = create_location(
+            location_name=location_name,
+            description=description,
+            actor=request.user,
+            role=_inventory_acting_role(request.user),
+        )
+    except LocationValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except LocationAlreadyExistsError as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    loc["detail_url"] = reverse("assets:location_detail_api", args=[loc["id"]])
+    return JsonResponse({"location": loc}, status=201)
+
+
+@login_required
+@require_http_methods(["POST", "PATCH", "DELETE"])
+def location_detail_api(request, location_id):
+    if not can_edit_asset(request):
+        return JsonResponse(
+            {"error": "You do not have permission to manage locations."},
+            status=403,
+        )
+    if request.method == "DELETE":
+        try:
+            deleted_id = delete_location(
+                location_id=location_id,
+                actor=request.user,
+                role=_inventory_acting_role(request.user),
+            )
+        except LocationNotFoundError as exc:
+            return JsonResponse({"error": str(exc)}, status=404)
+        return JsonResponse({"deleted_id": deleted_id})
+
+    location_name, description, err = _parse_location_payload(request)
+    if err:
+        return JsonResponse({"error": err}, status=400)
+    try:
+        loc = update_location(
+            location_id=location_id,
+            location_name=location_name,
+            description=description,
+            actor=request.user,
+            role=_inventory_acting_role(request.user),
+        )
+    except LocationNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, status=404)
+    except LocationValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except LocationAlreadyExistsError as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    loc["detail_url"] = reverse("assets:location_detail_api", args=[loc["id"]])
+    return JsonResponse({"location": loc})

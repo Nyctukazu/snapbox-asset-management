@@ -39,7 +39,12 @@ Check in, Check out, and Verify/Audit.
       </label>
       <label class="scanner-field">
         <span>Shared location (optional)</span>
-        <input type="text" id="scanner-batch-encode-location" name="location" placeholder="Serial numbers can be added later">
+        <select id="scanner-batch-encode-location" name="location">
+          <option value="">No location</option>
+          {% for loc in menu_locations %}
+            <option value="{{ loc.name }}">{{ loc.name }}</option>
+          {% endfor %}
+        </select>
       </label>
     </div>
 
@@ -73,7 +78,12 @@ Check in, Check out, and Verify/Audit.
       </label>
       <label class="scanner-field" id="scanner-batch-location-field">
         <span>Audit location (optional)</span>
-        <input type="text" id="scanner-batch-location" name="location" placeholder="e.g. Storage Room B">
+        <select id="scanner-batch-location" name="location">
+          <option value="">Keep current location</option>
+          {% for loc in menu_locations %}
+            <option value="{{ loc.name }}">{{ loc.name }}</option>
+          {% endfor %}
+        </select>
       </label>
     </div>
   </div>

@@ -16,6 +16,7 @@ from assets.models import Asset
 from assets.services import (
     AssetAlreadyExistsError,
     list_categories,
+    list_locations,
     search_linkable_assets,
     sync_asset_status,
     verify_asset,
@@ -176,6 +177,8 @@ def scanner_resolve(request):
     if not _wants_json(request):
         if result.get("mode") == "check-out" and not result.get("custody_mismatch"):
             extra_context["holders"] = Holder.objects.all()
+        if result.get("mode") in ("encode", "verify"):
+            extra_context["locations"] = list_locations()
         if result.get("mode") == "encode":
             extra_context["categories"] = list_categories()
             if result.get("resolution_state") == "unlinked":
@@ -439,6 +442,7 @@ def asset_verify(request, code):
     form = VerifyForm(
         request.POST or None,
         initial={"location": asset.location or ""},
+        locations=list_locations(),
     )
 
     if request.method == "POST" and form.is_valid():

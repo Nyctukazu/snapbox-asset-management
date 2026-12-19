@@ -4,7 +4,7 @@ from django.utils import timezone
 
 from accounts.models import Role, User
 from assets.models import Asset
-from assets.services import list_categories_with_counts
+from assets.services import list_categories_with_counts, list_locations_with_counts
 from core.models import NavSeenCursor
 from integrity.services import (
     can_view_activity,
@@ -229,26 +229,11 @@ def menu_context(request):
         and (user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER))
     )
 
-    location_rows = (
-        Asset.objects.filter(is_archived=False)
-        .values("location")
-        .annotate(count=Count("pk"))
-        .order_by("-count", "location")
-    )
-    menu_locations = [
-        {
-            "name": (r["location"] or "").strip() or "Unassigned location",
-            "count": r["count"],
-            "search": ((r["location"] or "").strip() or "unassigned location").lower(),
-        }
-        for r in location_rows
-    ]
-
     return {
         "menu_user_roles": roles,
         "menu_primary_role": primary_role,
         "can_manage_locations": can_manage_locations,
         "can_manage_categories": can_manage_locations,
-        "menu_locations": menu_locations,
+        "menu_locations": list_locations_with_counts(),
         "menu_categories": list_categories_with_counts(),
     }

@@ -75,6 +75,19 @@
     <div>
         <dt>Custodian</dt><dd>{% if asset.current %}
             <a href="{% url 'custody:custodian_detail' asset.current.holder.pk %}">{{ asset.current.holder.name }} ›</a>{% else %}None{% endif %}</dd></div><div><dt>Last verified</dt><dd>{{ asset.last_verified_at|date:'M j, Y'|default:'Not recorded' }}</dd></div></dl></section>
+{% if asset.metadata %}
+<section class="ad-panel ad-metadata-panel">
+  <h3>Metadata</h3>
+  <dl>
+    {% for key, value in asset.metadata.items %}
+      <div>
+        <dt>{{ key }}</dt>
+        <dd>{{ value|default:"—" }}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+</section>
+{% endif %}
 {% if is_archived %}
   <div class="ad-panel ad-archive-banner" role="status">
     <p><strong>Archived</strong>{% if archived_at %} on {{ archived_at|date:"M j, Y · g:i A" }}{% endif %}.</p>

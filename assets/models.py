@@ -38,6 +38,18 @@ class Category(models.Model):
     def __str__(self):
         return self.name
 
+
+class Location(models.Model):
+    location_name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        db_table = 'locations'
+        ordering = ['location_name']
+
+    def __str__(self):
+        return self.location_name
+
 class Asset(models.Model):
     name = models.CharField(max_length=100, default="Untitled Asset")
     photo = models.ImageField(upload_to="assets/photos/", null=True, blank=True)

@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import Role, UserRole
-from assets.models import Asset, Category
+from assets.models import Asset, Category, Location
 from custody.models import Assignment, Holder
 from integrity.models import ActivityLog, IdempotencyKey
 from integrity.services import build_qr_payload, compute_qr_hmac
@@ -833,6 +833,7 @@ class OperationsScannerTests(TestCase):
         self.assertFalse(checkin_log.details["scan_verified"])
         self.assertEqual(checkin_log.details["source"], "web_form")
 
+        Location.objects.get_or_create(location_name="Booth")
         self.client.force_login(self.manager)
         self.client.post(
             reverse("operations:asset_verify", args=[self.asset.unit_number]),
@@ -1317,3 +1318,73 @@ class OperationsScannerTests(TestCase):
         )
         self.assertEqual(arch_scan.status_code, 410)
         self.assertEqual(arch_scan.json()["error"], "asset_archived")
+
+    def test_verify_and_scanner_use_database_location_dropdowns(self):
+        Location.objects.get_or_create(location_name="Media Booth")
+        Location.objects.get_or_create(location_name="Storage Vault")
+        # self.asset starts with legacy location "Main Booth" (not in Location table)
+        self.client.force_login(self.manager)
+        verify_url = reverse("operations:asset_verify", args=[self.asset.unit_number])
+
+        v_get = self.client.get(verify_url)
+        self.assertEqual(v_get.status_code, 200)
+        self.assertContains(v_get, '<select name="location"')
+        self.assertContains(v_get, '<option value="Media Booth">Media Booth</option>')
+        self.assertContains(v_get, '<option value="Storage Vault">Storage Vault</option>')
+        if self.asset.location:
+            self.assertContains(
+                v_get,
+                f'<option value="{self.asset.location}" selected>{self.asset.location}</option>',
+            )
+
+        v_invalid = self.client.post(
+            verify_url,
+            {"condition": "good", "location": "Not A DB Location", "notes": "bad"},
+        )
+        self.assertEqual(v_invalid.status_code, 200)
+        self.assertIn("location", v_invalid.context["form"].errors)
+
+        v_valid = self.client.post(
+            verify_url,
+            {"condition": "good", "location": "Storage Vault", "notes": "checked"},
+        )
+        self.assertEqual(v_valid.status_code, 302)
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.location, "Storage Vault")
+
+        # Scanner encode (linked edit) & verify partials render location select with DB rows
+        signed_linked = build_qr_payload("MNL-00001", label_kind="asset")
+        for mode in ("encode", "verify"):
+            resp = self.client.post(
+                self.resolve_url,
+                {"mode": mode, "raw_payload": signed_linked},
+                HTTP_HX_REQUEST="true",
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, '<select name="location">', html=False)
+            self.assertContains(
+                resp,
+                '<option value="Media Booth">Media Booth</option>',
+                html=True,
+            )
+            self.assertContains(
+                resp,
+                '<option value="Storage Vault" selected>Storage Vault</option>',
+                html=True,
+            )
+
+        # Scanner encode (unlinked create) partial also renders location select with DB rows
+        batch = LabelBatch.objects.create(
+            created_by=self.manager, first_code="MNL-00222", last_code="MNL-00222"
+        )
+        QRLabel.objects.create(label_code="MNL-00222", batch=batch)
+        signed_unlinked = build_qr_payload("MNL-00222", label_kind="batch")
+        unlinked_resp = self.client.post(
+            self.resolve_url,
+            {"mode": "encode", "raw_payload": signed_unlinked},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(unlinked_resp.status_code, 200)
+        self.assertContains(unlinked_resp, '<select name="location">')
+        self.assertContains(unlinked_resp, '<option value="Media Booth">Media Booth</option>')
+        self.assertContains(unlinked_resp, '<option value="Storage Vault">Storage Vault</option>')

@@ -5,7 +5,7 @@
 {% block header %}
 {% include "components/desktop_nav.html" with active_nav="inventory" %}
 {% endblock %}
-{% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_create.css' %}">{% endblock %}
+{% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}?v=2"><link rel="stylesheet" href="{% static 'assets/css/asset_create.css' %}">{% endblock %}
 {% block content %}
 <section class="ae ae-create">
   <header class="ad-head">
@@ -27,7 +27,7 @@
       >Add a category</button>
     </div>
   {% else %}
-    <form method="post" enctype="multipart/form-data" class="ae-form" id="asset-create-form">
+    <form method="post" enctype="multipart/form-data" class="ae-form" id="asset-create-form" data-asset-metadata-form>
       {% csrf_token %}
       {{ form.non_field_errors }}
       {{ form.status }}
@@ -57,12 +57,7 @@
         </div>
       </div>
       {% for field in form %}
-        {% if field.name == "condition" %}
-          <div class="ae-field ae-condition">
-            <span class="ae-label">Condition</span>
-            {{ field }}{{ field.errors }}
-          </div>
-        {% elif field.name == "category" %}
+        {% if field.name == "category" %}
           <div class="ae-field ae-category">
             <label for="{{ field.id_for_label }}">Categories</label>
             {{ field }}{{ field.errors }}
@@ -131,5 +126,5 @@
 
 {% block page_js %}
   {{ block.super }}
-  <script src="{% static 'assets/js/asset-create.js' %}" defer></script>
+  <script src="{% static 'assets/js/asset-create.js' %}?v=2" defer></script>
 {% endblock %}
