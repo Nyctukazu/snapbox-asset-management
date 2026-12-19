@@ -23,6 +23,10 @@
       <p class="auth-card__subtitle">Update your password or sign out other sessions</p>
     </div>
 
+    {% if request.user.password_rotation_required %}
+      <p class="auth-error" role="alert">Your current password does not meet our updated security policy. Please set a new password below.</p>
+    {% endif %}
+
     {% for message in messages %}
       <p class="auth-card__message" role="status">{{ message }}</p>
     {% endfor %}
@@ -41,6 +45,8 @@
 
       {% include "accounts/partials/input_field.html" with name="new_password2" type="password" label="Confirm new password" placeholder="Confirm new password" icon="password" autocomplete="new-password" show_toggle=True error=form.new_password2.errors.0 required=True %}
 
+      {% include "accounts/partials/password_rules.html" with primary="#id_new_password1" confirm="#id_new_password2" %}
+
       <button type="submit" class="btn btn--primary btn--full">Update Password</button>
     </form>
 
@@ -58,5 +64,5 @@
 {% endblock %}
 
 {% block page_js %}
-  <script src="{% static 'accounts/js/auth.js' %}" defer></script>
+  <script src="{% static 'accounts/js/auth.js' %}?v=2" defer></script>
 {% endblock %}

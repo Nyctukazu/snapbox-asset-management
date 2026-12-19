@@ -5,7 +5,7 @@
 {% block body_class %}auth-body{% endblock %}
 
 {% block page_css %}
-  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}?v=2">
 {% endblock %}
 
 {% block header %}{% endblock %}
@@ -23,7 +23,7 @@
       <p class="auth-card__subtitle">Request access to your SnapBox workspace</p>
     </div>
 
-    <form method="post" class="auth-form" novalidate>
+    <form method="post" class="auth-form" data-register-draft novalidate>
       {% csrf_token %}
 
       {% if form.non_field_errors %}
@@ -41,18 +41,16 @@
 
       {% include "accounts/partials/input_field.html" with name="password2" type="password" label="Confirm password" placeholder="Re-enter your password" icon="password" autocomplete="new-password" show_toggle=True error=form.password2.errors.0 required=True %}
 
-      <ul class="auth-password-rules" data-password-rules data-password-primary="#id_password1" data-password-confirm="#id_password2">
-        <li class="auth-password-rule" data-rule="length">8+ characters</li>
-        <li class="auth-password-rule" data-rule="numeric">Not all numbers</li>
-        <li class="auth-password-rule" data-rule="match">Passwords match</li>
-      </ul>
+      {% include "accounts/partials/password_rules.html" with primary="#id_password1" confirm="#id_password2" %}
+
+      {% include "accounts/partials/bot_fields.html" %}
 
       <label class="auth-checkbox">
         <input type="checkbox" name="terms" required class="auth-checkbox__input"{% if form.terms.value or request.session.terms_accepted %} checked{% endif %}>
         <span class="auth-checkbox__box" aria-hidden="true"></span>
         <span class="auth-checkbox__label">
           I agree to the
-          <a href="{% url 'accounts:terms' %}" class="auth-link">Terms &amp; Conditions</a>
+          <a href="{% url 'accounts:terms' %}" class="auth-link" data-open-terms-modal>Terms &amp; Conditions</a>
         </span>
       </label>
       {% if form.terms.errors %}
@@ -74,8 +72,32 @@
     </div>
   </div>
 </div>
+
+<div class="terms-modal" id="terms-modal" role="dialog" aria-modal="true" aria-labelledby="terms-modal-title" hidden>
+  <div class="terms-modal__backdrop" data-terms-close></div>
+  <div class="terms-modal__dialog">
+    <div class="terms-modal__header">
+      <div>
+        <h2 class="auth-card__title" id="terms-modal-title">Terms &amp; Conditions</h2>
+        <p class="auth-card__subtitle">Version 1.0 | Last updated: November 14, 2026</p>
+      </div>
+      <button type="button" class="terms-modal__close" aria-label="Close terms" data-terms-close>&times;</button>
+    </div>
+    <div class="terms-modal__body">
+      {% include "accounts/partials/terms_content.html" %}
+    </div>
+    <div class="terms-actions">
+      <button type="button" class="btn btn--primary btn--full" data-terms-accept>
+        Accept &amp; Continue
+      </button>
+      <button type="button" class="btn btn--ghost btn--full" data-terms-decline>
+        Decline
+      </button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block page_js %}
-  <script src="{% static 'accounts/js/auth.js' %}" defer></script>
+  <script src="{% static 'accounts/js/auth.js' %}?v=3" defer></script>
 {% endblock %}

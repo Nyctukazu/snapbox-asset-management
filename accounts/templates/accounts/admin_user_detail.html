@@ -113,6 +113,9 @@
           <dl class="admin-user-metrics">
             <div><dt>Last sign-in</dt><dd>{% if account.last_login %}{{ account.last_login|timesince }} ago{% else %}Never{% endif %}</dd></div>
             <div><dt>Active sessions</dt><dd>{% if active_session_count != None %}{{ active_session_count }} sessions{% else %}Unavailable{% endif %}</dd></div>
+            {% if account.password_rotation_required %}
+              <div><dt>Password policy</dt><dd>Rotation recommended</dd></div>
+            {% endif %}
           </dl>
         </section>
 
@@ -147,6 +150,31 @@
                   Force sign out
                 </button>
               </form>
+              <details class="admin-user-ban"{% if password_form_open %} open{% endif %}>
+                <summary class="admin-users-button admin-users-button--outline admin-users-button--action">
+                  {% include "core/partials/icon.html" with name="password" size=18 %}
+                  Reset password
+                </summary>
+                <form method="post" novalidate>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="set_password">
+                  {% if password_form.non_field_errors %}
+                    <p class="input-field__error" role="alert">{{ password_form.non_field_errors.0 }}</p>
+                  {% endif %}
+                  <label for="id_new_password1">New password</label>
+                  <input id="id_new_password1" name="new_password1" type="password" autocomplete="new-password" required>
+                  {% if password_form.new_password1.errors %}
+                    <p class="input-field__error" role="alert">{{ password_form.new_password1.errors.0 }}</p>
+                  {% endif %}
+                  <label for="id_new_password2">Confirm new password</label>
+                  <input id="id_new_password2" name="new_password2" type="password" autocomplete="new-password" required>
+                  {% if password_form.new_password2.errors %}
+                    <p class="input-field__error" role="alert">{{ password_form.new_password2.errors.0 }}</p>
+                  {% endif %}
+                  {% include "accounts/partials/password_rules.html" with primary="#id_new_password1" confirm="#id_new_password2" %}
+                  <button class="admin-users-button admin-users-button--accent" type="submit">Save new password</button>
+                </form>
+              </details>
               {% if account.account_status == "banned" or account.account_status == "inactive" %}
                 <form method="post">
                   {% csrf_token %}
@@ -180,4 +208,8 @@
     </div>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block page_js %}
+  <script src="{% static 'accounts/js/auth.js' %}?v=2" defer></script>
 {% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Verify Email{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}">
+{% endblock %}
+
+{% block header %}{% endblock %}
+{% block menu_drawer %}{% endblock %}
+{% block bottom_nav %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  {% include "accounts/partials/auth_brand.html" with brand_mode="register" %}
+
+  <div class="auth-card">
+    <div class="auth-card__header">
+      <h1 class="auth-card__title">Verify your email</h1>
+      <p class="auth-card__subtitle">Enter the 6-digit verification code sent to your email address. After verification, an administrator will review your request.</p>
+    </div>
+
+    {% for message in messages %}
+      <p class="auth-card__message" role="status">{{ message }}</p>
+    {% endfor %}
+
+    {% if error %}
+      <p class="auth-error" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <form method="post" action="{% url 'accounts:signup_verify' %}" class="auth-form" id="verify-form" novalidate>
+      {% csrf_token %}
+
+      <div class="code-inputs" data-code-inputs>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit1" autocomplete="one-time-code" aria-label="Digit 1" required autofocus>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit2" aria-label="Digit 2" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit3" aria-label="Digit 3" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit4" aria-label="Digit 4" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit5" aria-label="Digit 5" required>
+        <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" class="code-input" name="digit6" aria-label="Digit 6" required>
+      </div>
+
+      <input type="hidden" name="code" id="full-code">
+
+      <button type="submit" class="btn btn--primary btn--full">
+        Verify Email
+      </button>
+    </form>
+
+    <form method="post" action="{% url 'accounts:signup_verify_resend' %}" class="auth-form" style="margin-top: 0.75rem;" novalidate>
+      {% csrf_token %}
+      {% include "accounts/partials/bot_fields.html" %}
+      <button type="submit" class="btn btn--ghost btn--full">
+        Resend code
+      </button>
+    </form>
+
+    <div class="auth-card__footer">
+      <a href="{% url 'accounts:login' %}" class="auth-link">Back to Log In</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+  <script src="{% static 'accounts/js/auth.js' %}?v=3" defer></script>
+{% endblock %}
