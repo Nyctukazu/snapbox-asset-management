@@ -68,36 +68,7 @@
     }
   });
 
-  /* ---------- 1. Manage Profile: Avatar Preview & Remove ---------- */
-  const fileInput = document.getElementById("inline_id_avatar");
-  const removeInput = document.getElementById("inline_remove_avatar");
-  const removeBtn = document.getElementById("inline-btn-remove-avatar");
-  const preview = document.getElementById("inline-avatar-preview");
-
-  if (fileInput && preview) {
-    fileInput.addEventListener("change", () => {
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      if (removeInput) removeInput.value = "0";
-
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        preview.innerHTML = `<img src="${ev.target.result}" alt="Preview">`;
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
-  if (removeBtn && preview) {
-    removeBtn.addEventListener("click", () => {
-      if (fileInput) fileInput.value = "";
-      if (removeInput) removeInput.value = "1";
-      preview.innerHTML = "";
-      const span = document.createElement("span");
-      span.textContent = initials;
-      preview.appendChild(span);
-    });
-  }
+  /* ---------- 1. Manage Profile: Avatar Preview & Camera handled by photo_picker.js ---------- */
 
   /* ---------- 4. Manage Labels: Range/Selected Toggle, Live DB Pool & PDF Export ---------- */
   const labelsPanel = document.getElementById("inline-labels-panel");

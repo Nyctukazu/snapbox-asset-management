@@ -2152,3 +2152,107 @@ class SignupVerificationAndBotHardeningTests(TestCase):
         self.assertTrue(logged.email.endswith("@erased.invalid"))
         self.assertTrue(User.objects.filter(pk=verified.pk).exists())
         self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_profile_avatar_upload_replace_remove_validate_and_anonymize(self):
+        from io import BytesIO
+        from tempfile import TemporaryDirectory
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from accounts.views import MAX_AVATAR_BYTES
+
+        def make_img(fmt="PNG", color=(40, 120, 200), name="avatar.png"):
+            buf = BytesIO()
+            Image.new("RGB", (8, 8), color=color).save(buf, format=fmt)
+            ctype = "image/jpeg" if fmt == "JPEG" else f"image/{fmt.lower()}"
+            return SimpleUploadedFile(name, buf.getvalue(), content_type=ctype)
+
+        user = User.objects.create_user(
+            email="avatar-user@example.com",
+            password="Strong!Password2026",
+            first_name="Rose",
+            last_name="Tyler",
+        )
+        self.client.force_login(user)
+
+        with TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                # Menu & desktop drawer include camera/file triggers
+                menu_resp = self.client.get(reverse("core:menu"))
+                self.assertEqual(menu_resp.status_code, 200)
+                self.assertContains(menu_resp, "data-photo-camera-trigger")
+                self.assertContains(menu_resp, "data-photo-file-trigger")
+
+                # Upload using 'avatar' key (desktop form)
+                with self.captureOnCommitCallbacks(execute=True):
+                    resp1 = self.client.post(
+                        reverse("accounts:profile_update"),
+                        {"full_name": "Rose Tyler", "avatar": make_img("PNG", name="a1.png")},
+                    )
+                self.assertEqual(resp1.status_code, 302)
+                user.refresh_from_db()
+                self.assertTrue(bool(user.avatar))
+                old_name = user.avatar.name
+                avatar_resp = self.client.get(reverse("accounts:user_avatar", args=[user.pk]))
+                self.assertEqual(avatar_resp.status_code, 200)
+                self.assertEqual(avatar_resp["X-Content-Type-Options"], "nosniff")
+                self.assertEqual(avatar_resp["Content-Type"], "image/png")
+                avatar_resp.close()
+
+                # Reject invalid disguised image without overwriting existing avatar
+                bad = SimpleUploadedFile("fake.jpg", b"not-image", content_type="image/jpeg")
+                self.client.post(
+                    reverse("accounts:profile_update"),
+                    {"full_name": "Rose Tyler", "avatar": bad},
+                )
+                user.refresh_from_db()
+                self.assertEqual(user.avatar.name, old_name)
+
+                # Reject oversized image
+                big = SimpleUploadedFile(
+                    "big.png",
+                    make_img("PNG").read() + b"0" * (MAX_AVATAR_BYTES + 1),
+                    content_type="image/png",
+                )
+                self.client.post(
+                    reverse("accounts:profile_update"),
+                    {"full_name": "Rose Tyler", "avatar": big},
+                )
+                user.refresh_from_db()
+                self.assertEqual(user.avatar.name, old_name)
+
+                # Replace using 'photo' alias
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.client.post(
+                        reverse("accounts:profile_update"),
+                        {"first_name": "Rose", "last_name": "Tyler", "photo": make_img("JPEG", color=(200, 30, 30), name="a2.jpg")},
+                    )
+                user.refresh_from_db()
+                new_name = user.avatar.name
+                self.assertNotEqual(old_name, new_name)
+                self.assertFalse(user.avatar.storage.exists(old_name))
+                self.assertTrue(user.avatar.storage.exists(new_name))
+
+                # Remove avatar
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.client.post(
+                        reverse("accounts:profile_update"),
+                        {"first_name": "Rose", "last_name": "Tyler", "remove_avatar": "1"},
+                    )
+                user.refresh_from_db()
+                self.assertFalse(bool(user.avatar))
+                self.assertFalse(user._meta.get_field("avatar").storage.exists(new_name))
+                self.assertEqual(
+                    self.client.get(reverse("accounts:user_avatar", args=[user.pk])).status_code,
+                    404,
+                )
+
+                # Upload again and verify anonymize clears file & field
+                user.avatar = make_img("PNG", name="anon-avatar.png")
+                user.save(update_fields=["avatar"])
+                anon_name = user.avatar.name
+                storage = user.avatar.storage
+                user.anonymize()
+                user.refresh_from_db()
+                self.assertFalse(bool(user.avatar))
+                self.assertFalse(storage.exists(anon_name))
+                self.assertIsNone(ActivityLog.verify_chain())

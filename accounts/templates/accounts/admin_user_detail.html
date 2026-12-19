@@ -21,7 +21,11 @@
 
   <header class="admin-user-profile">
     <span class="admin-user-profile__avatar" aria-hidden="true">
-      {% if account.first_name %}{{ account.first_name|slice:":1"|upper }}{% endif %}{% if account.last_name %}{{ account.last_name|slice:":1"|upper }}{% endif %}
+      {% if account.avatar_url %}
+        <img src="{{ account.avatar_url }}" alt="">
+      {% else %}
+        {% if account.first_name %}{{ account.first_name|slice:":1"|upper }}{% endif %}{% if account.last_name %}{{ account.last_name|slice:":1"|upper }}{% endif %}
+      {% endif %}
     </span>
     <div class="admin-user-profile__identity">
       <h1>{{ account.full_name|default:account.email }}</h1>

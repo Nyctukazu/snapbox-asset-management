@@ -107,8 +107,8 @@
                 aria-label="Account settings menu"
                 aria-haspopup="true" aria-expanded="false" aria-controls="user-popover">
           <span class="avatar-circle" aria-hidden="true">
-            {% if user.avatar %}
-              <img src="{{ user.avatar.url }}" alt="">
+            {% if user.avatar_url %}
+              <img src="{{ user.avatar_url }}" alt="">
             {% else %}
               {{ user.initials }}
             {% endif %}

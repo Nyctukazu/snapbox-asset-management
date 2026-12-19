@@ -27,5 +27,6 @@ urlpatterns = [
         name="custodian_detail",
     ),
 
+    path("custodian/<int:pk>/photo/", views.custodian_photo, name="custodian_photo"),
     path("custodian/<int:pk>/edit/", views.custodian_edit, name="custodian_edit"),
 ]

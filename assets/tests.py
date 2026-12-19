@@ -864,3 +864,142 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
         self.assertEqual(resp_big.status_code, 200)
         self.assertIn("5 MB", " ".join(resp_big.context["form"].errors.get("photo", [])))
 
+    def test_asset_edit_add_replace_remove_photo_and_rbac(self):
+        from assets.forms import MAX_ASSET_PHOTO_BYTES
+
+        def make_img(fmt="PNG", color=(15, 60, 120), name="asset.png"):
+            buf = BytesIO()
+            Image.new("RGB", (8, 8), color=color).save(buf, format=fmt)
+            ctype = "image/jpeg" if fmt == "JPEG" else f"image/{fmt.lower()}"
+            return SimpleUploadedFile(name, buf.getvalue(), content_type=ctype)
+
+        with TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                asset = Asset.objects.create(
+                    unit_number="CAM-EDIT-1",
+                    name="Main Camera",
+                    model="Sony A7",
+                    category=self.category,
+                    status="available",
+                    version=1,
+                )
+                edit_url = reverse("assets:asset_edit", args=[asset.unit_number])
+                photo_url = reverse("assets:asset_photo", args=[asset.unit_number])
+
+                get_edit = self.client.get(edit_url)
+                self.assertEqual(get_edit.status_code, 200)
+                self.assertContains(get_edit, 'enctype="multipart/form-data"')
+                self.assertContains(get_edit, "data-photo-camera-trigger")
+                self.assertContains(get_edit, "data-photo-file-trigger")
+
+                # Add photo on edit
+                with self.captureOnCommitCallbacks(execute=True):
+                    resp_add = self.client.post(
+                        edit_url,
+                        {
+                            "name": "Main Camera",
+                            "model": "Sony A7",
+                            "category": str(self.category.pk),
+                            "photo": make_img("PNG", name="a1.png"),
+                        },
+                    )
+                self.assertEqual(resp_add.status_code, 302)
+                asset.refresh_from_db()
+                self.assertEqual(asset.version, 2)
+                self.assertTrue(bool(asset.photo))
+                old_name = asset.photo.name
+                serve1 = self.client.get(photo_url)
+                self.assertEqual(serve1.status_code, 200)
+                self.assertEqual(serve1["X-Content-Type-Options"], "nosniff")
+                serve1.close()
+
+                # Reject invalid file without clobbering existing photo
+                bad = SimpleUploadedFile("bad.jpg", b"oops", content_type="image/jpeg")
+                resp_bad = self.client.post(
+                    edit_url,
+                    {
+                        "name": "Main Camera",
+                        "model": "Sony A7",
+                        "category": str(self.category.pk),
+                        "photo": bad,
+                    },
+                )
+                self.assertEqual(resp_bad.status_code, 200)
+                self.assertTrue(resp_bad.context["form"].errors.get("photo"))
+                asset.refresh_from_db()
+                self.assertEqual(asset.photo.name, old_name)
+
+                # Reject oversized file on edit
+                big = SimpleUploadedFile(
+                    "big.png",
+                    make_img("PNG").read() + b"0" * (MAX_ASSET_PHOTO_BYTES + 1),
+                    content_type="image/png",
+                )
+                resp_big = self.client.post(
+                    edit_url,
+                    {
+                        "name": "Main Camera",
+                        "model": "Sony A7",
+                        "category": str(self.category.pk),
+                        "photo": big,
+                    },
+                )
+                self.assertEqual(resp_big.status_code, 200)
+                self.assertTrue(resp_big.context["form"].errors.get("photo"))
+
+                # Replace photo
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.client.post(
+                        edit_url,
+                        {
+                            "name": "Main Camera",
+                            "model": "Sony A7",
+                            "category": str(self.category.pk),
+                            "photo": make_img("JPEG", color=(200, 10, 10), name="a2.jpg"),
+                        },
+                    )
+                asset.refresh_from_db()
+                new_name = asset.photo.name
+                self.assertNotEqual(old_name, new_name)
+                self.assertFalse(asset.photo.storage.exists(old_name))
+                self.assertTrue(asset.photo.storage.exists(new_name))
+
+                # Remove photo
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.client.post(
+                        edit_url,
+                        {
+                            "name": "Main Camera",
+                            "model": "Sony A7",
+                            "category": str(self.category.pk),
+                            "remove_photo": "on",
+                        },
+                    )
+                asset.refresh_from_db()
+                self.assertFalse(bool(asset.photo))
+                self.assertFalse(asset._meta.get_field("photo").storage.exists(new_name))
+                self.assertEqual(self.client.get(photo_url).status_code, 404)
+                self.assertIsNone(ActivityLog.verify_chain())
+
+                # RBAC: Viewer and Assignment Officer denied
+                viewer = get_user_model().objects.create_user(
+                    email="viewer-asset-photo@example.com",
+                    password="Strong!Password2026",
+                    first_name="View",
+                    last_name="Only",
+                )
+                officer = get_user_model().objects.create_user(
+                    email="officer-asset-photo@example.com",
+                    password="Strong!Password2026",
+                    first_name="Assign",
+                    last_name="Officer",
+                )
+                officer_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
+                UserRole.objects.create(user=officer, role=officer_role)
+                for denied in (viewer, officer):
+                    self.client.force_login(denied)
+                    self.assertEqual(self.client.get(edit_url).status_code, 403)
+                    self.assertEqual(
+                        self.client.get(reverse("assets:asset_create")).status_code, 403
+                    )
+

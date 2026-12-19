@@ -13,17 +13,29 @@
     </a>
     <h1>Add Custodian</h1>
   </header>
-  <form method="post" class="ce-form">
+  <form method="post" enctype="multipart/form-data" class="ce-form">
     {% csrf_token %}
-    <div class="ce-photo">
-      <span class="ce-avatar">
-        {% include "core/partials/icon.html" with name="profile" size=42 %}
-        <span class="ce-avatar-camera">{% include "core/partials/icon.html" with name="camera" size=16 %}</span>
-      </span>
+    <div class="ce-photo" data-photo-picker>
+      <div class="ce-avatar-wrap">
+        <span class="ce-avatar" data-photo-preview>
+          <span class="ce-avatar-media">{% include "core/partials/icon.html" with name="profile" size=42 %}</span>
+        </span>
+        <button type="button" class="ce-avatar-camera" data-photo-camera-trigger data-camera-facing="user" aria-label="Take custodian photo" title="Take photo">
+          {% include "core/partials/icon.html" with name="camera" size=16 %}
+        </button>
+      </div>
+      <template data-photo-fallback><span class="ce-avatar-media">{% include "core/partials/icon.html" with name="profile" size=42 %}</span></template>
       <div class="ce-photo-copy">
         <strong>Profile photo</strong>
-        <button type="button" class="ce-photo-add" disabled>Add photo</button>
-        <small>Photo storage is not available yet.</small>
+        {{ form.photo }}
+        <div class="photo-picker-actions">
+          <button type="button" class="ce-photo-add photo-picker__btn" data-photo-file-trigger>Choose photo</button>
+          <button type="button" class="ce-photo-add photo-picker__btn" data-photo-camera-trigger data-camera-facing="user">Take photo</button>
+          <button type="button" class="ce-photo-add photo-picker__btn photo-picker__btn--ghost" data-photo-remove-trigger data-hide-when-empty hidden>Remove</button>
+        </div>
+        {{ form.photo.errors }}
+        <p class="photo-picker__status" data-photo-status role="status" aria-live="polite"></p>
+        <small>JPG, PNG, or WebP up to 5 MB.</small>
       </div>
     </div>
     {{ form.non_field_errors }}

@@ -6,7 +6,7 @@
     </header>
     <section class="ci-panel">
         <div class="ci-profile">
-            <div class="ci-avatar" aria-hidden="true">{{ holder.initials }}</div>
+            <div class="ci-avatar" aria-hidden="true">{% if holder.photo_url %}<img src="{{ holder.photo_url }}" alt="">{% else %}{{ holder.initials }}{% endif %}</div>
             <div class="ci-identity"><h2>{{ holder.name }}</h2>{% if holder.ministry %}<span class="ci-ministry">{{ holder.ministry }}</span>{% endif %}</div>
         </div>
         {% if can_view_contact %}

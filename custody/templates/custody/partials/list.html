@@ -10,7 +10,11 @@
     <span class="custodian-card__avatar"
           aria-hidden="true">
 
-        {{ c.initials }}
+        {% if c.photo_url %}
+            <img src="{{ c.photo_url }}" alt="" loading="lazy">
+        {% else %}
+            {{ c.initials }}
+        {% endif %}
 
     </span>
 

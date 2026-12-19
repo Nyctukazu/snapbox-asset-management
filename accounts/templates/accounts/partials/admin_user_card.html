@@ -2,7 +2,11 @@
 <article class="admin-user-card">
   <a class="admin-user-card__main" href="{% url 'accounts:admin_user_detail' account.pk %}?status={{ status }}&amp;q={{ query|urlencode }}&amp;sort={{ sort }}">
     <span class="admin-user-card__avatar" aria-hidden="true">
-      {% if account.first_name %}{{ account.first_name|slice:":1"|upper }}{% endif %}{% if account.last_name %}{{ account.last_name|slice:":1"|upper }}{% endif %}
+      {% if account.avatar_url %}
+        <img src="{{ account.avatar_url }}" alt="">
+      {% else %}
+        {% if account.first_name %}{{ account.first_name|slice:":1"|upper }}{% endif %}{% if account.last_name %}{{ account.last_name|slice:":1"|upper }}{% endif %}
+      {% endif %}
     </span>
     <span class="admin-user-card__body">
       <span class="admin-user-card__name-row">

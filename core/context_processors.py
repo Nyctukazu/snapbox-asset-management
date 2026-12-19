@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from accounts.models import Role, User
 from assets.models import Asset
+from assets.services import list_categories_with_counts
 from core.models import NavSeenCursor
 from integrity.services import (
     can_view_activity,
@@ -42,7 +43,7 @@ _CUSTODIAN_BADGE_ACTIONS = (
     "custody.checkin",
 )
 
-_MENU_BADGE_ACTIONS = ("category.create",)
+_MENU_BADGE_ACTIONS = ("category.create", "category.update", "category.delete")
 
 
 def _format_badge(count: int) -> str:
@@ -211,7 +212,9 @@ def menu_context(request):
             "menu_user_roles": [],
             "menu_primary_role": "",
             "can_manage_locations": False,
+            "can_manage_categories": False,
             "menu_locations": [],
+            "menu_categories": [],
         }
 
     roles = list(user.roles.all())
@@ -245,5 +248,7 @@ def menu_context(request):
         "menu_user_roles": roles,
         "menu_primary_role": primary_role,
         "can_manage_locations": can_manage_locations,
+        "can_manage_categories": can_manage_locations,
         "menu_locations": menu_locations,
+        "menu_categories": list_categories_with_counts(),
     }

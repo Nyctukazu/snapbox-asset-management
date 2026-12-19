@@ -1,5 +1,9 @@
 {% load static %}
-<section class="subview-page categories-view" id="manageCategoriesView" aria-label="Manage Categories" hidden>
+<section class="subview-page categories-view"
+         id="manageCategoriesView"
+         aria-label="Manage Categories"
+         data-categories-url="{% url 'assets:categories_api' %}"
+         hidden>
   {% include "core/partials/menu/subview_topbar.html" with title="Manage Categories" back_icon_path="core/img/category-back.svg" %}
 
   <div class="tool-search">
@@ -16,7 +20,8 @@
   </div>
 
   <div class="locations-toolbar categories-toolbar">
-    <h2 class="subview-page__section locations-toolbar__count" id="categoriesCountLabel">CATEGORIES (4)</h2>
+    <h2 class="subview-page__section locations-toolbar__count" id="categoriesCountLabel">CATEGORIES ({{ menu_categories|length }})</h2>
+    {% if can_manage_categories %}
     <button type="button" class="locations-add-btn categories-add-btn" id="addCategoryBtn">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
         <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -24,10 +29,17 @@
       </svg>
       <span>Add category</span>
     </button>
+    {% endif %}
   </div>
 
   <ul class="subview-page__card categories-list" id="categoriesList">
-    <li class="category-row" data-name="Audio Equipment" data-desc="Microphones, speakers, and mixers." data-assets="9">
+    {% for cat in menu_categories %}
+    <li class="category-row"
+        data-category-id="{{ cat.id }}"
+        data-detail-url="{% url 'assets:category_detail_api' cat.id %}"
+        data-name="{{ cat.name }}"
+        data-desc="{{ cat.description }}"
+        data-assets="{{ cat.asset_count }}">
       <span class="category-row__icon" aria-hidden="true">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="7" height="7" rx="1"></rect>
@@ -37,91 +49,60 @@
         </svg>
       </span>
       <span class="category-row__info">
-        <span class="category-row__name">Audio Equipment</span>
-        <span class="category-row__description">Microphones, speakers, and mixers.</span>
-        <span class="category-row__meta">9 assets</span>
+        <span class="category-row__name">{{ cat.name }}</span>
+        <span class="category-row__description{% if not cat.description %} category-row__description--empty{% endif %}">{{ cat.description|default:"No description" }}</span>
+        <span class="category-row__meta">{{ cat.asset_count }} asset{{ cat.asset_count|pluralize }}</span>
       </span>
+      {% if can_manage_categories %}
       <div class="category-row__actions">
-        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-category aria-label="Edit Audio Equipment" title="Edit">
+        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-category aria-label="Edit {{ cat.name }}" title="Edit">
           <img src="{% static 'core/img/category-edit.svg' %}" width="24" height="24" alt="">
         </button>
-        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-category aria-label="Delete Audio Equipment" title="Delete">
+        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-category aria-label="Delete {{ cat.name }}" title="Delete">
           <img src="{% static 'core/img/category-delete.svg' %}" width="18" height="20" alt="">
         </button>
       </div>
+      {% endif %}
     </li>
-    <li class="category-row" data-name="Cables &amp; Power" data-desc="Extension cords, adapters, and cables." data-assets="21">
-      <span class="category-row__icon" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="3" y="14" width="7" height="7" rx="1" transform="rotate(45 6.5 17.5)"></rect>
-          <rect x="14" y="14" width="7" height="7" rx="2"></rect>
-        </svg>
-      </span>
+    {% empty %}
+    <li class="category-row--empty" data-categories-empty>
       <span class="category-row__info">
-        <span class="category-row__name">Cables &amp; Power</span>
-        <span class="category-row__description">Extension cords, adapters, and cables.</span>
-        <span class="category-row__meta">21 assets</span>
+        <span class="category-row__name">No categories yet</span>
+        <span class="category-row__description category-row__description--empty">{% if can_manage_categories %}Tap Add category to create your first category.{% else %}Categories will appear here once added.{% endif %}</span>
       </span>
-      <div class="category-row__actions">
-        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-category aria-label="Edit Cables &amp; Power" title="Edit">
-          <img src="{% static 'core/img/category-edit.svg' %}" width="24" height="24" alt="">
-        </button>
-        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-category aria-label="Delete Cables &amp; Power" title="Delete">
-          <img src="{% static 'core/img/category-delete.svg' %}" width="18" height="20" alt="">
-        </button>
-      </div>
     </li>
-    <li class="category-row" data-name="Camera Equipment" data-desc="Cameras, lenses, tripods, and lighting." data-assets="14">
-      <span class="category-row__icon" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="3" y="14" width="7" height="7" rx="1" transform="rotate(45 6.5 17.5)"></rect>
-          <rect x="14" y="14" width="7" height="7" rx="2"></rect>
-        </svg>
-      </span>
-      <span class="category-row__info">
-        <span class="category-row__name">Camera Equipment</span>
-        <span class="category-row__description">Cameras, lenses, tripods, and lighting.</span>
-        <span class="category-row__meta">14 assets</span>
-      </span>
-      <div class="category-row__actions">
-        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-category aria-label="Edit Camera Equipment" title="Edit">
-          <img src="{% static 'core/img/category-edit.svg' %}" width="24" height="24" alt="">
-        </button>
-        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-category aria-label="Delete Camera Equipment" title="Delete">
-          <img src="{% static 'core/img/category-delete.svg' %}" width="18" height="20" alt="">
-        </button>
-      </div>
-    </li>
-    <li class="category-row" data-name="Furniture" data-desc="" data-assets="6">
-      <span class="category-row__icon" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="3" y="14" width="7" height="7" rx="1" transform="rotate(45 6.5 17.5)"></rect>
-          <rect x="14" y="14" width="7" height="7" rx="2"></rect>
-        </svg>
-      </span>
-      <span class="category-row__info">
-        <span class="category-row__name">Furniture</span>
-        <span class="category-row__description category-row__description--empty">No description</span>
-        <span class="category-row__meta">6 assets</span>
-      </span>
-      <div class="category-row__actions">
-        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-category aria-label="Edit Furniture" title="Edit">
-          <img src="{% static 'core/img/category-edit.svg' %}" width="24" height="24" alt="">
-        </button>
-        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-category aria-label="Delete Furniture" title="Delete">
-          <img src="{% static 'core/img/category-delete.svg' %}" width="18" height="20" alt="">
-        </button>
-      </div>
-    </li>
+    {% endfor %}
   </ul>
 
+  <template id="categoryRowTemplate">
+    <li class="category-row" data-category-id="" data-detail-url="" data-name="" data-desc="" data-assets="0">
+      <span class="category-row__icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1" transform="rotate(45 6.5 17.5)"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="2"></rect>
+        </svg>
+      </span>
+      <span class="category-row__info">
+        <span class="category-row__name"></span>
+        <span class="category-row__description category-row__description--empty">No description</span>
+        <span class="category-row__meta">0 assets</span>
+      </span>
+      {% if can_manage_categories %}
+      <div class="category-row__actions">
+        <button type="button" class="location-row__btn location-row__btn--edit" data-edit-category aria-label="Edit category" title="Edit">
+          <img src="{% static 'core/img/category-edit.svg' %}" width="24" height="24" alt="">
+        </button>
+        <button type="button" class="location-row__btn location-row__btn--delete" data-delete-category aria-label="Delete category" title="Delete">
+          <img src="{% static 'core/img/category-delete.svg' %}" width="18" height="20" alt="">
+        </button>
+      </div>
+      {% endif %}
+    </li>
+  </template>
+
   <p class="subview-page__desc categories-footer-note">
-    Edit a category to rename it or update its description, or delete it when it is no longer used.
+    {% if can_manage_categories %}Edit a category to rename it or update its description, or delete it when it is no longer used.{% else %}Active asset counts grouped by category.{% endif %}
   </p>
 </section>

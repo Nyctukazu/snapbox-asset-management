@@ -108,7 +108,8 @@ class CustodianListAndCreateTests(TestCase):
         response = self.client.get(reverse("custody:custodian_add"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Photo storage is not available yet.")
+        self.assertContains(response, "data-photo-file-trigger")
+        self.assertContains(response, "data-photo-camera-trigger")
         self.assertContains(response, 'list="ministry-options"')
 
     @override_settings(DEBUG=True, CUSTODIAN_USE_SAMPLE_DATA=True)
@@ -304,3 +305,193 @@ class CustodianListAndCreateTests(TestCase):
         )
         self.assertEqual(searched.status_code, 200)
         self.assertContains(searched, "Alpha Beta")
+
+
+def _make_custody_image(fmt="PNG", size=(8, 8), color=(30, 80, 140), name="photo.png"):
+    from io import BytesIO
+    from PIL import Image
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    buf = BytesIO()
+    Image.new("RGB", size, color=color).save(buf, format=fmt)
+    content_type = "image/jpeg" if fmt.upper() == "JPEG" else f"image/{fmt.lower()}"
+    return SimpleUploadedFile(name, buf.getvalue(), content_type=content_type)
+
+
+class CustodianPhotoTests(TestCase):
+    def setUp(self):
+        self.officer = get_user_model().objects.create_user(
+            email="photo-officer@example.com",
+            password="Strong!Password2026",
+            first_name="Photo",
+            last_name="Officer",
+        )
+        officer_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
+        UserRole.objects.create(user=self.officer, role=officer_role)
+
+        self.viewer = get_user_model().objects.create_user(
+            email="photo-viewer@example.com",
+            password="Strong!Password2026",
+            first_name="View",
+            last_name="Only",
+        )
+        self.inv_mgr = get_user_model().objects.create_user(
+            email="photo-invmgr@example.com",
+            password="Strong!Password2026",
+            first_name="Inv",
+            last_name="Manager",
+        )
+        inv_role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        UserRole.objects.create(user=self.inv_mgr, role=inv_role)
+
+    def test_add_edit_replace_remove_and_serve_custodian_photo(self):
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                self.client.force_login(self.officer)
+                photo1 = _make_custody_image("PNG", color=(10, 100, 200), name="h1.png")
+                add_resp = self.client.post(
+                    reverse("custody:custodian_add"),
+                    {
+                        "first_name": "Martha",
+                        "last_name": "Jones",
+                        "email": "martha@example.com",
+                        "contact_number": "09171112222",
+                        "ministry": "Worship",
+                        "photo": photo1,
+                    },
+                )
+                holder = Holder.objects.get(email="martha@example.com")
+                self.assertRedirects(add_resp, reverse("custody:custodian_detail", args=[holder.pk]))
+                self.assertTrue(bool(holder.photo))
+                old_name = holder.photo.name
+                self.assertTrue(holder.photo.storage.exists(old_name))
+
+                serve_resp = self.client.get(reverse("custody:custodian_photo", args=[holder.pk]))
+                self.assertEqual(serve_resp.status_code, 200)
+                self.assertEqual(serve_resp["X-Content-Type-Options"], "nosniff")
+                self.assertEqual(serve_resp["Content-Type"], "image/png")
+                serve_resp.close()
+
+                # Check edit page renders photo picker controls and photo img
+                edit_get = self.client.get(reverse("custody:custodian_edit", args=[holder.pk]))
+                self.assertEqual(edit_get.status_code, 200)
+                self.assertContains(edit_get, 'enctype="multipart/form-data"')
+                self.assertContains(edit_get, "data-photo-camera-trigger")
+                self.assertContains(edit_get, "data-photo-file-trigger")
+
+                # Replace photo
+                photo2 = _make_custody_image("JPEG", color=(200, 50, 20), name="h2.jpg")
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.client.post(
+                        reverse("custody:custodian_edit", args=[holder.pk]),
+                        {
+                            "first_name": "Martha",
+                            "last_name": "Jones",
+                            "email": "martha@example.com",
+                            "contact_number": "09171112222",
+                            "ministry": "Worship",
+                            "photo": photo2,
+                        },
+                    )
+                holder.refresh_from_db()
+                new_name = holder.photo.name
+                self.assertNotEqual(old_name, new_name)
+                self.assertFalse(holder.photo.storage.exists(old_name))
+                self.assertTrue(holder.photo.storage.exists(new_name))
+
+                # Remove photo
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.client.post(
+                        reverse("custody:custodian_edit", args=[holder.pk]),
+                        {
+                            "first_name": "Martha",
+                            "last_name": "Jones",
+                            "email": "martha@example.com",
+                            "contact_number": "09171112222",
+                            "ministry": "Worship",
+                            "remove_photo": "on",
+                        },
+                    )
+                holder.refresh_from_db()
+                self.assertFalse(bool(holder.photo))
+                self.assertFalse(holder._meta.get_field("photo").storage.exists(new_name))
+                gone_resp = self.client.get(reverse("custody:custodian_photo", args=[holder.pk]))
+                self.assertEqual(gone_resp.status_code, 404)
+                self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_custodian_photo_validation_and_anonymize(self):
+        from tempfile import TemporaryDirectory
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from custody.forms import MAX_HOLDER_PHOTO_BYTES
+
+        with TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                self.client.force_login(self.officer)
+                bad_file = SimpleUploadedFile("bad.jpg", b"not-an-image", content_type="image/jpeg")
+                resp_bad = self.client.post(
+                    reverse("custody:custodian_add"),
+                    {
+                        "first_name": "Bad",
+                        "last_name": "Image",
+                        "email": "bad@example.com",
+                        "contact_number": "09170000000",
+                        "ministry": "Media",
+                        "photo": bad_file,
+                    },
+                )
+                self.assertEqual(resp_bad.status_code, 200)
+                self.assertTrue(resp_bad.context["form"].errors.get("photo"))
+
+                big_png = _make_custody_image("PNG", name="big.png")
+                oversized = SimpleUploadedFile(
+                    "big.png",
+                    big_png.read() + b"0" * (MAX_HOLDER_PHOTO_BYTES + 1),
+                    content_type="image/png",
+                )
+                resp_big = self.client.post(
+                    reverse("custody:custodian_add"),
+                    {
+                        "first_name": "Big",
+                        "last_name": "Image",
+                        "email": "big@example.com",
+                        "contact_number": "09170000000",
+                        "ministry": "Media",
+                        "photo": oversized,
+                    },
+                )
+                self.assertEqual(resp_big.status_code, 200)
+                self.assertTrue(resp_big.context["form"].errors.get("photo"))
+
+                holder = Holder.objects.create(
+                    first_name="Anon",
+                    last_name="Holder",
+                    email="anon@example.com",
+                    contact_number="09170001111",
+                    ministry="Media",
+                    photo=_make_custody_image("PNG", name="anon.png"),
+                )
+                stored_name = holder.photo.name
+                storage = holder.photo.storage
+                self.assertTrue(storage.exists(stored_name))
+                holder.anonymize()
+                holder.refresh_from_db()
+                self.assertFalse(bool(holder.photo))
+                self.assertFalse(storage.exists(stored_name))
+
+    def test_custodian_photo_rbac(self):
+        holder = Holder.objects.create(
+            first_name="Rbac",
+            last_name="Target",
+            email="rbac@example.com",
+            contact_number="09170002222",
+            ministry="Media",
+        )
+        for denied_user in (self.viewer, self.inv_mgr):
+            self.client.force_login(denied_user)
+            self.assertEqual(self.client.get(reverse("custody:custodian_add")).status_code, 403)
+            self.assertEqual(
+                self.client.get(reverse("custody:custodian_edit", args=[holder.pk])).status_code,
+                403,
+            )

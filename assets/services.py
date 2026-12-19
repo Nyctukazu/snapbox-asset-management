@@ -6,8 +6,10 @@ Other apps (custody, operations) should call these functions inside a
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Case, IntegerField, Q, Value, When
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.utils import timezone
+
+from integrity.services import log_activity
 
 from .label_services import (
     DEFAULT_BRANCH_PREFIX,
@@ -57,12 +59,148 @@ def resolve_asset_by_code(code):
     return qs.filter(old_tag_number__iexact=cleaned).first()
 
 
+class CategoryValidationError(Exception):
+    """Raised when a category name or description fails validation."""
+
+
+class CategoryAlreadyExistsError(Exception):
+    """Raised when creating or renaming a category to an existing name."""
+
+
+class CategoryNotFoundError(Exception):
+    """Raised when a requested category does not exist."""
+
+
+class CategoryInUseError(Exception):
+    """Raised when attempting to delete a category still referenced by assets."""
+
+
 def list_categories():
     """Return all asset categories ordered by name."""
     return [
         {"id": cat.pk, "name": cat.name}
         for cat in Category.objects.all().order_by("name")
     ]
+
+
+def list_categories_with_counts():
+    """Return all categories ordered by name with active asset counts."""
+    rows = Category.objects.annotate(
+        asset_count=Count("assets", filter=Q(assets__is_archived=False))
+    ).order_by("name")
+    return [
+        {
+            "id": cat.pk,
+            "name": cat.name,
+            "description": cat.description or "",
+            "asset_count": cat.asset_count,
+            "search": f"{cat.name} {cat.description or ''}".strip().lower(),
+        }
+        for cat in rows
+    ]
+
+
+def _normalize_category_fields(name, description=""):
+    cleaned_name = (name or "").strip()
+    cleaned_desc = (description or "").strip()
+    if not cleaned_name:
+        raise CategoryValidationError("Category name is required.")
+    if len(cleaned_name) > 50:
+        raise CategoryValidationError("Category name must be 50 characters or fewer.")
+    return cleaned_name, cleaned_desc
+
+
+def _serialize_category(cat, asset_count=0):
+    return {
+        "id": cat.pk,
+        "name": cat.name,
+        "description": cat.description or "",
+        "asset_count": asset_count,
+        "search": f"{cat.name} {cat.description or ''}".strip().lower(),
+    }
+
+
+def create_category(*, name, description="", actor=None, role=None):
+    cleaned_name, cleaned_desc = _normalize_category_fields(name, description)
+    with transaction.atomic():
+        if Category.objects.filter(name__iexact=cleaned_name).exists():
+            raise CategoryAlreadyExistsError(
+                f"A category named '{cleaned_name}' already exists."
+            )
+        try:
+            cat = Category.objects.create(name=cleaned_name, description=cleaned_desc)
+        except IntegrityError as exc:
+            raise CategoryAlreadyExistsError(
+                f"A category named '{cleaned_name}' already exists."
+            ) from exc
+        if actor is not None:
+            log_activity(
+                action="category.create",
+                entity="category",
+                entity_id=cat.pk,
+                user=actor,
+                role=role,
+                details={"name": cat.name, "source": "menu"},
+            )
+    return _serialize_category(cat, asset_count=0)
+
+
+def update_category(*, category_id, name, description="", actor=None, role=None):
+    cleaned_name, cleaned_desc = _normalize_category_fields(name, description)
+    with transaction.atomic():
+        cat = Category.objects.select_for_update().filter(pk=category_id).first()
+        if cat is None:
+            raise CategoryNotFoundError("Category not found.")
+        if Category.objects.filter(name__iexact=cleaned_name).exclude(pk=cat.pk).exists():
+            raise CategoryAlreadyExistsError(
+                f"A category named '{cleaned_name}' already exists."
+            )
+        old_name = cat.name
+        cat.name = cleaned_name
+        cat.description = cleaned_desc
+        try:
+            cat.save(update_fields=["name", "description"])
+        except IntegrityError as exc:
+            raise CategoryAlreadyExistsError(
+                f"A category named '{cleaned_name}' already exists."
+            ) from exc
+        active_count = Asset.objects.filter(category=cat, is_archived=False).count()
+        if actor is not None:
+            log_activity(
+                action="category.update",
+                entity="category",
+                entity_id=cat.pk,
+                user=actor,
+                role=role,
+                details={"old_name": old_name, "name": cat.name, "source": "menu"},
+            )
+    return _serialize_category(cat, asset_count=active_count)
+
+
+def delete_category(*, category_id, actor=None, role=None):
+    with transaction.atomic():
+        cat = Category.objects.select_for_update().filter(pk=category_id).first()
+        if cat is None:
+            raise CategoryNotFoundError("Category not found.")
+        total_refs = Asset.objects.filter(category=cat).count()
+        if total_refs > 0:
+            raise CategoryInUseError(
+                f"Cannot delete '{cat.name}' because {total_refs} asset"
+                f"{'s' if total_refs != 1 else ''} still reference it."
+            )
+        deleted_name = cat.name
+        deleted_id = cat.pk
+        cat.delete()
+        if actor is not None:
+            log_activity(
+                action="category.delete",
+                entity="category",
+                entity_id=deleted_id,
+                user=actor,
+                role=role,
+                details={"name": deleted_name, "source": "menu"},
+            )
+    return deleted_id
 
 
 def search_linkable_assets(query="", *, limit=25):

@@ -4,30 +4,34 @@
   <form method="post" action="{% url 'accounts:profile_update' %}" enctype="multipart/form-data" class="profile-page__form" id="profileForm">
     {% csrf_token %}
 
-    <div class="profile-page__photo-row">
+    <div class="profile-page__photo-row" data-photo-picker>
       <div class="profile-page__avatar-wrap">
-        <div class="profile-page__avatar" id="profileAvatar" data-initials="{{ user.initials }}" aria-hidden="true">
+        <div class="profile-page__avatar" id="profileAvatar" data-initials="{{ user.initials }}" data-photo-preview aria-hidden="true">
           {% if user.avatar_url %}
             <img src="{{ user.avatar_url }}" alt="" class="profile-page__avatar-img">
           {% else %}
             <span>{{ user.initials }}</span>
           {% endif %}
         </div>
-        <label class="profile-page__cam-badge" title="Upload photo" aria-label="Upload photo">
-          <input type="file" name="photo" id="profilePhotoInput" accept="image/*" hidden>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <template data-photo-fallback><span>{{ user.initials }}</span></template>
+        <button type="button" class="profile-page__cam-badge" title="Take photo" aria-label="Take profile photo" data-photo-camera-trigger data-camera-facing="user">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
             <circle cx="12" cy="13" r="4"></circle>
           </svg>
-        </label>
+        </button>
       </div>
 
       <div class="profile-page__photo-actions">
         <p class="profile-page__photo-label">Profile photo</p>
-        <div class="profile-page__photo-btns">
-          <button type="button" class="profile-page__btn-light" id="changePhotoBtn">Change photo</button>
-          <button type="button" class="profile-page__btn-outline" id="removePhotoBtn">Remove</button>
+        <input type="file" name="avatar" id="profilePhotoInput" accept="image/jpeg,image/png,image/webp" class="photo-picker__input-hidden" data-photo-input>
+        <input type="hidden" name="remove_avatar" id="profileRemoveAvatar" value="0" data-photo-remove-input>
+        <div class="profile-page__photo-btns photo-picker-actions">
+          <button type="button" class="profile-page__btn-light photo-picker__btn" id="changePhotoBtn" data-photo-file-trigger>Choose photo</button>
+          <button type="button" class="profile-page__btn-outline photo-picker__btn" id="takeProfilePhotoBtn" data-photo-camera-trigger data-camera-facing="user">Take photo</button>
+          <button type="button" class="profile-page__btn-outline photo-picker__btn" id="removePhotoBtn" data-photo-remove-trigger>Remove</button>
         </div>
+        <p class="photo-picker__status" data-photo-status role="status" aria-live="polite"></p>
       </div>
     </div>
 

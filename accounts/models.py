@@ -1,9 +1,12 @@
 import uuid
+from pathlib import Path
+from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
@@ -103,6 +106,7 @@ class User(AbstractBaseUser):
     email_verified_at = models.DateTimeField(null=True, blank=True)
     password_rotation_required = models.BooleanField(default=False, db_index=True)
     ban_reason = models.TextField(blank=True, default="")
+    avatar = models.ImageField(upload_to="accounts/avatars/", null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     roles = models.ManyToManyField(
@@ -134,6 +138,16 @@ class User(AbstractBaseUser):
         if parts:
             return "".join(p[0] for p in parts[:2]).upper()
         return (self.email[:2] or "SB").upper()
+
+    @property
+    def avatar_url(self):
+        if self.pk and self.avatar:
+            try:
+                version = quote(Path(self.avatar.name).name)
+                return f"{reverse('accounts:user_avatar', args=[self.pk])}?v={version}"
+            except NoReverseMatch:
+                return ""
+        return ""
 
     def get_session_auth_hash(self, secret=None):
         auth_hash = super()._get_session_auth_hash(secret=secret)
@@ -206,10 +220,13 @@ class User(AbstractBaseUser):
 
     def anonymize(self):
         """Erase personal data in place while keeping append-only audit hashes intact."""
+        old_avatar_name = self.avatar.name if self.avatar else ""
+        old_avatar_storage = self.avatar.storage if old_avatar_name else None
         self.email = f"deleted-{self.pk}@erased.invalid"
         self.first_name = "Deleted"
         self.last_name = "User"
         self.ban_reason = ""
+        self.avatar = ""
         self.is_active = False
         self.account_status = self.STATUS_INACTIVE
         self.is_viewer_only = True
@@ -224,6 +241,7 @@ class User(AbstractBaseUser):
                 "first_name",
                 "last_name",
                 "ban_reason",
+                "avatar",
                 "is_active",
                 "account_status",
                 "is_viewer_only",
@@ -234,6 +252,8 @@ class User(AbstractBaseUser):
                 "password",
             ]
         )
+        if old_avatar_name and old_avatar_storage and old_avatar_storage.exists(old_avatar_name):
+            old_avatar_storage.delete(old_avatar_name)
         self.user_roles.all().delete()
         self.idempotency_keys.all().delete()
         self.tracked_sessions.all().delete()

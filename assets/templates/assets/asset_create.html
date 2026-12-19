@@ -31,19 +31,29 @@
       {% csrf_token %}
       {{ form.non_field_errors }}
       {{ form.status }}
-      <div class="ae-photo ae-photo-upload">
-        <span class="ad-photo ae-photo-preview" id="ae-photo-preview">
+      <div class="ae-photo ae-photo-upload" data-photo-picker>
+        <span class="ad-photo ae-photo-preview" id="ae-photo-preview" data-photo-preview>
           {% include 'core/partials/icon.html' with name="box" size=40 %}
         </span>
+        <template data-photo-fallback>{% include 'core/partials/icon.html' with name="box" size=40 %}</template>
         <div class="ae-photo-copy">
           <strong>Asset photo</strong>
-          <label class="ae-photo-button" for="{{ form.photo.id_for_label }}">
-            {% include 'core/partials/icon.html' with name="camera" size=18 %}
-            Add photo
-          </label>
+          <div class="photo-picker-actions">
+            <button type="button" class="ae-photo-button photo-picker__btn" data-photo-file-trigger>
+              Choose photo
+            </button>
+            <button type="button" class="ae-photo-button photo-picker__btn" data-photo-camera-trigger data-camera-facing="environment">
+              {% include 'core/partials/icon.html' with name="camera" size=18 %}
+              Take photo
+            </button>
+            <button type="button" class="ae-photo-button photo-picker__btn photo-picker__btn--ghost" data-photo-remove-trigger data-hide-when-empty hidden>
+              Remove
+            </button>
+          </div>
           {{ form.photo }}
           {{ form.photo.errors }}
-          {% if demo_mode %}<small>Photo uploads are not saved in preview mode.</small>{% endif %}
+          <p class="photo-picker__status" data-photo-status role="status" aria-live="polite"></p>
+          {% if demo_mode %}<small>Photo uploads are not saved in preview mode.</small>{% else %}<small>JPG, PNG, or WebP up to 5 MB.</small>{% endif %}
         </div>
       </div>
       {% for field in form %}

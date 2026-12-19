@@ -38,7 +38,11 @@
             <div class="custodian-profile__avatar"
                  aria-hidden="true">
 
-                {{ holder.initials }}
+                {% if holder.photo_url %}
+                    <img src="{{ holder.photo_url }}" alt="">
+                {% else %}
+                    {{ holder.initials }}
+                {% endif %}
 
             </div>
 

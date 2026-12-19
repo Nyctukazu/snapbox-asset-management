@@ -24,6 +24,21 @@ class CategoryCreateForm(forms.ModelForm):
         }
 
 
+def _validate_asset_photo(photo):
+    if not photo:
+        return None
+    if getattr(photo, "size", 0) > MAX_ASSET_PHOTO_BYTES:
+        raise forms.ValidationError("Photo must be 5 MB or smaller.")
+    ext = Path(getattr(photo, "name", "") or "").suffix.lower()
+    if ext not in ALLOWED_PHOTO_EXTENSIONS:
+        raise forms.ValidationError("Upload a JPG, PNG, or WebP image.")
+    img = getattr(photo, "image", None)
+    img_format = (getattr(img, "format", "") or "").upper()
+    if img_format not in ALLOWED_PHOTO_FORMATS:
+        raise forms.ValidationError("Upload a valid JPG, PNG, or WebP image.")
+    return photo
+
+
 class AssetEditForm(forms.Form):
     name = forms.CharField(label="Name", max_length=100)
     model = forms.CharField(label="Model", max_length=50, required=False)
@@ -33,6 +48,20 @@ class AssetEditForm(forms.Form):
     location = forms.CharField(max_length=100, required=False)
     condition = forms.ChoiceField(choices=CONDITIONS, required=False, widget=forms.RadioSelect)
     warranty_expiry = forms.DateField(required=False, widget=forms.DateInput(format="%Y-%m-%d", attrs={"type":"date"}))
+    photo = forms.ImageField(
+        required=False,
+        widget=forms.FileInput(
+            attrs={
+                "accept": "image/jpeg,image/png,image/webp",
+                "class": "photo-picker__input-hidden",
+                "data-photo-input": "",
+            }
+        ),
+    )
+    remove_photo = forms.BooleanField(
+        required=False,
+        widget=forms.HiddenInput(attrs={"data-photo-remove-input": ""}),
+    )
 
     def __init__(self, *args, categories, **kwargs):
         super().__init__(*args, **kwargs)
@@ -41,6 +70,9 @@ class AssetEditForm(forms.Form):
         if current and current not in dict(CONDITIONS):
             self.fields["condition"].choices = CONDITIONS + [(current, current.replace("_", " ").title())]
 
+    def clean_photo(self):
+        return _validate_asset_photo(self.cleaned_data.get("photo"))
+
 
 class AssetCreateForm(AssetEditForm):
     name = forms.CharField(label="Name", max_length=100, required=False)
@@ -48,7 +80,13 @@ class AssetCreateForm(AssetEditForm):
     model = forms.CharField(label="Model", max_length=50, required=False)
     photo = forms.ImageField(
         required=False,
-        widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        widget=forms.FileInput(
+            attrs={
+                "accept": "image/jpeg,image/png,image/webp",
+                "class": "photo-picker__input-hidden",
+                "data-photo-input": "",
+            }
+        ),
     )
     metadata = forms.JSONField(required=False, widget=forms.HiddenInput, initial=dict)
     status = forms.ChoiceField(
@@ -59,6 +97,7 @@ class AssetCreateForm(AssetEditForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields.pop("remove_photo", None)
         self.fields["category"].choices = [("", "Add"), *self.fields["category"].choices]
         self.order_fields([
             "name", "category", "condition", "unit_number", "model",
@@ -81,21 +120,6 @@ class AssetCreateForm(AssetEditForm):
         elif not name:
             self.add_error("name", "Enter an asset name.")
         return cleaned_data
-
-    def clean_photo(self):
-        photo = self.cleaned_data.get("photo")
-        if not photo:
-            return None
-        if getattr(photo, "size", 0) > MAX_ASSET_PHOTO_BYTES:
-            raise forms.ValidationError("Photo must be 5 MB or smaller.")
-        ext = Path(getattr(photo, "name", "") or "").suffix.lower()
-        if ext not in ALLOWED_PHOTO_EXTENSIONS:
-            raise forms.ValidationError("Upload a JPG, PNG, or WebP image.")
-        img = getattr(photo, "image", None)
-        img_format = (getattr(img, "format", "") or "").upper()
-        if img_format not in ALLOWED_PHOTO_FORMATS:
-            raise forms.ValidationError("Upload a valid JPG, PNG, or WebP image.")
-        return photo
 
     def clean_metadata(self):
         metadata = self.cleaned_data.get("metadata") or {}

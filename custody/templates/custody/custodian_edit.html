@@ -4,11 +4,33 @@
 {% block content %}
 <section class="ce-page">
   <header class="ce-header"><a href="{% url 'custody:custodian_detail' holder_pk %}" aria-label="Back to custodian">‹</a><h1>CUSTODIAN</h1></header>
-  <form method="post" class="ce-form">
+  <form method="post" enctype="multipart/form-data" class="ce-form">
     {% csrf_token %}
-    <div class="ce-photo"><span class="ce-avatar">{{ initials }}</span><div><strong>PROFILE PHOTO</strong><div class="ce-photo-actions"><button type="button" disabled>Change photo</button><button type="button" disabled>Remove</button></div><small>Photo storage is not available yet.</small></div></div>
+    <div class="ce-photo" data-photo-picker>
+      <span class="ce-avatar" data-photo-preview>
+        {% if holder.photo_url %}
+          <img src="{{ holder.photo_url }}" alt="">
+        {% else %}
+          {{ initials }}
+        {% endif %}
+      </span>
+      <template data-photo-fallback>{{ initials }}</template>
+      <div>
+        <strong>PROFILE PHOTO</strong>
+        {{ form.photo }}
+        {{ form.remove_photo }}
+        <div class="ce-photo-actions photo-picker-actions">
+          <button type="button" class="photo-picker__btn" data-photo-file-trigger>Choose photo</button>
+          <button type="button" class="photo-picker__btn" data-photo-camera-trigger data-camera-facing="user">Take photo</button>
+          <button type="button" class="photo-picker__btn photo-picker__btn--ghost" data-photo-remove-trigger>Remove</button>
+        </div>
+        {{ form.photo.errors }}
+        <p class="photo-picker__status" data-photo-status role="status" aria-live="polite"></p>
+        <small>JPG, PNG, or WebP up to 5 MB.</small>
+      </div>
+    </div>
     {{ form.non_field_errors }}
-    {% for field in form %}<div class="ce-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+    {% for field in form %}{% if field.name != "photo" and field.name != "remove_photo" %}<div class="ce-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}
     <p class="ce-note">ⓘ Contact details only. Assets are managed through check out and check in.</p>
     <div class="ce-actions"><a href="{% url 'custody:custodian_detail' holder_pk %}">Cancel</a><button type="submit">✓ Save changes</button></div>
   </form>

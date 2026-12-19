@@ -1,0 +1,49 @@
+<div class="photo-capture-modal" id="photo-capture-modal" role="dialog" aria-modal="true" aria-labelledby="photo-capture-title" hidden>
+  <div class="photo-capture-modal__backdrop" data-photo-modal-close></div>
+  <div class="photo-capture-modal__dialog">
+    <header class="photo-capture-modal__header">
+      <h2 class="photo-capture-modal__title" id="photo-capture-title">Take photo</h2>
+      <div class="photo-capture-modal__header-actions">
+        <button type="button" class="photo-capture-modal__icon-btn" id="photo-capture-flip" aria-label="Switch camera" title="Switch camera">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>
+            <path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/>
+            <circle cx="12" cy="12" r="3"/>
+            <path d="m18 22-3-3 3-3"/>
+            <path d="m6 2 3 3-3 3"/>
+          </svg>
+        </button>
+        <button type="button" class="photo-capture-modal__icon-btn" data-photo-modal-close aria-label="Close camera" title="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="photo-capture-modal__viewport">
+      <video id="photo-capture-video" autoplay playsinline muted></video>
+      <canvas id="photo-capture-canvas" hidden></canvas>
+      <img id="photo-capture-snapshot" alt="Captured photo preview" hidden>
+      <div class="photo-capture-modal__error" id="photo-capture-error" role="alert" hidden>
+        <p id="photo-capture-error-text">Camera access is unavailable on this device.</p>
+        <button type="button" class="photo-picker__btn photo-picker__btn--primary" id="photo-capture-native-btn">
+          Open device camera / files
+        </button>
+        <input type="file" id="photo-capture-native-input" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
+      </div>
+    </div>
+
+    <footer class="photo-capture-modal__footer">
+      <div class="photo-capture-modal__actions" id="photo-capture-live-actions">
+        <button type="button" class="photo-picker__btn" data-photo-modal-close>Cancel</button>
+        <button type="button" class="photo-picker__btn photo-picker__btn--primary" id="photo-capture-shutter">Capture photo</button>
+      </div>
+      <div class="photo-capture-modal__actions" id="photo-capture-review-actions" hidden>
+        <button type="button" class="photo-picker__btn" id="photo-capture-retake">Retake</button>
+        <button type="button" class="photo-picker__btn photo-picker__btn--primary" id="photo-capture-confirm">Use photo</button>
+      </div>
+    </footer>
+  </div>
+</div>

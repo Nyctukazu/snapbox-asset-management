@@ -1,0 +1,271 @@
+/* Shared Photo Picker & Live Camera Capture Modal */
+
+.photo-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.photo-picker__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--border-strong, var(--text));
+  border-radius: 999px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #333548);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.photo-picker__btn:hover {
+  background: var(--bg, #f7f4f1);
+}
+
+.photo-picker__btn:focus-visible {
+  outline: 2px solid var(--accent, #ff8800);
+  outline-offset: 2px;
+}
+
+.photo-picker__btn--primary {
+  border-color: var(--accent, #ff8800);
+  background: var(--accent, #ff8800);
+  color: var(--text, #1c1d28);
+}
+
+.photo-picker__btn--primary:hover {
+  filter: brightness(0.95);
+  background: var(--accent, #ff8800);
+}
+
+.photo-picker__btn--ghost {
+  border-color: var(--border, #d8d4cf);
+  background: transparent;
+}
+
+.photo-picker__status {
+  margin: 4px 0 0;
+  color: var(--error-color, #a51b1b);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.photo-picker__status:empty {
+  display: none;
+}
+
+.photo-picker__input-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* Ensure all avatar/photo containers clip and cover cleanly */
+.avatar-circle,
+.menu-page__avatar,
+.profile-page__avatar,
+.inline-profile__avatar,
+.admin-user-card__avatar,
+.admin-user-profile__avatar,
+.custodian-card__avatar,
+.custodian-profile__avatar,
+.custodian-details__avatar,
+.ci-avatar,
+.ce-avatar,
+.ad-photo,
+.ae-photo-preview {
+  overflow: hidden;
+}
+
+.avatar-circle img,
+.menu-page__avatar img,
+.profile-page__avatar img,
+.inline-profile__avatar img,
+.admin-user-card__avatar img,
+.admin-user-profile__avatar img,
+.custodian-card__avatar img,
+.custodian-profile__avatar img,
+.custodian-details__avatar img,
+.ci-avatar img,
+.ce-avatar img,
+.ad-photo img,
+.ae-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+
+.ce-avatar-media {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Camera capture modal */
+.photo-capture-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2600;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.photo-capture-modal[hidden] {
+  display: none;
+}
+
+.photo-capture-modal__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(22, 24, 38, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.photo-capture-modal__dialog {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 480px);
+  max-height: calc(100dvh - 32px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border-radius: 20px;
+  background: var(--surface, #fcf5ef);
+  color: var(--text, #333548);
+  box-shadow: 0 24px 64px rgba(15, 16, 26, 0.42);
+  overflow: hidden;
+}
+
+.photo-capture-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-subtle, rgba(51, 53, 72, 0.12));
+}
+
+.photo-capture-modal__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.photo-capture-modal__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.photo-capture-modal__icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border, #d8d4cf);
+  border-radius: 50%;
+  background: var(--surface, #ffffff);
+  color: var(--text, #333548);
+  cursor: pointer;
+}
+
+.photo-capture-modal__icon-btn:hover {
+  background: var(--bg, #f4efe9);
+}
+
+.photo-capture-modal__icon-btn:focus-visible {
+  outline: 2px solid var(--accent, #ff8800);
+  outline-offset: 2px;
+}
+
+.photo-capture-modal__viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #141622;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.photo-capture-modal__viewport video,
+.photo-capture-modal__viewport img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-capture-modal__viewport video[hidden],
+.photo-capture-modal__viewport img[hidden] {
+  display: none;
+}
+
+.photo-capture-modal__error {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: #f8f5f1;
+}
+
+.photo-capture-modal__error[hidden] {
+  display: none;
+}
+
+.photo-capture-modal__error p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  max-width: 32ch;
+}
+
+.photo-capture-modal__footer {
+  padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-subtle, rgba(51, 53, 72, 0.12));
+}
+
+.photo-capture-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.photo-capture-modal__actions[hidden] {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .photo-capture-modal__actions .photo-picker__btn {
+    flex: 1;
+  }
+
+  .photo-capture-modal__viewport {
+    aspect-ratio: 1 / 1;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .photo-capture-modal__actions .photo-picker__btn {
+    min-width: 124px;
+  }
+}

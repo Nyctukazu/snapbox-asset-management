@@ -11,12 +11,24 @@ from .forms import CONDITIONS, AssetCreateForm, AssetEditForm, CategoryCreateFor
 from .label_display import label_context
 from .repair_display import repair_context
 from .activity_display import activity_context
-from urllib.parse import urlencode
+from pathlib import Path
+from urllib.parse import quote, urlencode
 from uuid import uuid4
 import mimetypes
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, get_object_or_404
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, JsonResponse
+import json
+from .services import (
+    CategoryAlreadyExistsError,
+    CategoryInUseError,
+    CategoryNotFoundError,
+    CategoryValidationError,
+    create_category,
+    delete_category,
+    list_categories_with_counts,
+    update_category,
+)
 from django.urls import NoReverseMatch, reverse
 from django.views.decorators.http import require_safe
 from .models import Asset
@@ -122,7 +134,8 @@ def real_asset(asset):
     photo_url = None
     if asset.photo and asset.unit_number:
         try:
-            photo_url = reverse("assets:asset_photo", args=[asset.unit_number])
+            version = quote(Path(asset.photo.name).name)
+            photo_url = f"{reverse('assets:asset_photo', args=[asset.unit_number])}?v={version}"
         except NoReverseMatch:
             photo_url = None
     return present(
@@ -529,32 +542,88 @@ def asset_edit(request, code):
     if origin.isascii() and origin.isdigit() and len(origin) <= 18 and int(origin) > 0:
         query.update(from_custodian=origin, return_tab="past" if request.GET.get("return_tab") == "past" else "current")
     cancel_url = reverse("assets:asset_detail", args=[code]) + "?" + urlencode(query)
-    form = AssetEditForm(request.POST if request.method == "POST" else None, initial=initial, categories=choices)
+    form = AssetEditForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+        initial=initial,
+        categories=choices,
+    )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data.copy()
+        new_photo = data.pop("photo", None)
+        remove_photo = bool(data.pop("remove_photo", False))
         for text_key in ("name", "model", "serial_number", "old_tag_number", "location"):
             data[text_key] = (data.get(text_key) or "").strip()
-        if demo:
+        if demo and new_photo:
+            form.add_error("photo", "Photo uploads are not saved in preview mode.")
+        elif demo:
             data["warranty_expiry"] = data["warranty_expiry"].isoformat() if data["warranty_expiry"] else None
             edits = request.session.get("asset_sample_edits", {}).copy()
             edits[code] = data
             request.session["asset_sample_edits"] = edits
+            return redirect(cancel_url)
         else:
-            data["category_id"] = int(data.pop("category"))
+            category_id = int(data.pop("category"))
             for nullable_key in ("model", "serial_number", "old_tag_number", "location", "condition"):
                 if not data.get(nullable_key):
                     data[nullable_key] = None
             with transaction.atomic():
-                Asset.objects.filter(pk=db_asset.pk, is_archived=False).update(**data, version=F("version")+1)
+                locked = Asset.objects.select_for_update().get(pk=db_asset.pk, is_archived=False)
+                old_photo_name = locked.photo.name if locked.photo else ""
+                old_storage = locked.photo.storage if old_photo_name else None
+                locked.name = data["name"]
+                locked.model = data["model"]
+                locked.category_id = category_id
+                locked.serial_number = data["serial_number"]
+                locked.old_tag_number = data["old_tag_number"]
+                locked.location = data["location"]
+                locked.condition = data["condition"]
+                locked.warranty_expiry = data["warranty_expiry"]
+                update_fields = [
+                    "name",
+                    "model",
+                    "category",
+                    "serial_number",
+                    "old_tag_number",
+                    "location",
+                    "condition",
+                    "warranty_expiry",
+                    "version",
+                ]
+                photo_changed = False
+                if new_photo:
+                    locked.photo = new_photo
+                    update_fields.append("photo")
+                    photo_changed = True
+                elif remove_photo and old_photo_name:
+                    locked.photo = ""
+                    update_fields.append("photo")
+                    photo_changed = True
+                locked.version = locked.version + 1
+                locked.save(update_fields=update_fields)
+                if (
+                    photo_changed
+                    and old_photo_name
+                    and old_photo_name != (locked.photo.name or "")
+                ):
+                    transaction.on_commit(
+                        lambda name=old_photo_name, storage=old_storage: (
+                            storage.delete(name) if storage and storage.exists(name) else None
+                        )
+                    )
                 log_activity(
                     action="asset.update",
                     entity="asset",
-                    entity_id=db_asset.pk,
+                    entity_id=locked.pk,
                     user=request.user,
                     role=_inventory_acting_role(request.user),
-                    details={"unit_number": db_asset.unit_number, "source": "web_form"},
+                    details={
+                        "unit_number": locked.unit_number,
+                        "source": "web_form",
+                        "photo_changed": photo_changed,
+                    },
                 )
-        return redirect(cancel_url)
+            return redirect(cancel_url)
     return render(request, "assets/asset_edit.html", {"asset": asset, "form": form, "cancel_url": cancel_url, "active_nav": "inventory"})
 
 
@@ -571,3 +640,94 @@ def asset_photo(request, code):
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Disposition"] = "inline"
     return response
+
+
+def _parse_category_payload(request):
+    content_type = (request.content_type or "").lower()
+    if "application/json" in content_type:
+        try:
+            payload = json.loads(request.body.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return None, None, "Invalid JSON payload."
+        if not isinstance(payload, dict):
+            return None, None, "Invalid JSON payload."
+        return payload.get("name", ""), payload.get("description", ""), None
+    return request.POST.get("name", ""), request.POST.get("description", ""), None
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def categories_api(request):
+    if request.method == "GET":
+        rows = [
+            {
+                **row,
+                "detail_url": reverse("assets:category_detail_api", args=[row["id"]]),
+            }
+            for row in list_categories_with_counts()
+        ]
+        return JsonResponse({"categories": rows})
+
+    if not can_edit_asset(request):
+        return JsonResponse(
+            {"error": "You do not have permission to manage categories."},
+            status=403,
+        )
+    name, description, err = _parse_category_payload(request)
+    if err:
+        return JsonResponse({"error": err}, status=400)
+    try:
+        cat = create_category(
+            name=name,
+            description=description,
+            actor=request.user,
+            role=_inventory_acting_role(request.user),
+        )
+    except CategoryValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except CategoryAlreadyExistsError as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    cat["detail_url"] = reverse("assets:category_detail_api", args=[cat["id"]])
+    return JsonResponse({"category": cat}, status=201)
+
+
+@login_required
+@require_http_methods(["POST", "PATCH", "DELETE"])
+def category_detail_api(request, category_id):
+    if not can_edit_asset(request):
+        return JsonResponse(
+            {"error": "You do not have permission to manage categories."},
+            status=403,
+        )
+    if request.method == "DELETE":
+        try:
+            deleted_id = delete_category(
+                category_id=category_id,
+                actor=request.user,
+                role=_inventory_acting_role(request.user),
+            )
+        except CategoryNotFoundError as exc:
+            return JsonResponse({"error": str(exc)}, status=404)
+        except CategoryInUseError as exc:
+            return JsonResponse({"error": str(exc)}, status=409)
+        return JsonResponse({"deleted_id": deleted_id})
+
+    name, description, err = _parse_category_payload(request)
+    if err:
+        return JsonResponse({"error": err}, status=400)
+    try:
+        cat = update_category(
+            category_id=category_id,
+            name=name,
+            description=description,
+            actor=request.user,
+            role=_inventory_acting_role(request.user),
+        )
+    except CategoryNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, status=404)
+    except CategoryValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except CategoryAlreadyExistsError as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    cat["detail_url"] = reverse("assets:category_detail_api", args=[cat["id"]])
+    return JsonResponse({"category": cat})

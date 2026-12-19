@@ -1,12 +1,14 @@
 
+import mimetypes
+
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import Http404
+from django.http import FileResponse, Http404
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_safe
 from urllib.parse import urlencode
 from accounts.models import Role
 from integrity.services import log_activity
@@ -559,11 +561,33 @@ def sample_mode():
     return settings.DEBUG and getattr(settings, "CUSTODIAN_USE_SAMPLE_DATA", False)
 
 
+def _delete_stored_file_safe(storage, name):
+    if storage and name and storage.exists(name):
+        storage.delete(name)
+
+
 def can_edit_holder(request):
     user = request.user
-    return user.is_authenticated and user.is_active and not user.is_viewer_only and (
-        sample_mode() or user.has_role(Role.ASSIGNMENT_OFFICER)
+    return user.is_authenticated and user.is_account_active and not user.is_viewer_only and (
+        sample_mode() or user.is_superadmin or user.has_role(Role.ASSIGNMENT_OFFICER)
     )
+
+
+@login_required
+@require_safe
+def custodian_photo(request, pk):
+    holder = get_object_or_404(Holder, pk=pk)
+    if not holder.photo or not holder.photo.storage.exists(holder.photo.name):
+        raise Http404("Photo not found")
+    guessed, _ = mimetypes.guess_type(holder.photo.name)
+    content_type = (
+        guessed if guessed and guessed.startswith("image/") else "application/octet-stream"
+    )
+    response = FileResponse(holder.photo.open("rb"), content_type=content_type)
+    response["Cache-Control"] = "private, max-age=300"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Disposition"] = "inline"
+    return response
 
 
 def _custody_acting_role(user):
@@ -584,7 +608,10 @@ def custodian_add(request):
     if not can_edit_holder(request):
         raise PermissionDenied
 
-    form = HolderCreateForm(request.POST if request.method == "POST" else None)
+    form = HolderCreateForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+    )
     ministries = (
         sorted({record["ministry"] for record in sample_records(request) if record["ministry"]})
         if sample_mode()
@@ -595,7 +622,9 @@ def custodian_add(request):
     )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
-        if sample_mode():
+        if sample_mode() and data.get("photo"):
+            form.add_error("photo", "Photo uploads are not saved in preview mode.")
+        elif sample_mode():
             records = sample_records(request)
             pk = max((record["pk"] for record in records), default=0) + 1
             additions = request.session.get("custodian_sample_additions", [])
@@ -612,6 +641,7 @@ def custodian_add(request):
                 "created_at": timezone.now().timestamp(),
             })
             request.session["custodian_sample_additions"] = additions
+            return redirect("custody:custodian_detail", pk=pk)
         else:
             with transaction.atomic():
                 holder = form.save()
@@ -621,10 +651,10 @@ def custodian_add(request):
                     entity_id=holder.pk,
                     user=request.user,
                     role=_custody_acting_role(request.user),
-                    details={},
+                    details={"has_photo": True} if holder.photo else {},
                 )
             pk = holder.pk
-        return redirect("custody:custodian_detail", pk=pk)
+            return redirect("custody:custodian_detail", pk=pk)
 
     return render(request, "custody/custodian_add.html", {
         "form": form,
@@ -651,10 +681,20 @@ def custodian_edit(request, pk):
     else:
         holder = get_object_or_404(Holder, pk=pk)
         ministries = set(Holder.objects.values_list("ministry", flat=True).distinct())
-    form = HolderForm(request.POST if request.method == "POST" else None,
-                      instance=holder, ministries=ministries)
+    old_photo_name = holder.photo.name if (not demo and holder.photo) else ""
+    old_storage = holder.photo.storage if old_photo_name else None
+    form = HolderForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+        instance=holder,
+        ministries=ministries,
+    )
     if request.method == "POST" and form.is_valid():
-        if demo:
+        new_file_uploaded = "photo" in request.FILES
+        remove_photo = bool(form.cleaned_data.get("remove_photo"))
+        if demo and new_file_uploaded:
+            form.add_error("photo", "Photo uploads are not saved in preview mode.")
+        elif demo:
             data = form.cleaned_data
             edits = request.session.get("custodian_sample_edits", {}).copy()
             edits[str(pk)] = dict(first_name=data["first_name"], last_name=data["last_name"],
@@ -662,20 +702,40 @@ def custodian_edit(request, pk):
                 initials=(data["first_name"][:1]+data["last_name"][:1]).upper(),
                 email=data["email"], phone=data["contact_number"], ministry=data["ministry"])
             request.session["custodian_sample_edits"] = edits
+            return redirect("custody:custodian_detail", pk=pk)
         else:
+            update_fields = ["first_name", "last_name", "email", "contact_number", "ministry"]
+            if new_file_uploaded:
+                holder.photo = request.FILES["photo"]
+                update_fields.append("photo")
+            elif remove_photo and old_photo_name:
+                holder.photo = ""
+                update_fields.append("photo")
             with transaction.atomic():
-                holder.save(update_fields=["first_name", "last_name", "email", "contact_number", "ministry"])
+                holder.save(update_fields=update_fields)
+                if (
+                    old_photo_name
+                    and (new_file_uploaded or remove_photo)
+                    and old_photo_name != (holder.photo.name or "")
+                ):
+                    transaction.on_commit(
+                        lambda name=old_photo_name, storage=old_storage: _delete_stored_file_safe(
+                            storage, name
+                        )
+                    )
                 log_activity(
                     action="holder.update",
                     entity="holder",
                     entity_id=holder.pk,
                     user=request.user,
                     role=_custody_acting_role(request.user),
-                    details={},
+                    details={"photo_changed": "photo" in update_fields},
                 )
-        return redirect("custody:custodian_detail", pk=pk)
+            return redirect("custody:custodian_detail", pk=pk)
     return render(request, "custody/custodian_edit.html", {
-        "form": form, "holder_pk": pk,
+        "form": form,
+        "holder": holder,
+        "holder_pk": pk,
         "active_nav": "custodian",
         "initials": (holder.first_name[:1]+holder.last_name[:1]).upper(),
     })

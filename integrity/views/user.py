@@ -33,6 +33,8 @@ ACTION_LABELS = {
     "admin_mode.exit": ("Exited Admin Mode", "Account"),
     "account.profile.update": ("Updated profile", "Account"),
     "category.create": ("Created a category", "Asset"),
+    "category.update": ("Updated a category", "Asset"),
+    "category.delete": ("Deleted a category", "Asset"),
     "asset.register": ("Registered a new asset", "Asset"),
     "asset.create": ("Encoded a new asset", "Asset"),
     "asset.update": ("Updated asset", "Asset"),

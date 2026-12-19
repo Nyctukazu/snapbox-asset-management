@@ -173,7 +173,7 @@
 
   <section class="custodian-details__card custodian-details__profile">
     <div class="custodian-details__identity">
-      <span class="custodian-details__avatar" aria-hidden="true">{{ selected_custodian.initials }}</span>
+      <span class="custodian-details__avatar" aria-hidden="true">{% if selected_custodian.photo_url %}<img src="{{ selected_custodian.photo_url }}" alt="">{% else %}{{ selected_custodian.initials }}{% endif %}</span>
       <div>
         <h3>{{ selected_custodian.name }}</h3>
         {% if selected_custodian.ministry %}<span>{{ selected_custodian.ministry }}</span>{% endif %}

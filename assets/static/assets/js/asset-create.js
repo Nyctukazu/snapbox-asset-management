@@ -21,21 +21,7 @@
   const form = document.getElementById("asset-create-form");
   if (!form) return;
 
-  const photoInput = form.querySelector("#id_photo");
-  const photoPreview = form.querySelector("#ae-photo-preview");
-  let photoUrl = null;
-
-  photoInput?.addEventListener("change", () => {
-    const file = photoInput.files?.[0];
-    if (!file || !file.type.startsWith("image/")) return;
-
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
-    photoUrl = URL.createObjectURL(file);
-    const image = document.createElement("img");
-    image.alt = "";
-    image.src = photoUrl;
-    photoPreview.replaceChildren(image);
-  });
+  /* Photo preview & camera capture handled by photo_picker.js */
 
   const addButton = document.getElementById("ae-add-metadata");
   const metadataInput = form.querySelector("#id_metadata");

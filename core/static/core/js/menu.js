@@ -174,42 +174,7 @@
     }
   });
 
-  var fileInput = document.getElementById("profilePhotoInput");
-  var changeBtn = document.getElementById("changePhotoBtn");
-  var removeBtn = document.getElementById("removePhotoBtn");
-  var avatarBox = document.getElementById("profileAvatar");
-
-  if (fileInput && avatarBox) {
-    var initials = avatarBox.dataset.initials || "LC";
-
-    if (changeBtn) {
-      changeBtn.addEventListener("click", function () {
-        fileInput.click();
-      });
-    }
-
-    fileInput.addEventListener("change", function () {
-      var file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function (e) {
-        avatarBox.innerHTML = "";
-        var img = document.createElement("img");
-        img.src = e.target.result;
-        img.alt = "";
-        img.className = "profile-page__avatar-img";
-        avatarBox.appendChild(img);
-      };
-      reader.readAsDataURL(file);
-    });
-
-    if (removeBtn) {
-      removeBtn.addEventListener("click", function () {
-        fileInput.value = "";
-        avatarBox.innerHTML = "<span>" + initials + "</span>";
-      });
-    }
-  }
+  /* ---- Profile photo preview & camera capture handled by photo_picker.js ---- */
 
   /* ---- Manage Locations interactions & bottom sheets ---- */
   var locationsList = document.getElementById("locationsList");
@@ -356,16 +321,51 @@
     });
   }
 
-  /* ---- Manage Categories ---- */
+  /* ---- Manage Categories (DB-backed) ---- */
   var categoriesList = document.getElementById("categoriesList");
   var categorySearchInput = document.getElementById("categorySearchInput");
   var categoriesCountLabel = document.getElementById("categoriesCountLabel");
   var addCategoryBtn = document.getElementById("addCategoryBtn");
+  var categoryRowTemplate = document.getElementById("categoryRowTemplate");
+  var categoriesApiUrl = categoriesView ? (categoriesView.getAttribute("data-categories-url") || "/assets/categories/") : "/assets/categories/";
+
+  function getCsrfToken() {
+    try {
+      var headers = JSON.parse(document.body.getAttribute("hx-headers") || "{}");
+      return headers["X-CSRFToken"] || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function formatAssetCount(count) {
+    var n = Number(count || 0);
+    return n + " asset" + (n === 1 ? "" : "s");
+  }
 
   function updateCategoriesCount() {
     if (!categoriesList || !categoriesCountLabel) return;
     var total = categoriesList.querySelectorAll(".category-row").length;
     categoriesCountLabel.textContent = "CATEGORIES (" + total + ")";
+  }
+
+  function syncCategoriesEmptyState() {
+    if (!categoriesList) return;
+    var existingEmpty = categoriesList.querySelector("[data-categories-empty]");
+    var hasRows = categoriesList.querySelectorAll(".category-row").length > 0;
+    if (hasRows && existingEmpty) {
+      existingEmpty.remove();
+    } else if (!hasRows && !existingEmpty) {
+      var li = document.createElement("li");
+      li.className = "category-row--empty";
+      li.setAttribute("data-categories-empty", "");
+      li.innerHTML =
+        '<span class="category-row__info">' +
+        '<span class="category-row__name">No categories yet</span>' +
+        '<span class="category-row__description category-row__description--empty">Tap Add category to create your first category.</span>' +
+        "</span>";
+      categoriesList.appendChild(li);
+    }
   }
 
   function filterCategories() {
@@ -377,23 +377,59 @@
     });
   }
 
-  function buildCategoryRow(name, desc, assetsCount) {
-    if (!categoriesList) return null;
-    var templateRow = categoriesList.querySelector(".category-row");
-    if (!templateRow) return null;
-
-    var row = templateRow.cloneNode(true);
-    row.dataset.name = name;
-    row.dataset.desc = desc || "";
-    row.dataset.assets = String(assetsCount || 0);
-    row.querySelector(".category-row__name").textContent = name;
+  function applyCategoryToRow(row, cat) {
+    row.dataset.categoryId = String(cat.id);
+    row.dataset.detailUrl = cat.detail_url || ("/assets/categories/" + cat.id + "/");
+    row.dataset.name = cat.name;
+    row.dataset.desc = cat.description || "";
+    row.dataset.assets = String(cat.asset_count || 0);
+    row.querySelector(".category-row__name").textContent = cat.name;
     var description = row.querySelector(".category-row__description");
-    description.textContent = desc || "No description";
-    description.classList.toggle("category-row__description--empty", !desc);
-    row.querySelector(".category-row__meta").textContent = (assetsCount || 0) + " assets";
-    row.querySelector("[data-edit-category]").setAttribute("aria-label", "Edit " + name);
-    row.querySelector("[data-delete-category]").setAttribute("aria-label", "Delete " + name);
+    description.textContent = cat.description || "No description";
+    description.classList.toggle("category-row__description--empty", !cat.description);
+    row.querySelector(".category-row__meta").textContent = formatAssetCount(cat.asset_count);
+    var editBtn = row.querySelector("[data-edit-category]");
+    var delBtn = row.querySelector("[data-delete-category]");
+    if (editBtn) editBtn.setAttribute("aria-label", "Edit " + cat.name);
+    if (delBtn) delBtn.setAttribute("aria-label", "Delete " + cat.name);
+  }
+
+  function buildCategoryRow(cat) {
+    if (!categoriesList) return null;
+    var row = null;
+    if (categoryRowTemplate && categoryRowTemplate.content) {
+      row = categoryRowTemplate.content.firstElementChild.cloneNode(true);
+    } else {
+      var existing = categoriesList.querySelector(".category-row");
+      if (existing) row = existing.cloneNode(true);
+    }
+    if (!row) return null;
+    applyCategoryToRow(row, cat);
     return row;
+  }
+
+  function categoryRequest(url, method, payload) {
+    var headers = {
+      "X-CSRFToken": getCsrfToken(),
+      "Accept": "application/json",
+    };
+    var options = {
+      method: method,
+      headers: headers,
+      credentials: "same-origin",
+    };
+    if (payload !== undefined) {
+      headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(payload);
+    }
+    return fetch(url, options).then(function (resp) {
+      return resp.json().catch(function () { return {}; }).then(function (data) {
+        if (!resp.ok) {
+          throw new Error(data.error || "Unable to save category change.");
+        }
+        return data;
+      });
+    });
   }
 
   if (categorySearchInput) {
@@ -404,12 +440,23 @@
     addCategoryBtn.addEventListener("click", function () {
       var newName = window.prompt("Enter new category name:");
       if (!newName || !newName.trim()) return;
-      var newDesc = window.prompt("Enter category description (optional):") || "";
-      var row = buildCategoryRow(newName.trim(), newDesc.trim(), 0);
-      if (!row) return;
-      categoriesList.appendChild(row);
-      updateCategoriesCount();
-      filterCategories();
+      var newDesc = window.prompt("Enter category description (optional):");
+      if (newDesc === null) return;
+      categoryRequest(categoriesApiUrl, "POST", {
+        name: newName.trim(),
+        description: newDesc.trim(),
+      })
+        .then(function (data) {
+          var row = buildCategoryRow(data.category);
+          if (!row) return;
+          categoriesList.appendChild(row);
+          syncCategoriesEmptyState();
+          updateCategoriesCount();
+          filterCategories();
+        })
+        .catch(function (err) {
+          window.alert(err.message);
+        });
     });
   }
 
@@ -420,6 +467,9 @@
       var row = event.target.closest(".category-row");
       if (!row) return;
 
+      var detailUrl = row.dataset.detailUrl;
+      if (!detailUrl) return;
+
       if (editBtn) {
         var currentName = row.dataset.name || "";
         var updatedName = window.prompt("Category name:", currentName);
@@ -427,30 +477,36 @@
         var updatedDesc = window.prompt("Category description (optional):", row.dataset.desc || "");
         if (updatedDesc === null) return;
 
-        updatedName = updatedName.trim();
-        updatedDesc = updatedDesc.trim();
-        row.dataset.name = updatedName;
-        row.dataset.desc = updatedDesc;
-        row.querySelector(".category-row__name").textContent = updatedName;
-        var description = row.querySelector(".category-row__description");
-        description.textContent = updatedDesc || "No description";
-        description.classList.toggle("category-row__description--empty", !updatedDesc);
-        editBtn.setAttribute("aria-label", "Edit " + updatedName);
-        row.querySelector("[data-delete-category]").setAttribute("aria-label", "Delete " + updatedName);
-        filterCategories();
+        categoryRequest(detailUrl, "PATCH", {
+          name: updatedName.trim(),
+          description: updatedDesc.trim(),
+        })
+          .then(function (data) {
+            applyCategoryToRow(row, data.category);
+            filterCategories();
+          })
+          .catch(function (err) {
+            window.alert(err.message);
+          });
       } else if (deleteBtn) {
         var categoryName = row.dataset.name || "Category";
         var assetsCount = parseInt(row.dataset.assets || "0", 10);
-        var confirmation =
-          "Delete " +
-          categoryName +
-          "?" +
-          (assetsCount
-            ? "\n" + assetsCount + " assigned assets will no longer have this category."
-            : "");
-        if (!window.confirm(confirmation)) return;
-        row.remove();
-        updateCategoriesCount();
+        if (assetsCount > 0) {
+          window.alert(
+            "Cannot delete " + categoryName + " because " + formatAssetCount(assetsCount) + " still use it."
+          );
+          return;
+        }
+        if (!window.confirm("Delete " + categoryName + "?")) return;
+        categoryRequest(detailUrl, "DELETE")
+          .then(function () {
+            row.remove();
+            syncCategoriesEmptyState();
+            updateCategoriesCount();
+          })
+          .catch(function (err) {
+            window.alert(err.message);
+          });
       }
     });
   }

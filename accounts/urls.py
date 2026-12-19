@@ -22,6 +22,7 @@ from .views import (
     security_view,
     signup_verify,
     signup_verify_resend,
+    user_avatar,
 )
 
 app_name = "accounts"
@@ -30,6 +31,7 @@ urlpatterns = [
     path("login/", SnapBoxLoginView.as_view(), name="login"),
     path("logout/", SnapBoxLogoutView.as_view(), name="logout"),
     path("profile/update/", profile_update, name="profile_update"),
+    path("avatar/<int:user_id>/", user_avatar, name="user_avatar"),
     path("admin/enter/", admin_enter, name="admin_enter"),
     path("admin/verify/", admin_verify, name="admin_verify"),
     path("admin/exit/", admin_exit, name="admin_exit"),

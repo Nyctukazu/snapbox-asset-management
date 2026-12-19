@@ -129,6 +129,25 @@
             </span>
           </a>
         </li>
+        <li>
+          <a class="user-menu__link{% if active_nav == 'categories' %} is-active{% endif %}"
+             href="#manage-categories"
+             data-inline-panel-target="inline-categories-panel"
+             title="Manage Categories">
+            <span class="user-menu__icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+            </span>
+            <span class="user-menu__copy">
+              <span class="user-menu__label">Manage Categories</span>
+              <span class="user-menu__description">Add, edit or organize asset categories</span>
+            </span>
+          </a>
+        </li>
       </ul>
     </section>
 
@@ -423,29 +442,32 @@
 
           <form method="post" action="{% url 'accounts:profile_update' %}" enctype="multipart/form-data">
             {% csrf_token %}
-            <div class="inline-profile__photo-row">
+            <div class="inline-profile__photo-row" data-photo-picker>
               <div class="inline-profile__photo-left">
                 <div class="inline-profile__avatar-wrap">
-                  <div class="inline-profile__avatar" id="inline-avatar-preview">
-                    {% if user.avatar %}
-                      <img src="{{ user.avatar.url }}" alt="">
+                  <div class="inline-profile__avatar" id="inline-avatar-preview" data-photo-preview>
+                    {% if user.avatar_url %}
+                      <img src="{{ user.avatar_url }}" alt="">
                     {% else %}
                       <span>{{ user.initials }}</span>
                     {% endif %}
                   </div>
+                  <template data-photo-fallback><span>{{ user.initials }}</span></template>
                   <span class="inline-profile__avatar-dot" aria-hidden="true"></span>
                 </div>
                 <div>
                   <p class="inline-profile__photo-label">PROFILE PHOTO</p>
-                  <p class="inline-profile__photo-hint">Initials are used when no photo is available.</p>
+                  <p class="inline-profile__photo-hint">Upload from files or take a photo. Initials are used when empty.</p>
+                  <p class="photo-picker__status" data-photo-status role="status" aria-live="polite"></p>
                 </div>
               </div>
 
-              <div class="inline-profile__photo-actions">
-                <input type="file" name="avatar" id="inline_id_avatar" accept="image/*" hidden>
-                <input type="hidden" name="remove_avatar" id="inline_remove_avatar" value="0">
-                <label for="inline_id_avatar" class="inline-profile__btn inline-profile__btn--outline">Change photo</label>
-                <button type="button" class="inline-profile__btn inline-profile__btn--outline" id="inline-btn-remove-avatar">Remove</button>
+              <div class="inline-profile__photo-actions photo-picker-actions">
+                <input type="file" name="avatar" id="inline_id_avatar" accept="image/jpeg,image/png,image/webp" class="photo-picker__input-hidden" data-photo-input>
+                <input type="hidden" name="remove_avatar" id="inline_remove_avatar" value="0" data-photo-remove-input>
+                <button type="button" class="inline-profile__btn inline-profile__btn--outline photo-picker__btn" data-photo-file-trigger>Choose photo</button>
+                <button type="button" class="inline-profile__btn inline-profile__btn--outline photo-picker__btn" data-photo-camera-trigger data-camera-facing="user">Take photo</button>
+                <button type="button" class="inline-profile__btn inline-profile__btn--outline photo-picker__btn" id="inline-btn-remove-avatar" data-photo-remove-trigger>Remove</button>
               </div>
             </div>
 
@@ -1348,6 +1370,107 @@
     </div>
   </section>
 
+  <!-- ==================== 6b. MANAGE CATEGORIES PANEL ==================== -->
+  <section class="inline-settings-panel"
+           id="inline-categories-panel"
+           aria-labelledby="inline-categories-heading"
+           data-categories-url="{% url 'assets:categories_api' %}"
+           hidden>
+    <div class="inline-settings__inner">
+      <header class="inline-settings__head">
+        <div>
+          <p class="inline-settings__eyebrow">WORK TOOLS</p>
+          <h1 class="inline-settings__title" id="inline-categories-heading">MANAGE CATEGORIES</h1>
+          <p class="inline-settings__subtitle">Maintain the asset categories stored in your inventory database.</p>
+        </div>
+        <span class="inline-settings__pill">SNAPBOX SETTINGS</span>
+      </header>
+
+      <hr class="inline-settings__divider">
+
+      <div class="inline-settings__card">
+        <div class="inline-locations__toolbar">
+          <div class="inline-settings__search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="search" id="inline-categories-search" placeholder="Search categories" aria-label="Search categories">
+          </div>
+
+          {% if can_manage_categories %}
+          <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-add-category-btn">+ ADD CATEGORY</button>
+          {% endif %}
+        </div>
+
+        <div class="inline-settings__card-head">
+          <div>
+            <h2 class="inline-settings__card-title">CATEGORIES (<span id="inline-categories-count">{{ menu_categories|length }}</span>)</h2>
+            <p class="inline-settings__card-sub">{% if can_manage_categories %}Edit a category to rename it or update its description, or delete it when it is no longer used.{% else %}Active asset counts grouped by category.{% endif %}</p>
+          </div>
+        </div>
+
+        <hr class="inline-settings__card-hr">
+
+        <div class="inline-settings__table-wrap">
+          <table class="inline-settings__table" id="inline-categories-table">
+            <thead>
+              <tr>
+                <th>CATEGORY</th>
+                <th>DESCRIPTION</th>
+                <th>ASSETS</th>
+                {% if can_manage_categories %}
+                <th class="inline-locations__col-actions">ACTIONS</th>
+                {% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for cat in menu_categories %}
+              <tr data-category-id="{{ cat.id }}"
+                  data-detail-url="{% url 'assets:category_detail_api' cat.id %}"
+                  data-name="{{ cat.name }}"
+                  data-desc="{{ cat.description }}"
+                  data-assets="{{ cat.asset_count }}"
+                  data-search="{{ cat.search }}">
+                <td>
+                  <strong class="inline-locations__title">{{ cat.name }}</strong>
+                </td>
+                <td class="inline-settings__muted">{{ cat.description|default:"—" }}</td>
+                <td>{{ cat.asset_count }} asset{{ cat.asset_count|pluralize }}</td>
+                {% if can_manage_categories %}
+                <td class="inline-locations__col-actions">
+                  <div class="inline-locations__actions">
+                    <button type="button" class="inline-locations__icon-btn" data-inline-edit-category title="Edit category" aria-label="Edit {{ cat.name }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                      </svg>
+                    </button>
+                    <button type="button" class="inline-locations__icon-btn" data-inline-delete-category title="Delete category" aria-label="Delete {{ cat.name }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 7h16"/>
+                        <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
+                        <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7"/>
+                        <line x1="10" y1="11" x2="10" y2="17"/>
+                        <line x1="14" y1="11" x2="14" y2="17"/>
+                      </svg>
+                    </button>
+                  </div>
+                </td>
+                {% endif %}
+              </tr>
+              {% empty %}
+              <tr data-inline-categories-empty>
+                <td colspan="{% if can_manage_categories %}4{% else %}3{% endif %}" class="inline-settings__muted">No categories recorded yet.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== 7. ABOUT SNAPBOX PANEL ==================== -->
   <section class="inline-settings-panel" id="inline-about-panel" aria-labelledby="inline-about-heading" hidden>
     <div class="inline-settings__inner">
@@ -1636,5 +1759,5 @@
   </section>
 </div>
 
-<script src="{% static 'js/inline_settings.js' %}" defer></script>
+<script src="{% static 'js/inline_settings.js' %}?v=2" defer></script>
 {% endif %}

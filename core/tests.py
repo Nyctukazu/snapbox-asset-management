@@ -35,14 +35,45 @@ class RoleBadgeTests(TestCase):
         self.assertContains(response, "Viewer")
 
     def test_menu_renders_category_management_view(self):
-        response = self.client.get(reverse("core:menu"))
+        cat_audio = Category.objects.create(
+            name="DB Audio",
+            description="Microphones and mixers from database.",
+        )
+        cat_cam = Category.objects.create(
+            name="DB Cameras",
+            description="Cameras and tripods from database.",
+        )
+        Asset.objects.create(
+            unit_number="DBA-001",
+            category=cat_audio,
+            model="SM58",
+            status="available",
+            condition="good",
+        )
 
+        # Viewer sees real DB categories and counts, without mutation controls
+        response = self.client.get(reverse("core:menu"))
         self.assertContains(response, 'aria-label="Manage Categories"')
         self.assertContains(response, 'id="categorySearchInput"')
-        self.assertContains(response, "CATEGORIES (4)")
-        self.assertContains(response, "Microphones, speakers, and mixers.")
-        self.assertContains(response, "Cameras, lenses, tripods, and lighting.")
+        self.assertContains(response, 'id="inline-categories-panel"')
+        self.assertContains(response, "CATEGORIES (2)")
+        self.assertContains(response, "DB Audio")
+        self.assertContains(response, "Microphones and mixers from database.")
+        self.assertContains(response, "1 asset")
+        self.assertContains(response, "DB Cameras")
+        self.assertNotContains(response, "Cables &amp; Power")
+        self.assertNotContains(response, "id=\"addCategoryBtn\"")
         self.assertNotContains(response, "core/js/admin_modal.js")
+
+        # Inventory Manager sees Add/Edit/Delete controls
+        im_role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        self.user.roles.add(im_role)
+        self.client.force_login(self.user)
+        im_resp = self.client.get(reverse("core:menu"))
+        self.assertContains(im_resp, 'id="addCategoryBtn"')
+        self.assertContains(im_resp, "data-edit-category")
+        self.assertContains(im_resp, "data-delete-category")
+        self.assertEqual(cat_cam.assets.count(), 0)
 
     def test_home_hides_account_logs_activity_links_and_holder_pii_by_role(self):
         category = Category.objects.create(name="Media")
@@ -383,3 +414,96 @@ class NavBadgesTests(TestCase):
         home_cleared = self.client.get(reverse("core:home"))
         self.assertEqual(home_cleared.context["unread_notifications"], 0)
         self.assertEqual(len(home_cleared.context["notifications"]), 0)
+
+
+class CategoryManagementTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="im-cat@example.com",
+            password="test-password",
+            first_name="Cat",
+            last_name="Manager",
+        )
+        im_role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        self.user.roles.add(im_role)
+        self.client.force_login(self.user)
+
+    def test_category_crud_permissions_and_protect_guard(self):
+        import json
+        from integrity.models import ActivityLog
+
+        list_url = reverse("assets:categories_api")
+
+        # Create category (201)
+        create_resp = self.client.post(
+            list_url,
+            data=json.dumps({"name": "Lighting", "description": "Stage lights"}),
+            content_type="application/json",
+        )
+        self.assertEqual(create_resp.status_code, 201)
+        cat = create_resp.json()["category"]
+        self.assertEqual(cat["name"], "Lighting")
+        self.assertEqual(cat["description"], "Stage lights")
+        detail_url = cat["detail_url"]
+
+        # Duplicate name (case-insensitive) returns 409
+        dup_resp = self.client.post(
+            list_url,
+            data=json.dumps({"name": "lighting", "description": "Dup"}),
+            content_type="application/json",
+        )
+        self.assertEqual(dup_resp.status_code, 409)
+
+        # GET lists real DB categories
+        get_resp = self.client.get(list_url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertEqual(len(get_resp.json()["categories"]), 1)
+
+        # Update category (200)
+        patch_resp = self.client.patch(
+            detail_url,
+            data=json.dumps({"name": "Stage Lighting", "description": "DMX & LED"}),
+            content_type="application/json",
+        )
+        self.assertEqual(patch_resp.status_code, 200)
+        self.assertEqual(patch_resp.json()["category"]["name"], "Stage Lighting")
+
+        # Referenced category cannot be deleted (409)
+        cat_obj = Category.objects.get(pk=cat["id"])
+        asset = Asset.objects.create(
+            unit_number="LGT-001",
+            category=cat_obj,
+            model="Par LED",
+            status="available",
+            condition="good",
+        )
+        in_use_resp = self.client.delete(detail_url)
+        self.assertEqual(in_use_resp.status_code, 409)
+        self.assertTrue(Category.objects.filter(pk=cat["id"]).exists())
+
+        # Remove referencing asset and delete successfully (200)
+        asset.delete()
+        del_resp = self.client.delete(detail_url)
+        self.assertEqual(del_resp.status_code, 200)
+        self.assertFalse(Category.objects.filter(pk=cat["id"]).exists())
+
+        # Hash-chained audit entries recorded
+        for action in ("category.create", "category.update", "category.delete"):
+            self.assertTrue(ActivityLog.objects.filter(action=action).exists())
+        self.assertIsNone(ActivityLog.verify_chain())
+
+        # Viewer receives 403 on write endpoints
+        viewer = User.objects.create_user(
+            email="viewer-cat@example.com",
+            password="test-password",
+            first_name="View",
+            last_name="Cat",
+            is_viewer_only=True,
+        )
+        self.client.force_login(viewer)
+        forbidden = self.client.post(
+            list_url,
+            data=json.dumps({"name": "Blocked", "description": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(forbidden.status_code, 403)

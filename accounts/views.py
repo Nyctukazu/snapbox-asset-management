@@ -1,9 +1,13 @@
 import hashlib
 import logging
+import mimetypes
 import re
 import secrets
 import uuid
+from pathlib import Path
 from smtplib import SMTPException
+
+from PIL import Image, UnidentifiedImageError
 
 from django.conf import settings
 from django.contrib.auth import logout, update_session_auth_hash
@@ -16,14 +20,14 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.forms.utils import ErrorDict
-from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.http import FileResponse, Http404, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
-from django.views.decorators.http import require_POST, require_http_methods
+from django.views.decorators.http import require_POST, require_http_methods, require_safe
 from django.views.generic import CreateView
 
 from integrity.services import log_activity
@@ -1398,21 +1402,110 @@ def password_reset_success(request):
     )
 
 
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+ALLOWED_AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_AVATAR_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
+def _validate_uploaded_photo(uploaded_file):
+    if getattr(uploaded_file, "size", 0) > MAX_AVATAR_BYTES:
+        raise ValidationError("Photo must be 5 MB or smaller.")
+    ext = Path(getattr(uploaded_file, "name", "") or "").suffix.lower()
+    if ext not in ALLOWED_AVATAR_EXTENSIONS:
+        raise ValidationError("Upload a JPG, PNG, or WebP image.")
+    try:
+        uploaded_file.seek(0)
+        with Image.open(uploaded_file) as img:
+            img_format = (img.format or "").upper()
+            img.verify()
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise ValidationError("Upload a valid JPG, PNG, or WebP image.")
+    finally:
+        try:
+            uploaded_file.seek(0)
+        except (OSError, ValueError):
+            pass
+    if img_format not in ALLOWED_AVATAR_FORMATS:
+        raise ValidationError("Upload a valid JPG, PNG, or WebP image.")
+    return uploaded_file
+
+
+def _delete_stored_file_safe(storage, name):
+    if storage and name and storage.exists(name):
+        storage.delete(name)
+
+
+def _apply_avatar_update(user, request):
+    """Validate and apply avatar upload/removal on user. Returns (changed, error_msg)."""
+    uploaded_avatar = request.FILES.get("avatar") or request.FILES.get("photo")
+    remove_avatar = (
+        request.POST.get("remove_avatar") == "1"
+        or request.POST.get("remove_photo") == "1"
+    )
+    if uploaded_avatar:
+        try:
+            _validate_uploaded_photo(uploaded_avatar)
+        except ValidationError as exc:
+            return False, exc.messages[0], None, None
+        old_name = user.avatar.name if user.avatar else ""
+        old_storage = user.avatar.storage if old_name else None
+        user.avatar = uploaded_avatar
+        return True, "", old_name, old_storage
+    if remove_avatar and user.avatar:
+        old_name = user.avatar.name
+        old_storage = user.avatar.storage
+        user.avatar = ""
+        return True, "", old_name, old_storage
+    return False, "", None, None
+
+
+@login_required
+@require_safe
+def user_avatar(request, user_id):
+    target = get_object_or_404(User, pk=user_id)
+    if not target.avatar or not target.avatar.storage.exists(target.avatar.name):
+        raise Http404("Avatar not found")
+    guessed, _ = mimetypes.guess_type(target.avatar.name)
+    content_type = (
+        guessed if guessed and guessed.startswith("image/") else "application/octet-stream"
+    )
+    response = FileResponse(target.avatar.open("rb"), content_type=content_type)
+    response["Cache-Control"] = "private, max-age=300"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Disposition"] = "inline"
+    return response
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def profile_view(request):
     if request.method == "POST":
         form = ProfileUpdateForm(request.POST, instance=request.user)
         if form.is_valid():
+            avatar_changed, avatar_error, old_name, old_storage = _apply_avatar_update(
+                request.user, request
+            )
+            if avatar_error:
+                messages.error(request, avatar_error)
+                return redirect("core:menu")
             with transaction.atomic():
                 form.save()
+                fields = list(form.changed_data)
+                if avatar_changed:
+                    fields.append("avatar")
+                    if old_name and old_name != (request.user.avatar.name or ""):
+                        transaction.on_commit(
+                            lambda name=old_name, storage=old_storage: _delete_stored_file_safe(
+                                storage, name
+                            )
+                        )
                 log_activity(
                     action="account.profile.update",
                     entity="account",
                     entity_id=request.user.pk,
                     user=request.user,
                     role=None,
-                    details={},
+                    details={"fields": fields} if fields else {},
                 )
             messages.success(request, "Profile updated.")
         else:
@@ -1475,35 +1568,63 @@ def security_view(request):
 @require_POST
 def profile_update(request):
     user = request.user
+    has_name_field = (
+        "full_name" in request.POST
+        or "first_name" in request.POST
+        or "last_name" in request.POST
+    )
     full_name = request.POST.get("full_name", "").strip()
     if full_name:
         parts = full_name.split(None, 1)
         first_name = parts[0][:50]
         last_name = (parts[1] if len(parts) > 1 else user.last_name or parts[0])[:50]
-    else:
+    elif has_name_field:
         first_name = request.POST.get("first_name", "").strip()[:50]
         last_name = request.POST.get("last_name", "").strip()[:50]
-
-    if first_name and last_name:
-        with transaction.atomic():
-            user.first_name = first_name
-            user.last_name = last_name
-            user.save(update_fields=["first_name", "last_name"])
-            log_activity(
-                action="account.profile.update",
-                entity="account",
-                entity_id=user.pk,
-                user=user,
-                role=_admin_acting_role(user),
-                details={"fields": ["first_name", "last_name"]},
-            )
-        messages.success(request, "Profile updated.")
     else:
-        messages.error(request, "Please provide both first and last name.")
+        first_name = user.first_name
+        last_name = user.last_name
 
     referer = request.META.get("HTTP_REFERER", "")
-    if referer and url_has_allowed_host_and_scheme(
-        referer, allowed_hosts={request.get_host()}, require_https=request.is_secure()
-    ):
-        return redirect(referer)
-    return redirect(reverse("core:home"))
+    redirect_target = (
+        referer
+        if referer
+        and url_has_allowed_host_and_scheme(
+            referer, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+        )
+        else reverse("core:home")
+    )
+
+    if not (first_name and last_name):
+        messages.error(request, "Please provide both first and last name.")
+        return redirect(redirect_target)
+
+    avatar_changed, avatar_error, old_name, old_storage = _apply_avatar_update(user, request)
+    if avatar_error:
+        messages.error(request, avatar_error)
+        return redirect(redirect_target)
+
+    update_fields = ["first_name", "last_name"]
+    if avatar_changed:
+        update_fields.append("avatar")
+
+    with transaction.atomic():
+        user.first_name = first_name
+        user.last_name = last_name
+        user.save(update_fields=update_fields)
+        if avatar_changed and old_name and old_name != (user.avatar.name or ""):
+            transaction.on_commit(
+                lambda name=old_name, storage=old_storage: _delete_stored_file_safe(
+                    storage, name
+                )
+            )
+        log_activity(
+            action="account.profile.update",
+            entity="account",
+            entity_id=user.pk,
+            user=user,
+            role=_admin_acting_role(user),
+            details={"fields": update_fields},
+        )
+    messages.success(request, "Profile updated.")
+    return redirect(redirect_target)
