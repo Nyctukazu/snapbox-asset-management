@@ -1,10 +1,13 @@
 from datetime import timedelta
 import hashlib
+import logging
+from smtplib import SMTPException
 import uuid
 
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import CharField, Exists, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Concat, Lower
@@ -21,6 +24,8 @@ from .decorators import admin_mode_required
 from .forms import SnapBoxSetPasswordForm
 from .models import Role, User, UserSession
 from .telemetry import collect_request_telemetry
+
+logger = logging.getLogger(__name__)
 
 STATUS_FILTERS = (
     ("all", "All"),
@@ -459,6 +464,41 @@ def _save_roles(request, account):
     messages.success(request, "Role changes saved. The user's sessions will be signed out.")
 
 
+def _send_account_decision_email(request, account, *, approved: bool) -> bool:
+    if approved:
+        login_url = request.build_absolute_uri(reverse("accounts:login"))
+        subject = "Your SnapBox account has been approved"
+        body = (
+            f"Hello {account.full_name or account.email},\n\n"
+            f"Your SnapBox account ({account.email}) has been approved by an administrator.\n"
+            f"You can now sign in here: {login_url}\n\n"
+            "Your account starts with Viewer access until an administrator assigns additional roles."
+        )
+    else:
+        subject = "Update on your SnapBox account request"
+        body = (
+            f"Hello {account.full_name or account.email},\n\n"
+            f"Your SnapBox account request ({account.email}) was rejected by an administrator.\n"
+            "If you believe this is a mistake, please contact your administrator."
+        )
+    try:
+        send_mail(
+            subject,
+            body,
+            settings.DEFAULT_FROM_EMAIL,
+            [account.email],
+            fail_silently=False,
+        )
+        return True
+    except (OSError, SMTPException):
+        logger.warning(
+            "Failed to send account decision email (approved=%s) for user #%s",
+            approved,
+            account.pk,
+        )
+        return False
+
+
 def _handle_account_action(request, account):
     action = request.POST.get("action", "")
     if action == "save_roles":
@@ -495,6 +535,7 @@ def _handle_account_action(request, account):
                 {},
                 ACCOUNT_ADMIN_ROLES,
             )
+        _send_account_decision_email(request, account, approved=True)
         messages.success(request, "Account approved. The user can now sign in.")
         return redirect("accounts:admin_users")
 
@@ -516,6 +557,7 @@ def _handle_account_action(request, account):
                 {},
                 ACCOUNT_ADMIN_ROLES,
             )
+        _send_account_decision_email(request, account, approved=False)
         messages.success(request, "Account request rejected.")
         return redirect("accounts:admin_users")
 

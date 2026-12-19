@@ -6,7 +6,7 @@ import uuid
 from smtplib import SMTPException
 
 from django.conf import settings
-from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_not_required, login_required
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib import messages
@@ -258,6 +258,12 @@ class SnapBoxLoginView(LoginView):
             return self.render_to_response(self.get_context_data(form=form), status=429)
         return super().form_invalid(form)
 
+    def get_success_url(self):
+        user = getattr(self.request, "user", None)
+        if user is not None and getattr(user, "account_status", None) == User.STATUS_PENDING:
+            return reverse("accounts:pending_approval")
+        return super().get_success_url()
+
     def form_valid(self, form):
         user = form.get_user()
         raw_password = form.cleaned_data.get("password", "")
@@ -280,9 +286,25 @@ class SnapBoxLoginView(LoginView):
                 details={
                     **collect_request_telemetry(self.request),
                     "legacy_password_flagged": flagged,
+                    "pending": user.account_status == User.STATUS_PENDING,
                 },
             )
         return response
+
+
+@login_required
+@require_http_methods(["GET"])
+def pending_approval_view(request):
+    user = request.user
+    if user.account_status != User.STATUS_PENDING:
+        if user.is_account_active:
+            return redirect("core:home")
+        logout(request)
+        return redirect("accounts:login")
+    if not user.email_verified:
+        request.session[SIGNUP_VERIFY_USER_ID] = user.pk
+        request.session[SIGNUP_VERIFY_EMAIL] = user.email
+    return render(request, "accounts/pending_approval.html")
 
 
 class SnapBoxLogoutView(LogoutView):
@@ -599,8 +621,10 @@ def signup_verify(request):
     _clear_signup_verify_session(request)
     messages.success(
         request,
-        "Email verified. Your account request is now awaiting administrator approval before you can sign in.",
+        "Email verified. Your account request is now awaiting administrator approval. You will receive an email once it is accepted or rejected.",
     )
+    if request.user.is_authenticated:
+        return redirect("accounts:pending_approval")
     return redirect("accounts:login")
 
 

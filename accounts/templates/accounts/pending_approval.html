@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Account Pending Approval{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block page_css %}
+  <link rel="stylesheet" href="{% static 'accounts/css/login.css' %}?v=2">
+{% endblock %}
+
+{% block header %}{% endblock %}
+{% block menu_drawer %}{% endblock %}
+{% block bottom_nav %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+  {% include "accounts/partials/auth_brand.html" with brand_mode="register" %}
+
+  <div class="auth-card">
+    <div class="auth-card__header">
+      <h1 class="auth-card__title">Account pending approval</h1>
+      <p class="auth-card__subtitle">
+        Thanks for signing up, {{ request.user.full_name|default:request.user.email }}.
+      </p>
+    </div>
+
+    {% for message in messages %}
+      <p class="auth-card__message" role="status">{{ message }}</p>
+    {% endfor %}
+
+    {% if not request.user.email_verified %}
+      <p class="auth-error" role="alert">
+        Please verify your email address first so an administrator can review your request.
+      </p>
+    {% else %}
+      <p class="auth-notice" role="status">
+        Your account is currently pending administrator review. You will receive an email at
+        <strong>{{ request.user.email }}</strong> once your account is accepted or rejected.
+      </p>
+    {% endif %}
+
+    <dl style="display: grid; gap: 0.65rem; margin: 1.25rem 0; font-size: 0.875rem;">
+      <div style="display: flex; justify-content: space-between; gap: 1rem;">
+        <dt style="color: var(--text-muted);">Account</dt>
+        <dd style="font-weight: 600; margin: 0; text-align: right;">{{ request.user.email }}</dd>
+      </div>
+      <div style="display: flex; justify-content: space-between; gap: 1rem;">
+        <dt style="color: var(--text-muted);">Status</dt>
+        <dd style="font-weight: 600; margin: 0;">Pending approval</dd>
+      </div>
+      <div style="display: flex; justify-content: space-between; gap: 1rem;">
+        <dt style="color: var(--text-muted);">Email verified</dt>
+        <dd style="font-weight: 600; margin: 0;">{% if request.user.email_verified %}Yes{% else %}Not yet{% endif %}</dd>
+      </div>
+      <div style="display: flex; justify-content: space-between; gap: 1rem;">
+        <dt style="color: var(--text-muted);">Submitted</dt>
+        <dd style="font-weight: 600; margin: 0;">{{ request.user.created_at|date:"M j, Y" }}</dd>
+      </div>
+    </dl>
+
+    {% if not request.user.email_verified %}
+      <a href="{% url 'accounts:signup_verify' %}" class="btn btn--primary btn--full" style="margin-bottom: 0.75rem;">
+        Verify Email Address
+      </a>
+    {% endif %}
+
+    <form method="post" action="{% url 'accounts:logout' %}" class="auth-form">
+      {% csrf_token %}
+      <button type="submit" class="btn btn--ghost btn--full">Sign Out</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

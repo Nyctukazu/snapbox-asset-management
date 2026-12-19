@@ -46,14 +46,20 @@ class EmailLoginForm(AuthenticationForm):
             self.user_cache = authenticate(
                 self.request, username=username, password=password
             )
-            if self.user_cache is None or not self.user_cache.is_account_active:
+            if self.user_cache is None or not (
+                self.user_cache.is_account_active
+                or self.user_cache.account_status == User.STATUS_PENDING
+            ):
                 raise self.get_invalid_login_error()
             self.confirm_login_allowed(self.user_cache)
 
         return self.cleaned_data
 
     def confirm_login_allowed(self, user):
-        if not user.is_account_active:
+        if not (
+            user.is_account_active
+            or user.account_status == User.STATUS_PENDING
+        ):
             raise self.get_invalid_login_error()
 
 

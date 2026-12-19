@@ -310,6 +310,13 @@ class LogoutTests(TestCase):
         self.assertIn("_auth_user_id", self.client.session)
 
 
+@override_settings(
+    MAILERS={
+        "default": {
+            "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+        }
+    }
+)
 class UserControlTests(TestCase):
     def setUp(self):
         self.admin = User.objects.create_user(
@@ -465,6 +472,7 @@ class UserControlTests(TestCase):
 
     @patch("accounts.admin_views.log_activity")
     def test_pending_account_can_be_approved(self, log_activity):
+        mail.outbox.clear()
         pending = self._create_user(
             "pending@example.com",
             "Pending",
@@ -481,9 +489,13 @@ class UserControlTests(TestCase):
         self.assertEqual(pending.account_status, User.STATUS_ACTIVE)
         self.assertTrue(pending.is_active)
         log_activity.assert_called_once()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [pending.email])
+        self.assertIn("approved", mail.outbox[0].subject.lower())
 
     @patch("accounts.admin_views.log_activity")
     def test_pending_account_can_be_rejected(self, log_activity):
+        mail.outbox.clear()
         pending = self._create_user(
             "reject@example.com",
             "Reject",
@@ -500,6 +512,16 @@ class UserControlTests(TestCase):
         self.assertEqual(pending.account_status, User.STATUS_INACTIVE)
         self.assertFalse(pending.is_active)
         log_activity.assert_called_once()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [pending.email])
+        self.assertIn("rejected", mail.outbox[0].body.lower())
+
+        rejected_client = Client()
+        resp_login = rejected_client.post(
+            reverse("accounts:login"),
+            {"username": pending.email, "password": "test-password"},
+        )
+        self.assertContains(resp_login, "Invalid email or password.")
 
     def test_registration_creates_a_pending_inactive_account(self):
         form = RegisterForm(
@@ -1283,9 +1305,24 @@ class AuthFlowsAndAccessTests(TestCase):
             is_active=False,
         )
         login_url = reverse("accounts:login")
+        pending_url = reverse("accounts:pending_approval")
+
+        # Pending + correct password -> logs into contained pending status page
+        pending_client = Client()
+        resp_pending_ok = pending_client.post(
+            login_url,
+            {"username": pending.email, "password": "ValidPassword!123"},
+            follow=True,
+        )
+        self.assertRedirects(resp_pending_ok, pending_url)
+        self.assertContains(resp_pending_ok, "Account pending approval")
+        self.assertContains(resp_pending_ok, "once your account is accepted or rejected")
+        # Workspace routes are strictly blocked until approved
+        self.assertRedirects(pending_client.get(reverse("core:home")), pending_url)
+        self.assertRedirects(pending_client.get(reverse("assets:inventory")), pending_url)
 
         for email, pwd, expected_reason, has_user in (
-            (pending.email, "ValidPassword!123", "pending", True),
+            (pending.email, "WrongPassword!123", "pending", True),
             (banned.email, "ValidPassword!123", "banned", True),
             (inactive.email, "ValidPassword!123", "inactive", True),
             (self.user.email, "WrongPassword!123", "invalid_credentials", True),
@@ -1974,12 +2011,16 @@ class SignupVerificationAndBotHardeningTests(TestCase):
         self.assertFalse(candidate.email_verified)
         self.assertEqual(candidate.account_status, User.STATUS_PENDING)
 
-        # Cannot log in while unverified
+        # Can log in while unverified, but strictly contained on pending page with verify prompt
+        pending_url = reverse("accounts:pending_approval")
         login_resp = self.client.post(
             reverse("accounts:login"),
             {"username": candidate.email, "password": "Strong!Pass2026"},
+            follow=True,
         )
-        self.assertContains(login_resp, "Invalid email or password.")
+        self.assertRedirects(login_resp, pending_url)
+        self.assertContains(login_resp, "verify your email address first")
+        self.assertRedirects(self.client.get(reverse("core:home")), pending_url)
 
         # Admin cannot approve before email is verified and it stays out of pending queue
         admin_client = Client()
@@ -2009,21 +2050,20 @@ class SignupVerificationAndBotHardeningTests(TestCase):
         self.assertIsNotNone(fail_log)
         self.assertEqual(fail_log.details.get("browser"), "Chrome")
 
-        # 2. Correct verification code verifies email, STILL pending until admin approves
-        ok_verify = self.client.post(reverse("accounts:signup_verify"), {"code": code})
-        self.assertRedirects(ok_verify, reverse("accounts:login"))
+        # 2. Correct verification code verifies email, STILL contained on pending page
+        ok_verify = self.client.post(reverse("accounts:signup_verify"), {"code": code}, follow=True)
+        self.assertRedirects(ok_verify, pending_url)
+        self.assertContains(ok_verify, "once your account is accepted or rejected")
         candidate.refresh_from_db()
         self.assertTrue(candidate.email_verified)
         self.assertEqual(candidate.account_status, User.STATUS_PENDING)
         self.assertFalse(candidate.is_active)
 
-        still_blocked = self.client.post(
-            reverse("accounts:login"),
-            {"username": candidate.email, "password": "Strong!Pass2026"},
-        )
-        self.assertContains(still_blocked, "Invalid email or password.")
+        # Still cannot reach workspace before approval
+        self.assertRedirects(self.client.get(reverse("core:home")), pending_url)
 
-        # 3. Appears in Admin pending queue; approval activates with Viewer default (no roles)
+        # 3. Appears in Admin pending queue; approval emails user & activates with Viewer default
+        mail.outbox.clear()
         queue_after = admin_client.get(reverse("accounts:admin_users"), {"status": "pending"})
         self.assertIn(candidate, queue_after.context["pending_users"])
         admin_client.post(
@@ -2035,6 +2075,11 @@ class SignupVerificationAndBotHardeningTests(TestCase):
         self.assertTrue(candidate.is_active)
         self.assertFalse(candidate.roles.exists())
         self.assertFalse(candidate.can_enter_admin_mode)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [candidate.email])
+        self.assertIn("approved", mail.outbox[0].subject.lower())
+        # Re-login on fresh client enters home as Viewer
+        self.client.logout()
 
         approve_log = ActivityLog.objects.filter(
             action="account.approve", entity_id=candidate.pk

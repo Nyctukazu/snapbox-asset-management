@@ -16,6 +16,7 @@ from .views import (
     password_reset_request,
     password_reset_success,
     password_reset_verify,
+    pending_approval_view,
     profile_update,
     profile_view,
     security_view,
@@ -38,6 +39,7 @@ urlpatterns = [
     path("register/", SnapBoxRegisterView.as_view(), name="register"),
     path("register/verify/", signup_verify, name="signup_verify"),
     path("register/verify/resend/", signup_verify_resend, name="signup_verify_resend"),
+    path("pending/", pending_approval_view, name="pending_approval"),
     path(
         "terms/",
         login_not_required(TemplateView.as_view(template_name="accounts/terms.html")),

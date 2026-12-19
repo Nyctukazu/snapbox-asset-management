@@ -7,9 +7,12 @@ class SnapBoxAuthBackend(ModelBackend):
     """Authenticate by normalized email hash check without rejecting legacy passwords."""
 
     def user_can_authenticate(self, user):
+        status = getattr(user, "account_status", None)
+        if status == User.STATUS_PENDING:
+            return True
         return bool(
             getattr(user, "is_active", False)
-            and getattr(user, "account_status", None) == User.STATUS_ACTIVE
+            and status == User.STATUS_ACTIVE
         )
 
     def authenticate(self, request, username=None, password=None, **kwargs):
