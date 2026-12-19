@@ -1,4 +1,4 @@
-.ad{max-width:430px;margin:auto;padding:24px 24px 90px;color:var(--text);font-size:14px}
+.ad{max-width:var(--mobile-max-width);margin:auto;padding:20px calc(var(--mobile-gutter) + env(safe-area-inset-right, 0px)) calc(90px + env(safe-area-inset-bottom, 0px)) calc(var(--mobile-gutter) + env(safe-area-inset-left, 0px));color:var(--text);font-size:14px}
 .ad *{box-sizing:border-box}.ad a{color:inherit;text-decoration:none}
 .ad h1,.ad h2,.ad h3,.ad p{margin:0}
 .ad-head{display:flex;align-items:center;gap:14px;margin-bottom:14px}
@@ -30,6 +30,7 @@
 .ad-avatar{width:44px;height:44px;border-radius:50%;background:var(--text-muted);color:var(--surface);display:grid;place-items:center;flex:none;font-weight:700}
 .ad-desktop{display:none}
 @media(hover:none) and (pointer:coarse){.asset-info-page .desktop-nav,.asset-info-page .bottom-nav{display:none!important}}
+@media(hover:none) and (pointer:coarse) and (orientation:landscape) and (min-width:600px){.ad{padding-top:14px;padding-bottom:calc(48px + env(safe-area-inset-bottom, 0px))}.ad-layout{display:grid;grid-template-columns:minmax(250px,1fr) minmax(0,1.25fr);gap:18px;align-items:start}}
 @media(hover:hover) and (pointer:fine){.ad{max-width:1440px;padding:36px 48px 80px}.ad-layout{display:grid;grid-template-columns:minmax(320px, 2fr) minmax(0,3fr);gap:28px}.ad-desktop{display:inline}.ad-tabs{background:none;border-radius:0;border-bottom:1px solid #d1cad0}.ad-tabs a.active{background:none;color:var(--text);border:0;border-bottom:3px solid var(--accent);border-radius:0}.ad-head{margin-bottom:24px}}
 /* =========================================
    ASSET INFORMATION — BACK NAVIGATION

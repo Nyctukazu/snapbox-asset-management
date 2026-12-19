@@ -33,9 +33,10 @@
   --radius-input:     12px;
 
   /* Universal mobile/desktop page canvas metrics */
-  --mobile-max-width:      430px;
+  --mobile-gutter:         clamp(16px, 4vw, 28px);
+  --mobile-max-width:      min(100%, 960px);
   --desktop-max-width:     1500px;
-  --mobile-page-padding:   24px 24px 150px;
+  --mobile-page-padding:   20px calc(var(--mobile-gutter) + env(safe-area-inset-right, 0px)) calc(128px + env(safe-area-inset-bottom, 0px)) calc(var(--mobile-gutter) + env(safe-area-inset-left, 0px));
   --desktop-page-padding:  42px clamp(24px, 3vw, 42px) 48px;
   --page-gap-mobile:       14px;
   --page-gap-desktop:      18px;
@@ -43,6 +44,15 @@
   --desktop-title-spacing: 9px;
   --eyebrow-size:          11px;
   --eyebrow-spacing:       1.6px;
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+  :root,
+  [data-theme="normal"],
+  [data-theme="admin"] {
+    --mobile-page-padding: 14px calc(var(--mobile-gutter) + env(safe-area-inset-right, 0px)) calc(92px + env(safe-area-inset-bottom, 0px)) calc(var(--mobile-gutter) + env(safe-area-inset-left, 0px));
+    --page-gap-mobile: 12px;
+  }
 }
 
 [data-theme="admin"] {

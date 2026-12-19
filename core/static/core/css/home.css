@@ -66,7 +66,7 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
   z-index: 80;
 }
 .search-fab {
-  position: fixed; top: 60px; right: max(0px, calc(50% - 215px));
+  position: fixed; top: 60px; right: env(safe-area-inset-right, 0px);
   width: 50px; height: 50px; border-radius: 25px 0 0 25px;
   background: var(--accent); color: var(--surface);
   display: grid; place-items: center; z-index: 20;
@@ -354,4 +354,9 @@ body { background: var(--bg); }  /* font/size/color already set in base.css */
   .home__attention .asset-row { margin: 6px 12px; }
 
   .donut { width: 150px; height: 150px; }
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (min-width: 560px) {
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  .quick__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 }

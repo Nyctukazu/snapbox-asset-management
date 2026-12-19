@@ -1,7 +1,7 @@
 .custodian-add-page .ce-page {
-  width: min(100%, 393px);
-  max-width: 393px;
-  padding: 20px 22px calc(110px + env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: min(100%, 720px);
+  padding: 20px calc(var(--mobile-gutter) + env(safe-area-inset-right, 0px)) calc(110px + env(safe-area-inset-bottom, 0px)) calc(var(--mobile-gutter) + env(safe-area-inset-left, 0px));
   color: var(--text);
 }
 

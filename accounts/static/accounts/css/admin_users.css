@@ -922,6 +922,15 @@ body {
   }
 }
 
+@media (hover: none) and (pointer: coarse) {
+  .admin-users-page,
+  .admin-user-detail {
+    width: 100%;
+    max-width: var(--mobile-max-width);
+    padding: var(--mobile-page-padding);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-users-filter > summary,
   .admin-users-status-tabs a,

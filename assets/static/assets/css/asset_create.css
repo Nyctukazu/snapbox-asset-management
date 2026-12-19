@@ -1,7 +1,7 @@
 .ae-create {
-  width: min(100%, 393px);
-  max-width: 393px;
-  padding: 20px 22px calc(110px + env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: min(100%, 720px);
+  padding: 20px calc(var(--mobile-gutter) + env(safe-area-inset-right, 0px)) calc(110px + env(safe-area-inset-bottom, 0px)) calc(var(--mobile-gutter) + env(safe-area-inset-left, 0px));
   color: var(--text);
 }
 
@@ -240,8 +240,8 @@
   position: sticky;
   bottom: 0;
   z-index: 2;
-  margin: 2px -22px calc(-110px - env(safe-area-inset-bottom));
-  padding: 14px 22px calc(14px + env(safe-area-inset-bottom));
+  margin: 2px calc(var(--mobile-gutter) * -1) calc(-110px - env(safe-area-inset-bottom, 0px));
+  padding: 14px var(--mobile-gutter) calc(14px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(180deg, transparent, var(--bg) 20%);
 }
 

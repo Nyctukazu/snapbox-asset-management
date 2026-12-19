@@ -1083,3 +1083,19 @@ body.auth-body .app-layout {
   font-size: 0.875rem;
   text-align: center;
 }
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (min-width: 560px) {
+  .auth-page {
+    padding: 1rem calc(var(--mobile-gutter, 16px) + env(safe-area-inset-right, 0px)) calc(1.5rem + env(safe-area-inset-bottom, 0px)) calc(var(--mobile-gutter, 16px) + env(safe-area-inset-left, 0px));
+  }
+
+  .auth-brand,
+  .auth-card {
+    max-width: min(100%, 540px);
+  }
+
+  .auth-brand__panel {
+    min-height: 7.5rem;
+    padding: 1rem 1.25rem 2.5rem;
+  }
+}

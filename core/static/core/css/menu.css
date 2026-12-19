@@ -298,10 +298,10 @@ body {
 }
 
 .profile-page {
-  max-width: 430px;
+  max-width: min(100%, 720px);
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 24px 24px 64px;
+  padding: 20px calc(var(--mobile-gutter) + env(safe-area-inset-right, 0px)) calc(64px + env(safe-area-inset-bottom, 0px)) calc(var(--mobile-gutter) + env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1703,10 +1703,10 @@ body {
 
 /* ---- Admin Mode (Step 1 of 2 & Step 2 of 2) ---- */
 .admin-auth-page {
-  max-width: 430px;
+  max-width: min(100%, 560px);
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 26px 24px 64px;
+  padding: 20px calc(var(--mobile-gutter) + env(safe-area-inset-right, 0px)) calc(64px + env(safe-area-inset-bottom, 0px)) calc(var(--mobile-gutter) + env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1971,8 +1971,10 @@ body {
   transform: translateX(-50%);
   z-index: 100;
   width: 100%;
-  max-width: 430px;
-  padding: 10px 24px 28px;
+  max-width: min(100%, 560px);
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+  padding: 10px calc(24px + env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px));
   border-radius: 26px 26px 0 0;
   background: var(--menu-surface);
   color: var(--menu-text);

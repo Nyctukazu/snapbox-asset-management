@@ -266,6 +266,18 @@
   }
 }
 
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+  .photo-capture-modal__dialog {
+    width: min(100%, 640px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .photo-capture-modal__viewport {
+    aspect-ratio: auto;
+    max-height: 48dvh;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .photo-capture-modal__actions .photo-picker__btn {
     min-width: 124px;

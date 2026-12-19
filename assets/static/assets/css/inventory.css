@@ -36,7 +36,7 @@ body { background: var(--bg); }
 /* ---------- Filter chips (scroll sideways, bleed to screen edge) ---------- */
 .inv-filters {
   position: relative; display: flex; gap: 8px;
-  margin: -4px -24px; padding: 4px 24px; scroll-padding-inline: 24px;
+  margin: -4px calc(var(--mobile-gutter) * -1); padding: 4px var(--mobile-gutter); scroll-padding-inline: var(--mobile-gutter);
   overflow-x: auto; scrollbar-width: none;
 }
 .inv-filters::-webkit-scrollbar { display: none; }
@@ -825,4 +825,16 @@ body { background: var(--bg); }
     flex-direction: column;
   }
   .inventory-workspace__list .inv-list-toolbar .inv-tools { align-self: flex-end; }
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (min-width: 560px) {
+  .inv-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .inv-foot,
+  .inv-empty {
+    grid-column: 1 / -1;
+  }
 }

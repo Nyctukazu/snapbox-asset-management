@@ -10,9 +10,9 @@ body {
 }
 
 .admin-dashboard {
-  max-width: 430px;
+  max-width: var(--mobile-max-width);
   margin: 0 auto;
-  padding: 12px 24px 130px;
+  padding: var(--mobile-page-padding);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -851,5 +851,11 @@ a.strip-card:hover {
 @media (hover: hover) and (pointer: fine) and (min-width: 720px) {
   .admin-dashboard {
     padding-bottom: clamp(24px, 3vw, 40px);
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (min-width: 560px) {
+  .admin-dashboard .kpis-grid {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   }
 }

@@ -21,7 +21,7 @@
 .menu__logout { margin: 0; }
 
 /* ---- Mobile /menu/ page ---- */
-.menu-page { max-width: 430px; margin: 0 auto; padding: 24px 16px 130px; }
+.menu-page { max-width: var(--mobile-max-width); margin: 0 auto; padding: var(--mobile-page-padding); }
 .menu-page__title { margin: 0 0 16px; font-size: var(--h1-size); font-weight: var(--h1-weight); letter-spacing: var(--h1-spacing); text-transform: uppercase; }
 
 /* ---- Admin Mode shell ---- */
@@ -336,6 +336,57 @@
   .has-topnav main { padding-bottom: 110px; }   /* keeps content clear of the floating nav */
   .admin-bottom-nav { display: flex; }
   .has-shell--admin main { padding-bottom: 112px; }
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+  .bottom-nav {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    width: min(460px, calc(100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    height: 56px;
+    padding: 2px 14px;
+  }
+  .bottom-nav__item {
+    width: 56px;
+    height: 50px;
+  }
+  .bottom-nav__scan {
+    top: -16px;
+    width: 54px;
+    height: 54px;
+  }
+  .admin-bottom-nav {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    width: min(480px, calc(100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    height: 60px;
+    padding: 3px 10px;
+  }
+  .admin-bottom-nav__item {
+    height: 52px;
+  }
+  .admin-bottom-nav__icon {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+  }
+  .admin-bottom-nav__scan {
+    top: -12px;
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+  }
+  .has-topnav main {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  .has-shell--admin main {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  .app-header--admin {
+    min-height: 56px;
+    padding: 6px calc(14px + env(safe-area-inset-right, 0px)) 6px calc(14px + env(safe-area-inset-left, 0px));
+  }
+  .app-header--admin + .app-layout {
+    padding-top: 56px;
+  }
 }
 
 /* Use input capability, not window width, to keep desktop devices on the desktop shell. */

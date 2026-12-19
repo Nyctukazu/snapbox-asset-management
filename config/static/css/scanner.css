@@ -21,7 +21,7 @@
 }
 .scanner-sheet {
   position: relative;
-  width: min(100%, 393px);
+  width: min(100%, 520px);
   max-height: calc(100dvh - env(safe-area-inset-top, 0px));
   overflow-x: hidden;
   overflow-y: auto;
@@ -520,6 +520,18 @@
 }
 [data-theme="admin"] .scanner-sheet__lookup button {
   color: var(--text-accent, #34374B);
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+  .scanner-sheet {
+    width: min(100%, 760px);
+    padding: 8px calc(20px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
+    gap: 10px;
+  }
+  .scanner-viewfinder {
+    aspect-ratio: 16 / 9;
+    max-height: 44dvh;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

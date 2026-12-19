@@ -30,7 +30,7 @@ body {
   width: 100%;
   max-width: var(--mobile-max-width);
   margin: 0 auto;
-  padding: 12px 24px 130px;
+  padding: var(--mobile-page-padding);
   display: flex;
   flex-direction: column;
   gap: 16px;
