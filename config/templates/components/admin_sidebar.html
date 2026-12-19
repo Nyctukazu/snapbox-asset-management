@@ -3,11 +3,14 @@
   <nav class="menu" aria-label="Admin menu">
     <ul class="menu__list">
       <li><a class="menu__link{% if active_nav == 'admin_dashboard' %} is-active{% endif %}" href="{% url 'core:admin_dashboard' %}">
-        {% include "core/partials/icon.html" with name="dashboard" size=22 %}<span>Dashboard</span></a></li>
+        {% include "core/partials/icon.html" with name="dashboard" size=22 %}<span>Dashboard</span>
+        {% if nav_badges.admin_dashboard %}<span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_dashboard }} new updates">{{ nav_badge_labels.admin_dashboard }}</span>{% endif %}</a></li>
       <li><a class="menu__link{% if active_nav == 'admin_users' %} is-active{% endif %}" href="{% url 'accounts:admin_users' %}"{% if active_nav == 'admin_users' %} aria-current="page"{% endif %}>
-        {% include "core/partials/icon.html" with name="users" size=22 %}<span>User control</span></a></li>
+        {% include "core/partials/icon.html" with name="users" size=22 %}<span>User control</span>
+        {% if nav_badges.admin_users %}<span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_users }} pending approvals">{{ nav_badge_labels.admin_users }}</span>{% endif %}</a></li>
       <li><a class="menu__link{% if active_nav == 'admin_activity' %} is-active{% endif %}" href="{% url 'integrity:admin_system_activity' %}"{% if active_nav == 'admin_activity' %} aria-current="page"{% endif %}>
-        {% include "core/partials/icon.html" with name="activity" size=22 %}<span>System activities</span></a></li>
+        {% include "core/partials/icon.html" with name="activity" size=22 %}<span>System activities</span>
+        {% if nav_badges.admin_activity %}<span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_activity }} open anomalies">{{ nav_badge_labels.admin_activity }}</span>{% endif %}</a></li>
       <li><button
         type="button"
         class="menu__link"

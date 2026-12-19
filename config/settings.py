@@ -92,6 +92,7 @@ TEMPLATES = [
                 "core.menu.menu_sections",
                 "core.context_processors.notifications_context",
                 "core.context_processors.menu_context",
+                "core.context_processors.nav_badges_context",
                 "accounts.context_processors.admin_session_context",
             ],
         },
@@ -123,6 +124,22 @@ DEFAULT_FROM_EMAIL = os.getenv(
     "DEFAULT_FROM_EMAIL", os.getenv("EMAIL_HOST_USER", "") or "webmaster@localhost"
 )
 
+# Bot protection (Cloudflare Turnstile optional; leave blank to run honeypot-only)
+TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "").strip()
+TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+TURNSTILE_VERIFY_URL = os.getenv(
+    "TURNSTILE_VERIFY_URL",
+    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+).strip()
+
+# Global soft email budget protecting SES quota across all accounts/networks
+EMAIL_GLOBAL_WINDOW_MAX = int(os.getenv("EMAIL_GLOBAL_WINDOW_MAX", "200"))
+EMAIL_GLOBAL_WINDOW_SECONDS = int(os.getenv("EMAIL_GLOBAL_WINDOW_SECONDS", "900"))
+
+AUTHENTICATION_BACKENDS = [
+    'accounts.backends.SnapBoxAuthBackend',
+]
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
@@ -138,6 +155,13 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+    },
+    {
+        'NAME': 'accounts.validators.SnapBoxPasswordValidator',
+        'OPTIONS': {
+            'min_length': 8,
+            'max_length': 128,
+        },
     },
 ]
 

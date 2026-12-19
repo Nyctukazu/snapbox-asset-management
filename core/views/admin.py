@@ -108,7 +108,9 @@ def dashboard(request):
     active_users_qs = users_qs.filter(account_status=User.STATUS_ACTIVE, is_active=True)
     active_users_total = active_users_qs.count()
     new_active_7d = active_users_qs.filter(created_at__gte=now - timedelta(days=7)).count()
-    pending_qs = users_qs.filter(account_status=User.STATUS_PENDING).order_by("created_at")
+    pending_qs = users_qs.filter(
+        account_status=User.STATUS_PENDING, email_verified=True
+    ).order_by("created_at")
     pending_count = pending_qs.count()
     oldest_pending = pending_qs.first()
     oldest_pending_meta = (

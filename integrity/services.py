@@ -25,11 +25,13 @@ import uuid
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from accounts.models import Role
 
-from .models import ActivityLog, IdempotencyKey
+from .models import ActivityLog, ActivityReview, IdempotencyKey
 
 QR_TOKEN_VERSION = "SBX1"
 QR_HMAC_SALT = "snapbox.operations.qr.v1"
@@ -428,3 +430,160 @@ def can_view_account_activity(user) -> bool:
 
 def can_export_activity(user) -> bool:
     return can_view_account_activity(user)
+
+
+def count_activity_updates_since(
+    since,
+    *,
+    actions=None,
+    exclude_prefixes=(),
+    include_account_events=True,
+    actor_user=None,
+) -> int:
+    """Count ActivityLog updates strictly newer than `since`."""
+    qs = ActivityLog.objects.all()
+    if since is not None:
+        qs = qs.filter(logged_at__gt=since)
+    if actor_user is not None:
+        qs = qs.filter(user=actor_user)
+    if actions is not None:
+        qs = qs.filter(action__in=actions)
+    for prefix in exclude_prefixes:
+        qs = qs.exclude(action__startswith=prefix)
+    if not include_account_events:
+        qs = qs.exclude(
+            Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
+        )
+    return qs.count()
+
+
+def _detect_anomaly_log_pks(logs, *, system_mode: bool) -> set[int]:
+    """Pure anomaly/suspicious detector using only ActivityLog columns (no cross-app imports).
+
+    Expects `logs` ordered oldest-first (`logged_at`, `id`).
+    """
+    anomaly_pks: set[int] = set()
+
+    if system_mode:
+        # 1. Failed logins / admin logins: 3+ in 10 minutes for same user or target email
+        failed_logs = [
+            log for log in logs if log.action in ("auth.login_failed", "admin_mode.failed")
+        ]
+        failed_buckets = {}
+        for log in failed_logs:
+            details = log.details or {}
+            key = (
+                ("user", log.user_id)
+                if log.user_id
+                else ("email", (details.get("email") or "").lower())
+            )
+            failed_buckets.setdefault(key, []).append(log)
+
+        for bucket in failed_buckets.values():
+            start = 0
+            for idx, log in enumerate(bucket):
+                while (log.logged_at - bucket[start].logged_at).total_seconds() > 600:
+                    start += 1
+                cluster = bucket[start : idx + 1]
+                if len(cluster) >= 3:
+                    for earlier in cluster[:-1]:
+                        anomaly_pks.discard(earlier.pk)
+                    anomaly_pks.add(log.pk)
+
+        # 2. Self-assigned asset: register/create followed by checkout by same actor within 10 min
+        registrations_by_pair = {}
+        for log in logs:
+            if not log.user_id:
+                continue
+            details = log.details or {}
+            asset_id = log.entity_id if log.entity == "asset" else details.get("asset_id")
+            if not asset_id:
+                continue
+            pair_key = (log.user_id, asset_id)
+            if log.action in ("asset.register", "asset.create"):
+                registrations_by_pair[pair_key] = log
+            elif log.action == "custody.checkout" and pair_key in registrations_by_pair:
+                reg_log = registrations_by_pair[pair_key]
+                delta = (log.logged_at - reg_log.logged_at).total_seconds()
+                if 0 <= delta <= 600:
+                    anomaly_pks.add(log.pk)
+
+    # 3. Off-hours checkout (outside 08:00-18:00 local time)
+    for log in logs:
+        if log.action != "custody.checkout":
+            continue
+        local_dt = timezone.localtime(log.logged_at)
+        if local_dt.hour < 8 or local_dt.hour >= 18:
+            anomaly_pks.add(log.pk)
+
+    # 4. Rapid bulk audit/condition/update changes (3+ in 120 seconds by same user)
+    audit_logs = [
+        log for log in logs if log.action in ("asset.audit", "asset.condition", "asset.update")
+    ]
+    for log in audit_logs:
+        window = [
+            other for other in audit_logs
+            if other.user_id == log.user_id
+            and abs((other.logged_at - log.logged_at).total_seconds()) <= 120
+        ]
+        if len(window) >= 3:
+            if system_mode:
+                if not any(item.pk in anomaly_pks for item in window):
+                    anomaly_pks.add(log.pk)
+            else:
+                for item in window:
+                    anomaly_pks.add(item.pk)
+
+    # 5. Explicit critical flags
+    for log in logs:
+        if (log.details or {}).get("critical"):
+            anomaly_pks.add(log.pk)
+
+    return anomaly_pks
+
+
+def count_unreviewed_user_suspicious(user) -> int:
+    """Count unreviewed suspicious/critical events visible in integrity:activity."""
+    if not can_view_activity(user):
+        return 0
+    qs = ActivityLog.objects.only(
+        "id", "user_id", "action", "entity", "entity_id", "logged_at", "details"
+    )
+    if not user.can_enter_admin_mode:
+        qs = qs.filter(user=user).exclude(
+            Q(entity="account") | Q(action__startswith="account.") | Q(action__startswith="auth.")
+        )
+    logs = list(qs.order_by("-logged_at", "-id")[:1000])
+    logs.reverse()
+    if not logs:
+        return 0
+    suspicious_pks = _detect_anomaly_log_pks(logs, system_mode=False)
+    if not suspicious_pks:
+        return 0
+    reviewed_pks = set(
+        ActivityReview.objects.filter(activity_log_id__in=suspicious_pks).values_list(
+            "activity_log_id", flat=True
+        )
+    )
+    return len(suspicious_pks - reviewed_pks)
+
+
+def count_unreviewed_system_anomalies() -> int:
+    """Count open (unreviewed) system-wide anomalies visible in admin system activities."""
+    logs = list(
+        ActivityLog.objects.only(
+            "id", "user_id", "action", "entity", "entity_id", "logged_at", "details"
+        ).order_by("-logged_at", "-id")[:1000]
+    )
+    logs.reverse()
+    if not logs:
+        return 0
+    anomaly_pks = _detect_anomaly_log_pks(logs, system_mode=True)
+    if not anomaly_pks:
+        return 0
+    reviewed_pks = set(
+        ActivityReview.objects.filter(activity_log_id__in=anomaly_pks).values_list(
+            "activity_log_id", flat=True
+        )
+    )
+    return len(anomaly_pks - reviewed_pks)

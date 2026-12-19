@@ -1,9 +1,164 @@
 from django.db.models import Count, Q
 from django.urls import NoReverseMatch, reverse
+from django.utils import timezone
 
-from accounts.models import Role
+from accounts.models import Role, User
 from assets.models import Asset
-from integrity.services import can_view_activity
+from core.models import NavSeenCursor
+from integrity.services import (
+    can_view_activity,
+    count_activity_updates_since,
+    count_unreviewed_system_anomalies,
+    count_unreviewed_user_suspicious,
+)
+
+VIEW_TO_SEEN_NAV_KEY = {
+    "core:home": "home",
+    "assets:inventory": "inventory",
+    "assets:asset_detail": "inventory",
+    "assets:asset_create": "inventory",
+    "custody:custodian": "custodians",
+    "custody:custodian_add": "custodians",
+    "core:menu": "menu",
+    "core:admin_dashboard": "admin_dashboard",
+}
+
+_INVENTORY_BADGE_ACTIONS = (
+    "asset.register",
+    "asset.create",
+    "asset.update",
+    "asset.audit",
+    "asset.condition",
+    "asset.verify",
+    "custody.checkout",
+    "custody.checkin",
+    "category.create",
+)
+
+_CUSTODIAN_BADGE_ACTIONS = (
+    "holder.create",
+    "holder.update",
+    "custody.checkout",
+    "custody.checkin",
+)
+
+_MENU_BADGE_ACTIONS = ("category.create",)
+
+
+def _format_badge(count: int) -> str:
+    if count <= 0:
+        return ""
+    if count > 99:
+        return "99+"
+    return str(count)
+
+
+def _is_admin_route(request, view_name: str) -> bool:
+    if getattr(request, "admin_session", None) is not None:
+        return True
+    if view_name in (
+        "core:admin_dashboard",
+        "accounts:admin_users",
+        "accounts:admin_user_detail",
+        "integrity:admin_system_activity",
+        "integrity:admin_anomaly_detail",
+    ):
+        return True
+    path = getattr(request, "path", "") or ""
+    return path.startswith(("/admin", "/accounts/admin/", "/integrity/admin/"))
+
+
+def nav_badges_context(request):
+    """Compute numeric navigation badges (seen-dismissible vs resolution-gated)."""
+    empty_badges = {
+        "home": 0,
+        "inventory": 0,
+        "custodians": 0,
+        "inventory_mobile": 0,
+        "activity": 0,
+        "menu": 0,
+        "admin_dashboard": 0,
+        "admin_users": 0,
+        "admin_activity": 0,
+    }
+    user = getattr(request, "user", None)
+    if not user or not getattr(user, "is_authenticated", False):
+        return {
+            "nav_badges": empty_badges,
+            "nav_badge_labels": {k: "" for k in empty_badges},
+        }
+
+    resolver_match = getattr(request, "resolver_match", None)
+    view_name = getattr(resolver_match, "view_name", "") or ""
+    if view_name == "accounts:admin_session_status":
+        return {
+            "nav_badges": empty_badges,
+            "nav_badge_labels": {k: "" for k in empty_badges},
+        }
+
+    now_dt = timezone.now()
+    seen_key = VIEW_TO_SEEN_NAV_KEY.get(view_name)
+    if request.method == "GET" and seen_key:
+        NavSeenCursor.objects.bulk_create(
+            [NavSeenCursor(user=user, nav_key=seen_key, seen_at=now_dt)],
+            update_conflicts=True,
+            unique_fields=["user", "nav_key"],
+            update_fields=["seen_at"],
+        )
+
+    cursors = dict(
+        NavSeenCursor.objects.filter(user=user).values_list("nav_key", "seen_at")
+    )
+    default_since = user.last_login or user.created_at
+    include_account = user.can_enter_admin_mode
+
+    home_count = count_activity_updates_since(
+        cursors.get("home") or default_since,
+        exclude_prefixes=("auth.", "admin_mode.", "activity."),
+        include_account_events=include_account,
+    )
+    inventory_count = count_activity_updates_since(
+        cursors.get("inventory") or default_since,
+        actions=_INVENTORY_BADGE_ACTIONS,
+    )
+    custodians_count = count_activity_updates_since(
+        cursors.get("custodians") or default_since,
+        actions=_CUSTODIAN_BADGE_ACTIONS,
+    )
+    menu_count = count_activity_updates_since(
+        cursors.get("menu") or default_since,
+        actions=_MENU_BADGE_ACTIONS,
+    )
+    activity_count = count_unreviewed_user_suspicious(user) if can_view_activity(user) else 0
+
+    admin_dashboard_count = 0
+    admin_users_count = 0
+    admin_activity_count = 0
+    if user.can_enter_admin_mode and _is_admin_route(request, view_name):
+        admin_dashboard_count = count_activity_updates_since(
+            cursors.get("admin_dashboard") or default_since,
+            exclude_prefixes=("auth.login", "auth.logout", "admin_mode.enter", "admin_mode.exit"),
+        )
+        admin_users_count = User.objects.filter(
+            account_status=User.STATUS_PENDING, email_verified=True
+        ).count()
+        admin_activity_count = count_unreviewed_system_anomalies()
+
+    badges = {
+        "home": home_count,
+        "inventory": inventory_count,
+        "custodians": custodians_count,
+        "inventory_mobile": inventory_count + custodians_count,
+        "activity": activity_count,
+        "menu": menu_count,
+        "admin_dashboard": admin_dashboard_count,
+        "admin_users": admin_users_count,
+        "admin_activity": admin_activity_count,
+    }
+    return {
+        "nav_badges": badges,
+        "nav_badge_labels": {k: _format_badge(v) for k, v in badges.items()},
+    }
 
 
 def build_user_notifications(request):

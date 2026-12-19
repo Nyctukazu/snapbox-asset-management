@@ -7,16 +7,13 @@
   >
     <span class="admin-bottom-nav__icon">{% include "core/partials/icon.html" with name="dashboard" size=22 %}</span>
     <span class="admin-bottom-nav__label">Dashboard</span>
+    {% if nav_badges.admin_dashboard %}<span class="admin-bottom-nav__badge" aria-label="{{ nav_badges.admin_dashboard }} new updates">{{ nav_badge_labels.admin_dashboard }}</span>{% endif %}
   </a>
 
   <a class="admin-bottom-nav__item{% if active_nav == 'admin_users' %} is-active{% endif %}" href="{% url 'accounts:admin_users' %}"{% if active_nav == 'admin_users' %} aria-current="page"{% endif %}>
     <span class="admin-bottom-nav__icon">{% include "core/partials/icon.html" with name="users" size=22 %}</span>
     <span class="admin-bottom-nav__label">User Control</span>
-    {% if pending_total_count %}<span class="admin-bottom-nav__badge" aria-label="{{ pending_total_count }} pending approvals">{{ pending_total_count }}</span>
-    {% elif pending_count %}<span class="admin-bottom-nav__badge" aria-label="{{ pending_count }} pending approvals">{{ pending_count }}</span>
-    {% else %}{% for kpi in kpis %}{% if kpi.key == "pending_approval" and kpi.value %}
-      <span class="admin-bottom-nav__badge" aria-label="{{ kpi.value }} pending approvals">{{ kpi.value }}</span>
-    {% endif %}{% endfor %}{% endif %}
+    {% if nav_badges.admin_users %}<span class="admin-bottom-nav__badge" aria-label="{{ nav_badges.admin_users }} pending approvals">{{ nav_badge_labels.admin_users }}</span>{% endif %}
   </a>
 
   <button
@@ -41,6 +38,7 @@
   >
     <span class="admin-bottom-nav__icon">{% include "core/partials/icon.html" with name="activity" size=22 %}</span>
     <span class="admin-bottom-nav__label">System Activities</span>
+    {% if nav_badges.admin_activity %}<span class="admin-bottom-nav__badge" aria-label="{{ nav_badges.admin_activity }} open anomalies">{{ nav_badge_labels.admin_activity }}</span>{% endif %}
   </a>
 
   <details class="admin-bottom-nav__menu">

@@ -153,9 +153,37 @@
   box-shadow: var(--shadow-nav); z-index: 30;
 }
 .bottom-nav__item {
+  position: relative;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   width: 60px; height: 60px; border-radius: 30px; color: var(--text); text-decoration: none;
   font-size: var(--secondary-size); font-style: italic; font-weight: var(--secondary-weight);
+}
+.nav-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1.5px solid #222538;
+  border-radius: 999px;
+  background: #f45b61;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.nav-badge--bottom {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  border-color: var(--surface, #FFF8F3);
+}
+.nav-badge--sidebar {
+  margin-left: auto;
+  border-color: var(--surface-raised, #444864);
 }
 .bottom-nav__item.is-active { background: var(--text); color: var(--accent); box-shadow: inset 0 4px 4px rgb(255 136 0 / 0.4); }
 .bottom-nav__gap { width: 60px; }

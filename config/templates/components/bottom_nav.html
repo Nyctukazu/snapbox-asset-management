@@ -6,18 +6,22 @@ TODO: swap each "#" for the real {% url %} once those pages exist.
 <nav class="bottom-nav" aria-label="Primary">
   <a href="{% url 'core:home' %}" class="bottom-nav__item{% if active_nav == 'home' %} is-active{% endif %}" {% if active_nav == 'home' %}aria-current="page"{% endif %}>
     {% include "core/partials/icon.html" with name="home" size=24 %}<span>Home</span>
+    {% if nav_badges.home %}<span class="nav-badge nav-badge--bottom" aria-label="{{ nav_badges.home }} new updates">{{ nav_badge_labels.home }}</span>{% endif %}
   </a>
   <a href="{% url 'assets:inventory' %}" class="bottom-nav__item{% if active_nav == 'inventory' or active_nav == 'custodian' or active_nav == 'custodians' %} is-active{% endif %}" {% if active_nav == 'inventory' or active_nav == 'custodian' or active_nav == 'custodians' %}aria-current="page"{% endif %}>
     {% include "core/partials/icon.html" with name="inventory" size=24 %}<span>Inventory</span>
+    {% if nav_badges.inventory_mobile %}<span class="nav-badge nav-badge--bottom" aria-label="{{ nav_badges.inventory_mobile }} inventory and custodian updates">{{ nav_badge_labels.inventory_mobile }}</span>{% endif %}
   </a>
   <span class="bottom-nav__gap" aria-hidden="true"></span>
   {% if can_view_activity %}
   <a href="{% url 'integrity:activity' %}" class="bottom-nav__item{% if active_nav == 'activity' %} is-active{% endif %}">
     {% include "core/partials/icon.html" with name="activity" size=24 %}<span>Activity</span>
+    {% if nav_badges.activity %}<span class="nav-badge nav-badge--bottom" aria-label="{{ nav_badges.activity }} unreviewed suspicious activities">{{ nav_badge_labels.activity }}</span>{% endif %}
   </a>
   {% endif %}
   <a href="{% url 'core:menu' %}" class="bottom-nav__item{% if active_nav == 'menu' %} is-active{% endif %}">
     {% include "core/partials/icon.html" with name="menu" size=24 %}<span>Menu</span>
+    {% if nav_badges.menu %}<span class="nav-badge nav-badge--bottom" aria-label="{{ nav_badges.menu }} menu updates">{{ nav_badge_labels.menu }}</span>{% endif %}
   </a>
   <button type="button" class="bottom-nav__scan" data-open-scanner
           aria-label="Scan asset QR code" aria-haspopup="dialog"

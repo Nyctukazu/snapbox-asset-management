@@ -18,18 +18,21 @@
          {% if active_nav == 'home' %}aria-current="page"{% endif %}>
         {% include "core/partials/icon.html" with name="home" size=24 %}
         <span>Home</span>
+        {% if nav_badges.home %}<span class="nav-badge" aria-label="{{ nav_badges.home }} new updates">{{ nav_badge_labels.home }}</span>{% endif %}
       </a>
       <a href="{% url 'assets:inventory' %}"
          class="desktop-nav__tab{% if active_nav == 'inventory' %} is-active{% endif %}"
          {% if active_nav == 'inventory' %}aria-current="page"{% endif %}>
         {% include "core/partials/icon.html" with name="inventory" size=22 %}
         <span>Inventory</span>
+        {% if nav_badges.inventory %}<span class="nav-badge" aria-label="{{ nav_badges.inventory }} inventory updates">{{ nav_badge_labels.inventory }}</span>{% endif %}
       </a>
       <a href="{% url 'custody:custodian' %}"
          class="desktop-nav__tab{% if active_nav == 'custodian' or active_nav == 'custodians' %} is-active{% endif %}"
          {% if active_nav == 'custodian' or active_nav == 'custodians' %}aria-current="page"{% endif %}>
         {% include "core/partials/icon.html" with name="users" size=24 %}
         <span>Custodians</span>
+        {% if nav_badges.custodians %}<span class="nav-badge" aria-label="{{ nav_badges.custodians }} custodian updates">{{ nav_badge_labels.custodians }}</span>{% endif %}
       </a>
       {% if can_view_activity %}
       <a href="{% url 'integrity:activity' %}"
@@ -37,6 +40,7 @@
          {% if active_nav == 'activity' %}aria-current="page"{% endif %}>
         {% include "core/partials/icon.html" with name="activity" size=24 %}
         <span>Activity</span>
+        {% if nav_badges.activity %}<span class="nav-badge" aria-label="{{ nav_badges.activity }} unreviewed suspicious activities">{{ nav_badge_labels.activity }}</span>{% endif %}
       </a>
       {% endif %}
     </nav>
