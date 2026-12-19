@@ -333,3 +333,53 @@ class NavBadgesTests(TestCase):
         )
         after_resp = self.client.get(reverse("core:admin_dashboard"))
         self.assertEqual(after_resp.context["nav_badges"]["admin_users"], 0)
+
+    def test_mobile_and_desktop_notifications_popover_and_review_clears_badge(self):
+        Asset.objects.create(
+            unit_number="NOTIF-001",
+            category=self.category,
+            model="Sony FX6",
+            status="available",
+            condition="needs_repair",
+        )
+        home_resp = self.client.get(reverse("core:home"))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, 'id="mobile-notif-toggle-btn"')
+        self.assertContains(home_resp, 'id="mobile-notif-popover"')
+        self.assertNotContains(home_resp, '?condition=needs_repair" class="icon-btn"')
+        self.assertEqual(home_resp.context["unread_notifications"], 1)
+        self.assertContains(home_resp, 'id="notif-badge"')
+        self.assertContains(home_resp, 'id="mobile-notif-badge"')
+
+        # Reviewing notifications marks them seen and removes badge across reloads/pages
+        seen_resp = self.client.post(reverse("core:notifications_seen"))
+        self.assertEqual(seen_resp.status_code, 204)
+
+        home_after_seen = self.client.get(reverse("core:home"))
+        self.assertEqual(home_after_seen.context["unread_notifications"], 0)
+        self.assertEqual(len(home_after_seen.context["notifications"]), 1)
+        self.assertTrue(home_after_seen.context["notifications"][0]["is_read"])
+        self.assertNotContains(home_after_seen, 'id="notif-badge"')
+        self.assertNotContains(home_after_seen, 'id="mobile-notif-badge"')
+
+        activity_after_seen = self.client.get(reverse("integrity:activity"))
+        self.assertEqual(activity_after_seen.context["unread_notifications"], 0)
+
+        # A new unseen needs-repair asset increments the unread count again
+        Asset.objects.create(
+            unit_number="NOTIF-002",
+            category=self.category,
+            model="Rode Mic",
+            status="available",
+            condition="damaged",
+        )
+        home_new = self.client.get(reverse("core:home"))
+        self.assertEqual(home_new.context["unread_notifications"], 1)
+        self.assertEqual(len(home_new.context["notifications"]), 2)
+
+        # Clearing empties the popover list and keeps unread count at 0
+        clear_resp = self.client.post(reverse("core:notifications_clear"))
+        self.assertEqual(clear_resp.status_code, 204)
+        home_cleared = self.client.get(reverse("core:home"))
+        self.assertEqual(home_cleared.context["unread_notifications"], 0)
+        self.assertEqual(len(home_cleared.context["notifications"]), 0)

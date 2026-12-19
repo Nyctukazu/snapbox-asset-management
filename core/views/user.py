@@ -349,9 +349,25 @@ def menu(request):
 
 @login_required
 @require_POST
+def mark_notifications_seen(request):
+    seen = set(request.session.get("seen_notification_ids", []))
+    single_id = (request.POST.get("notification_id") or "").strip()
+    if single_id:
+        seen.add(single_id)
+    else:
+        seen.update(item["id"] for item in build_user_notifications(request))
+    request.session["seen_notification_ids"] = sorted(seen)
+    return HttpResponse(status=204)
+
+
+@login_required
+@require_POST
 def clear_notifications(request):
     current_ids = [item["id"] for item in build_user_notifications(request)]
     cleared = set(request.session.get("cleared_notification_ids", []))
+    seen = set(request.session.get("seen_notification_ids", []))
     cleared.update(current_ids)
+    seen.update(current_ids)
     request.session["cleared_notification_ids"] = sorted(cleared)
+    request.session["seen_notification_ids"] = sorted(seen)
     return HttpResponse(status=204)

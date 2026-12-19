@@ -7,13 +7,67 @@
   const $ = (sel, root = document) => root.querySelector(sel);
 
   /* ---------- Notification & User Profile popovers ---------- */
-  function setNotif(open) {
-    const btn = $("#notif-toggle-btn");
-    const pop = $("#notif-popover");
-    if (!btn || !pop) return;
-    if (open) setUserMenu(false);
-    pop.hidden = !open;
-    btn.setAttribute("aria-expanded", String(open));
+  function getCsrfToken() {
+    try {
+      const hxHeaders = JSON.parse(document.body.getAttribute("hx-headers") || "{}");
+      return hxHeaders["X-CSRFToken"] || "";
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function clearNotifBadgesUI() {
+    document.querySelectorAll("[data-notif-badge], #notif-badge").forEach((badge) => {
+      badge.remove();
+    });
+    document.querySelectorAll("[data-notif-toggle], #notif-toggle-btn").forEach((btn) => {
+      btn.setAttribute("aria-label", "Notifications");
+      btn.setAttribute("data-has-unread", "false");
+    });
+  }
+
+  function markNotificationsSeen(triggerBtn) {
+    if (!triggerBtn) return;
+    const hasUnread = triggerBtn.getAttribute("data-has-unread") === "true";
+    const seenUrl = triggerBtn.getAttribute("data-seen-url");
+    clearNotifBadgesUI();
+    if (!hasUnread || !seenUrl) return;
+    const csrfToken = getCsrfToken();
+    fetch(seenUrl, {
+      method: "POST",
+      headers: csrfToken ? { "X-CSRFToken": csrfToken } : {},
+      credentials: "same-origin",
+    }).catch(() => {});
+  }
+
+  function closeAllNotifs(exceptWrap = null) {
+    document.querySelectorAll(".nav-notif-wrap").forEach((wrap) => {
+      if (wrap === exceptWrap) return;
+      const btn = wrap.querySelector("[data-notif-toggle], #notif-toggle-btn");
+      const pop = wrap.querySelector("[data-notif-popover], .notif-popover");
+      if (pop) pop.hidden = true;
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function setNotif(open, triggerBtn = null) {
+    const btn = triggerBtn || $("#notif-toggle-btn");
+    const wrap = btn ? btn.closest(".nav-notif-wrap") : null;
+    const pop = (wrap && wrap.querySelector("[data-notif-popover], .notif-popover")) || $("#notif-popover");
+    if (!btn || !pop) {
+      if (!open) closeAllNotifs();
+      return;
+    }
+    if (open) {
+      setUserMenu(false);
+      closeAllNotifs(wrap);
+      pop.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      markNotificationsSeen(btn);
+    } else {
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    }
   }
 
   function setUserMenu(open) {
@@ -21,12 +75,7 @@
     const pop = $("#user-popover");
     if (!btn || !pop) return;
     if (open) {
-      const notifBtn = $("#notif-toggle-btn");
-      const notifPop = $("#notif-popover");
-      if (notifBtn && notifPop) {
-        notifPop.hidden = true;
-        notifBtn.setAttribute("aria-expanded", "false");
-      }
+      closeAllNotifs();
     }
     pop.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
@@ -90,40 +139,32 @@
   document.addEventListener("click", function (e) {
     const t = e.target;
 
-    // Bell toggle
-    if (t.closest("#notif-toggle-btn")) {
-      const pop = $("#notif-popover");
-      setNotif(pop ? pop.hidden : false);
+    // Bell toggle (desktop or mobile)
+    const notifToggle = t.closest("[data-notif-toggle], #notif-toggle-btn");
+    if (notifToggle) {
+      const wrap = notifToggle.closest(".nav-notif-wrap");
+      const pop = (wrap && wrap.querySelector("[data-notif-popover], .notif-popover")) || $("#notif-popover");
+      setNotif(pop ? pop.hidden : false, notifToggle);
       return;
     }
 
-    // "Clear all": remove badge, empty list, and persist in session
-    const clearBtn = t.closest("#notif-clear-btn");
+    // "Clear all": remove badges, empty all popover lists, and persist in session
+    const clearBtn = t.closest("[data-notif-clear], #notif-clear-btn");
     if (clearBtn) {
-      const badge = $("#notif-badge");
-      if (badge) badge.remove();
-      const toggleBtn = $("#notif-toggle-btn");
-      if (toggleBtn) toggleBtn.setAttribute("aria-label", "Notifications");
-      const list = $("#notif-popover .notif-popover__list");
-      if (list) {
+      clearNotifBadgesUI();
+      document.querySelectorAll(".notif-popover__list").forEach((list) => {
         list.innerHTML = '<li><p class="notif-popover__empty">You\'re all caught up.</p></li>';
-      }
+      });
       const clearUrl = clearBtn.getAttribute("data-clear-url");
       if (clearUrl) {
-        let csrfToken = "";
-        try {
-          const hxHeaders = JSON.parse(document.body.getAttribute("hx-headers") || "{}");
-          csrfToken = hxHeaders["X-CSRFToken"] || "";
-        } catch (error) {
-          csrfToken = "";
-        }
+        const csrfToken = getCsrfToken();
         fetch(clearUrl, {
           method: "POST",
           headers: csrfToken ? { "X-CSRFToken": csrfToken } : {},
           credentials: "same-origin",
         }).catch(() => {});
       }
-      setNotif(false);
+      closeAllNotifs();
       return;
     }
 
@@ -140,7 +181,7 @@
     }
 
     // Click outside the popovers closes them
-    if (!t.closest("#notif-popover")) setNotif(false);
+    if (!t.closest("[data-notif-popover], .notif-popover")) closeAllNotifs();
     if (!t.closest("#user-popover")) setUserMenu(false);
 
     // Drawer open / close
@@ -164,7 +205,7 @@
   /* ---------- Keyboard ---------- */
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
-      setNotif(false);
+      closeAllNotifs();
       setUserMenu(false);
       const drawer = $("#activity-menu-drawer");
       if (drawer && desktopSidebar.matches && drawer.classList.contains("is-expanded")) {
@@ -189,7 +230,7 @@
 
   /* ---------- Changing primary input: don't leave overlays open ---------- */
   window.matchMedia("(hover: none) and (pointer: coarse)").addEventListener("change", function () {
-    setNotif(false);
+    closeAllNotifs();
     setUserMenu(false);
   });
 })();

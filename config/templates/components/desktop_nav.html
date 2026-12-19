@@ -72,21 +72,24 @@
       </form>
       <div class="nav-notif-wrap">
         <button type="button" class="nav-notif-btn" id="notif-toggle-btn"
+                data-notif-toggle
+                data-seen-url="{% url 'core:notifications_seen' %}"
+                data-has-unread="{% if unread_notifications %}true{% else %}false{% endif %}"
                 aria-label="Notifications{% if unread_notifications %} ({{ unread_notifications }} unread){% endif %}"
                 aria-haspopup="true" aria-expanded="false" aria-controls="notif-popover">
             <img src="{% static 'integrity/assets/icon-bell.svg' %}" alt="" width="24" height="24">
-            {% if unread_notifications %}<span class="nav-notif-badge" id="notif-badge">{{ unread_notifications }}</span>{% endif %}
+            {% if unread_notifications %}<span class="nav-notif-badge" id="notif-badge" data-notif-badge>{{ unread_notifications }}</span>{% endif %}
         </button>
 
-        <div class="notif-popover" id="notif-popover" hidden>
+        <div class="notif-popover" id="notif-popover" data-notif-popover hidden>
           <div class="notif-popover__head">
             <strong>Notifications</strong>
-            <button type="button" class="notif-popover__clear" id="notif-clear-btn" data-clear-url="{% url 'core:notifications_clear' %}">Clear all</button>
+            <button type="button" class="notif-popover__clear" id="notif-clear-btn" data-notif-clear data-clear-url="{% url 'core:notifications_clear' %}">Clear all</button>
           </div>
           <ul class="notif-popover__list">
             {% for n in notifications %}
             <li>
-              <a href="{{ n.url }}" class="notif-popover__item">
+              <a href="{{ n.url }}" class="notif-popover__item{% if n.is_read %} is-read{% endif %}" data-notif-id="{{ n.id }}">
                 <span class="notif-popover__title">{{ n.title }}</span>
                 <span class="notif-popover__time">{{ n.time }}</span>
               </a>

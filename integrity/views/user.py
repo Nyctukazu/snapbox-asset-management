@@ -730,7 +730,6 @@ def _get_activity_context(request, selected_date=None):
         "event_count": len(filtered_events),
         "critical_events": filtered_critical,
         "critical_count": len(critical_events),
-        "unread_notifications": len(critical_events) if critical_events else 0,
         "nav_user_name": display_name,
         "nav_user_initials": _initials(user.full_name or display_name),
         "nav_user_role": role_label,

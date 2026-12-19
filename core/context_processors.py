@@ -167,6 +167,7 @@ def build_user_notifications(request):
         return []
 
     cleared_ids = set(request.session.get("cleared_notification_ids", []))
+    seen_ids = set(request.session.get("seen_notification_ids", []))
     assets = (
         Asset.objects.filter(is_archived=False)
         .filter(Q(status="unusable") | Q(condition__in=("damaged", "needs_repair")))
@@ -189,6 +190,7 @@ def build_user_notifications(request):
             "title": f"{asset.model} ({asset.unit_number}) needs attention",
             "time": reason,
             "url": url,
+            "is_read": notif_id in seen_ids,
         })
     return items
 
@@ -197,7 +199,7 @@ def notifications_context(request):
     items = build_user_notifications(request)
     return {
         "notifications": items,
-        "unread_notifications": len(items),
+        "unread_notifications": sum(1 for item in items if not item["is_read"]),
         "can_view_activity": can_view_activity(getattr(request, "user", None)),
     }
 

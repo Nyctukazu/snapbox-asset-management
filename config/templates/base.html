@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="{% static 'css/role-tags.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/shell.css' %}?v=3">
-  <link rel="stylesheet" href="{% static 'css/nav.css' %}?v=2">   {# NEW: classmate's header CSS, loaded after shell.css #}
+  <link rel="stylesheet" href="{% static 'css/nav.css' %}?v=3">   {# NEW: classmate's header CSS, loaded after shell.css #}
   <link rel="stylesheet" href="{% static 'css/scanner.css' %}?v=2">
   <link rel="stylesheet" href="{% static 'operations/css/scanner_operations.css' %}">
   {% block page_css %}{% endblock %}
@@ -68,7 +68,7 @@
 
   {# Self-hosted so it still loads from the offline cache #}
   <script src="{% static 'js/htmx.min.js' %}"></script>
-  <script src="{% static 'js/nav.js' %}"></script>   {# NEW: drawer + notification popover logic #}
+  <script src="{% static 'js/nav.js' %}?v=2"></script>   {# NEW: drawer + notification popover logic #}
   <script src="{% static 'js/scanner.js' %}?v=3"></script>
   <script src="{% static 'operations/js/qr_scanner.js' %}?v=5" defer></script>
   {% block page_js %}{% endblock %}

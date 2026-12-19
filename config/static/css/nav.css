@@ -245,6 +245,12 @@
   gap: 2px;
   font-family: inherit;
   text-decoration: none;
+  color: inherit;
+}
+
+.notif-popover__item.is-read {
+  border-color: var(--border-subtle);
+  background: var(--surface);
 }
 
 .notif-popover__title { font-size: 12px; font-weight: 600; color: #34374b; }
