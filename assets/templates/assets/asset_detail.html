@@ -75,6 +75,20 @@
     <div>
         <dt>Custodian</dt><dd>{% if asset.current %}
             <a href="{% url 'custody:custodian_detail' asset.current.holder.pk %}">{{ asset.current.holder.name }} ›</a>{% else %}None{% endif %}</dd></div><div><dt>Last verified</dt><dd>{{ asset.last_verified_at|date:'M j, Y'|default:'Not recorded' }}</dd></div></dl></section>
+{% if is_archived %}
+  <div class="ad-panel ad-archive-banner" role="status">
+    <p><strong>Archived</strong>{% if archived_at %} on {{ archived_at|date:"M j, Y · g:i A" }}{% endif %}.</p>
+    {% if can_restore_asset %}
+      <p class="ad-archive-banner__meta">You can undo this archive until {{ archive_undo_deadline|date:"M j, Y · g:i A" }}.</p>
+      <form method="post" action="{% url 'assets:asset_restore' asset.code %}">
+        {% csrf_token %}
+        <button type="submit" class="ad-action ad-action--primary">Undo archive (Restore)</button>
+      </form>
+    {% else %}
+      <p class="ad-archive-banner__meta">Archived permanently — the 24-hour undo window has expired. This record is retained for custody and audit history.</p>
+    {% endif %}
+  </div>
+{% endif %}
 <div class="ad-actions">
     {% if can_checkout_checkin %}
       <a class="ad-action ad-action--primary" href="{% if asset.current %}{% url 'operations:asset_checkin' asset.code %}{% else %}{% url 'operations:asset_checkout' asset.code %}{% endif %}">{% if asset.current %}Check in{% else %}Check out{% endif %}</a>
@@ -86,11 +100,23 @@
     {% if can_report_problem %}
       <a class="ad-action" href="{% url 'operations:asset_report_problem' asset.code %}">Report problem</a>
     {% endif %}
+    {% if can_archive_asset %}
+      <form method="post" action="{% url 'assets:asset_archive' asset.code %}" onsubmit="return confirm('Archive this damaged asset? You can undo this within 24 hours; custody and activity history stay preserved.');">
+        {% csrf_token %}
+        <button type="submit" class="ad-action ad-action--danger">Archive asset</button>
+      </form>
+    {% endif %}
+    {% if can_delete_mistake %}
+      <form method="post" action="{% url 'assets:asset_delete' asset.code %}" onsubmit="return confirm('Permanently delete this newly created asset? This cannot be undone.');">
+        {% csrf_token %}
+        <button type="submit" class="ad-action ad-action--danger">Delete asset</button>
+      </form>
+    {% endif %}
 </div>
 {% if checkout_blocked_reason %}
   <p class="ad-note">{{ checkout_blocked_reason }}</p>
 {% endif %}
-{% if not can_checkout_checkin and not can_verify_asset and not can_report_problem %}
+{% if not is_archived and not can_checkout_checkin and not can_verify_asset and not can_report_problem %}
   <p class="ad-note">View-only access. Contact an Inventory Manager or Assignment Officer for asset operations.</p>
 {% endif %}
 </div>

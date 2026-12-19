@@ -47,5 +47,10 @@
       <button type="submit">Confirm verification</button>
     </div>
   </form>
+
+  <div class="ae-report-callout">
+    <p>Asset needs repair or is damaged beyond repair?</p>
+    <a class="ae-report-link" href="{% url 'operations:asset_report_problem' asset.unit_number %}">Report a problem</a>
+  </div>
 </section>
 {% endblock %}

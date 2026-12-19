@@ -10,4 +10,8 @@
 <section class="ad-panel ad-condition-history"><h3>Condition history</h3>
 {% for entry in condition_history %}<div class="ad-condition-row"><span class="inv-chip inv-chip--{{ entry.condition|lower }}">{{ entry.condition }}</span><span>{{ entry.recorded_at|date:'M j, Y' }} · {{ entry.reason }}</span></div>{% empty %}<p class="ad-repair-meta">No historical conditions recorded.</p>{% endfor %}
 </section>
-<button class="ad-report-button" disabled>⚑ Report a problem</button>
+{% if can_report_problem %}
+  <a class="ad-report-button" href="{% url 'operations:asset_report_problem' asset.code %}">⚑ Report a problem</a>
+{% else %}
+  <button class="ad-report-button" disabled>⚑ Report a problem</button>
+{% endif %}

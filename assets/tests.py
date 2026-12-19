@@ -1103,3 +1103,160 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
         self.assertTrue(available_detail.context["can_checkout_checkin"])
         self.assertContains(available_detail, "ad-action--primary")
 
+    def test_archive_24h_undo_and_footprint_free_delete(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from assets.services import AssetLifecycleError, archive_asset, restore_archived_asset
+
+        # 1. Brand-new untagged AUTO-* asset with no footprint can be permanently deleted
+        self.client.post(
+            reverse("assets:asset_create"),
+            {
+                "name": "Mistaken Tripod",
+                "category": str(self.category.pk),
+                "condition": "good",
+            },
+        )
+        mistake = Asset.objects.get(name="Mistaken Tripod")
+        mistake_detail = self.client.get(
+            reverse("assets:asset_detail", args=[mistake.unit_number])
+        )
+        self.assertTrue(mistake_detail.context["can_delete_mistake"])
+        del_resp = self.client.post(
+            reverse("assets:asset_delete", args=[mistake.unit_number])
+        )
+        self.assertRedirects(del_resp, reverse("assets:inventory"))
+        self.assertFalse(Asset.objects.filter(pk=mistake.pk).exists())
+        self.assertTrue(
+            ActivityLog.objects.filter(action="asset.delete_mistake", entity_id=mistake.pk).exists()
+        )
+
+        # 2. Asset with footprint (QR label / version > 1 / custody history) cannot be deleted
+        holder = Holder.objects.create(
+            first_name="Hist",
+            last_name="Keeper",
+            email="hist@example.com",
+            contact_number="09170001234",
+            ministry="Media",
+        )
+        asset = Asset.objects.create(
+            unit_number="MNL-80001",
+            name="Field Recorder",
+            category=self.category,
+            status="available",
+            condition="needs_repair",
+        )
+        now = timezone.now()
+        Assignment.objects.create(
+            asset=asset,
+            holder=holder,
+            assigned_by=self.user,
+            assignment_type="standard",
+            assigned_at=now,
+            returned_at=now,
+            return_condition="needs_repair",
+        )
+        self.assertFalse(
+            self.client.get(
+                reverse("assets:asset_detail", args=[asset.unit_number])
+            ).context["can_delete_mistake"]
+        )
+        self.client.post(reverse("assets:asset_delete", args=[asset.unit_number]))
+        self.assertTrue(Asset.objects.filter(pk=asset.pk).exists())
+
+        # 3. needs_repair asset CANNOT be archived (must be marked damaged / beyond repair)
+        with self.assertRaises(AssetLifecycleError):
+            archive_asset(asset_id=asset.pk, actor=self.user)
+        self.assertFalse(
+            self.client.get(
+                reverse("assets:asset_detail", args=[asset.unit_number])
+            ).context["can_archive_asset"]
+        )
+
+        # 4. Mark damaged (beyond repair) -> can archive; active inventory hides it, archived filter shows it
+        asset.condition = "damaged"
+        asset.status = "unusable"
+        asset.save(update_fields=["condition", "status"])
+        arch_detail = self.client.get(
+            reverse("assets:asset_detail", args=[asset.unit_number])
+        )
+        self.assertTrue(arch_detail.context["can_archive_asset"])
+
+        arch_resp = self.client.post(
+            reverse("assets:asset_archive", args=[asset.unit_number])
+        )
+        self.assertEqual(arch_resp.status_code, 302)
+        asset.refresh_from_db()
+        self.assertTrue(asset.is_archived)
+        self.assertIsNotNone(asset.archived_at)
+        self.assertTrue(asset.can_restore_archive)
+
+        active_inv = self.client.get(reverse("assets:inventory"))
+        self.assertNotContains(active_inv, "MNL-80001")
+        archived_inv = self.client.get(reverse("assets:inventory"), {"status": "archived"})
+        self.assertContains(archived_inv, "MNL-80001")
+
+        # Custodian past assets still reference it and detail page loads read-only with undo button
+        archived_view = self.client.get(
+            reverse("assets:asset_detail", args=[asset.unit_number])
+        )
+        self.assertEqual(archived_view.status_code, 200)
+        self.assertTrue(archived_view.context["can_restore_asset"])
+        self.assertFalse(archived_view.context["can_edit_asset"])
+        self.assertContains(archived_view, "Undo archive (Restore)")
+
+        # 5. Restore within 24 hours succeeds
+        restore_resp = self.client.post(
+            reverse("assets:asset_restore", args=[asset.unit_number])
+        )
+        self.assertEqual(restore_resp.status_code, 302)
+        asset.refresh_from_db()
+        self.assertFalse(asset.is_archived)
+        self.assertIsNone(asset.archived_at)
+
+        # 6. Archive again and expire 24-hour window -> cannot restore
+        self.client.post(reverse("assets:asset_archive", args=[asset.unit_number]))
+        Asset.objects.filter(pk=asset.pk).update(
+            archived_at=timezone.now() - timedelta(hours=25)
+        )
+        asset.refresh_from_db()
+        self.assertFalse(asset.can_restore_archive)
+        with self.assertRaises(AssetLifecycleError):
+            restore_archived_asset(asset_id=asset.pk, actor=self.user)
+        expired_view = self.client.get(
+            reverse("assets:asset_detail", args=[asset.unit_number])
+        )
+        self.assertFalse(expired_view.context["can_restore_asset"])
+        self.assertContains(expired_view, "Archived permanently")
+
+        # 7. RBAC: Viewer and Assignment Officer get 403 on archive/restore/delete
+        viewer = get_user_model().objects.create_user(
+            email="viewer-archive@example.com",
+            password="Strong!Password2026",
+            first_name="Arch",
+            last_name="Viewer",
+        )
+        officer = get_user_model().objects.create_user(
+            email="officer-archive@example.com",
+            password="Strong!Password2026",
+            first_name="Arch",
+            last_name="Officer",
+        )
+        officer_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
+        UserRole.objects.create(user=officer, role=officer_role)
+        for denied in (viewer, officer):
+            self.client.force_login(denied)
+            self.assertEqual(
+                self.client.post(reverse("assets:asset_archive", args=[asset.unit_number])).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(reverse("assets:asset_restore", args=[asset.unit_number])).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(reverse("assets:asset_delete", args=[asset.unit_number])).status_code,
+                403,
+            )
+        self.assertIsNone(ActivityLog.verify_chain())
+

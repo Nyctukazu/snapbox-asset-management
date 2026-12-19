@@ -305,6 +305,18 @@ def _resolve_and_verify_scan(
             },
         )
 
+    if qr_label is not None and qr_label.asset_id and qr_label.asset.is_archived:
+        raise ScanOperationError(
+            f"Asset {qr_label.asset.unit_number} has been archived.",
+            status_code=410,
+            code="asset_archived",
+            extra={
+                "resolution_state": "not_found",
+                "code": qr_label.label_code,
+                "unit_number": qr_label.asset.unit_number,
+            },
+        )
+
     asset = None
     expected_identifiers = [parsed.code]
     if qr_label is not None:

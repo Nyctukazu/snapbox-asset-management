@@ -412,10 +412,12 @@
               <option value="">Keep current ({{ asset.condition_display }})</option>
               <option value="good">Good</option>
               <option value="fair">Fair</option>
-              <option value="needs_repair">Needs repair</option>
-              <option value="damaged">Damaged</option>
             </select>
           </label>
+          <p class="scanner-field__hint">
+            Needs repair or damaged beyond repair?
+            <a href="{% url 'operations:asset_report_problem' asset.unit_number %}">Report a problem</a>
+          </p>
           <label class="scanner-field">
             <span>Location (optional)</span>
             <input type="text" name="location" value="{{ asset.location }}" placeholder="e.g. Media Booth">

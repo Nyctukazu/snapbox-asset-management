@@ -1266,3 +1266,54 @@ class OperationsScannerTests(TestCase):
         self.assertEqual(co_blocked.status_code, 409)
         self.assertEqual(co_blocked.json()["error"], "custody_state_conflict")
         self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_verify_separates_good_fair_from_report_problem_and_archived_qr_returns_410(self):
+        # Verify web page offers only Keep current / Good / Fair + link to Report a problem
+        self.client.force_login(self.manager)
+        verify_url = reverse("operations:asset_verify", args=[self.asset.unit_number])
+        report_url = reverse("operations:asset_report_problem", args=[self.asset.unit_number])
+        v_resp = self.client.get(verify_url)
+        self.assertEqual(v_resp.status_code, 200)
+        cond_values = [val for val, _ in v_resp.context["form"].fields["condition"].choices]
+        self.assertEqual(cond_values, ["", "good", "fair"])
+        self.assertContains(v_resp, report_url)
+        self.assertContains(v_resp, "Report a problem")
+
+        # Scanner verify partial also omits needs_repair / damaged and links to Report a problem
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
+        scan_v_html = self.client.post(
+            self.resolve_url,
+            {"mode": "verify", "raw_payload": signed},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(scan_v_html.status_code, 200)
+        self.assertContains(scan_v_html, report_url)
+        self.assertNotContains(scan_v_html, '<option value="needs_repair">')
+        self.assertNotContains(scan_v_html, '<option value="damaged">')
+
+        # Scanning a QR label tied to an archived asset returns 410 asset_archived (not unlinked)
+        batch = LabelBatch.objects.create(
+            created_by=self.manager, first_code="MNL-00110", last_code="MNL-00110"
+        )
+        archived_asset = Asset.objects.create(
+            name="Retired Speaker",
+            unit_number="MNL-00110",
+            category=self.category,
+            status="unusable",
+            condition="damaged",
+            is_archived=True,
+            archived_at=timezone.now(),
+        )
+        QRLabel.objects.create(
+            label_code="MNL-00110",
+            batch=batch,
+            asset=archived_asset,
+            linked_at=timezone.now(),
+        )
+        archived_qr = build_qr_payload("MNL-00110", label_kind="asset")
+        arch_scan = self._post_json(
+            self.resolve_url,
+            {"mode": "view", "raw_payload": archived_qr},
+        )
+        self.assertEqual(arch_scan.status_code, 410)
+        self.assertEqual(arch_scan.json()["error"], "asset_archived")

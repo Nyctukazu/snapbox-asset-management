@@ -102,6 +102,10 @@ class AssetNotFoundError(Exception):
     """Raised when a requested non-archived asset cannot be found."""
 
 
+class AssetLifecycleError(Exception):
+    """Raised when an archive, restore, or permanent-delete rule is violated."""
+
+
 class AssetAlreadyExistsError(Exception):
     """Raised when attempting to bind a label code already assigned to another active asset."""
 
@@ -593,3 +597,164 @@ def update_asset_state(
     locked.version = locked.version + 1
     locked.save(update_fields=update_fields)
     return locked
+
+
+def asset_has_footprint(asset) -> bool:
+    """Return True if the asset has left any operational, custody, QR, repair, or edit footprint."""
+    from integrity.models import ActivityLog
+
+    if asset is None or not asset.pk:
+        return True
+    if asset.is_archived:
+        return True
+    if asset.last_verified_at is not None or asset.version > 1:
+        return True
+    if hasattr(asset, "assignments") and asset.assignments.exists():
+        return True
+    if hasattr(asset, "repair_logs") and asset.repair_logs.exists():
+        return True
+    if hasattr(asset, "qr_labels") and asset.qr_labels.exists():
+        return True
+    if is_official_qr_code(asset.unit_number):
+        return True
+    if (
+        ActivityLog.objects.filter(entity="asset", entity_id=asset.pk)
+        .exclude(action="asset.register")
+        .exists()
+    ):
+        return True
+    return False
+
+
+def archive_asset(*, asset_id, actor, role=None):
+    """Archive a damaged (beyond-repair) asset with a 24-hour undo window."""
+    with transaction.atomic():
+        try:
+            locked = (
+                Asset.objects.select_for_update()
+                .select_related("category")
+                .get(pk=asset_id, is_archived=False)
+            )
+        except Asset.DoesNotExist as exc:
+            raise AssetNotFoundError(f"Asset #{asset_id} was not found.") from exc
+
+        if is_asset_checked_out(locked):
+            raise AssetLifecycleError(
+                "Cannot archive a checked-out asset. Check it in first."
+            )
+        if (locked.condition or "").strip().lower() != "damaged":
+            raise AssetLifecycleError(
+                "Only assets marked as Damaged (beyond repair) can be archived."
+            )
+
+        now = timezone.now()
+        locked.is_archived = True
+        locked.archived_at = now
+        locked.status = "unusable"
+        locked.version = locked.version + 1
+        locked.save(update_fields=["is_archived", "archived_at", "status", "version"])
+
+        log_activity(
+            action="asset.archive",
+            entity="asset",
+            entity_id=locked.pk,
+            user=actor,
+            role=role,
+            details={
+                "unit_number": locked.unit_number,
+                "archived_at": now.isoformat(),
+                "undo_hours": 24,
+            },
+        )
+        return locked
+
+
+def restore_archived_asset(*, asset_id, actor, role=None):
+    """Undo archiving within the 24-hour undo window."""
+    with transaction.atomic():
+        try:
+            locked = (
+                Asset.objects.select_for_update()
+                .select_related("category")
+                .get(pk=asset_id, is_archived=True)
+            )
+        except Asset.DoesNotExist as exc:
+            raise AssetNotFoundError(f"Archived asset #{asset_id} was not found.") from exc
+
+        if not locked.can_restore_archive:
+            raise AssetLifecycleError(
+                "The 24-hour undo window has expired. This archived asset can no longer be restored."
+            )
+        if (
+            locked.unit_number
+            and Asset.objects.filter(
+                unit_number__iexact=locked.unit_number, is_archived=False
+            )
+            .exclude(pk=locked.pk)
+            .exists()
+        ):
+            raise AssetLifecycleError(
+                f"Asset ID {locked.unit_number} is already in use by another active asset."
+            )
+
+        locked.is_archived = False
+        locked.archived_at = None
+        locked.status = sync_asset_status(locked)
+        locked.version = locked.version + 1
+        locked.save(update_fields=["is_archived", "archived_at", "status", "version"])
+
+        log_activity(
+            action="asset.restore",
+            entity="asset",
+            entity_id=locked.pk,
+            user=actor,
+            role=role,
+            details={"unit_number": locked.unit_number},
+        )
+        return locked
+
+
+def permanently_delete_asset(*, asset_id, actor, role=None):
+    """Permanently delete a newly created asset ONLY if it has left zero operational footprint."""
+    with transaction.atomic():
+        try:
+            locked = (
+                Asset.objects.select_for_update()
+                .get(pk=asset_id, is_archived=False)
+            )
+        except Asset.DoesNotExist as exc:
+            raise AssetNotFoundError(f"Asset #{asset_id} was not found.") from exc
+
+        if asset_has_footprint(locked):
+            raise AssetLifecycleError(
+                "This asset has recorded history and cannot be permanently deleted. "
+                "Mark it as Damaged and archive it instead."
+            )
+
+        pk = locked.pk
+        unit_number = locked.unit_number
+        name = locked.name
+        old_photo_name = locked.photo.name if locked.photo else ""
+        old_storage = locked.photo.storage if old_photo_name else None
+
+        locked.delete()
+        if old_photo_name and old_storage:
+            transaction.on_commit(
+                lambda name=old_photo_name, storage=old_storage: (
+                    storage.delete(name) if storage.exists(name) else None
+                )
+            )
+
+        log_activity(
+            action="asset.delete_mistake",
+            entity="asset",
+            entity_id=pk,
+            user=actor,
+            role=role,
+            details={
+                "unit_number": unit_number,
+                "name": name,
+                "reason": "created_by_mistake",
+            },
+        )
+        return unit_number

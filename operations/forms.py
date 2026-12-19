@@ -45,9 +45,16 @@ class CheckinForm(forms.Form):
     )
 
 
+VERIFY_CONDITIONS = [
+    ("", "Keep current condition"),
+    ("good", "Good"),
+    ("fair", "Fair"),
+]
+
+
 class VerifyForm(forms.Form):
     condition = forms.ChoiceField(
-        choices=[("", "Keep current condition")] + CHECKIN_CONDITIONS,
+        choices=VERIFY_CONDITIONS,
         required=False,
         label="Observed condition",
         widget=forms.RadioSelect,
@@ -70,8 +77,8 @@ class ReportProblemForm(forms.Form):
     )
     condition = forms.ChoiceField(
         choices=[
-            ("needs_repair", "Needs repair (mark unusable)"),
-            ("damaged", "Damaged (mark unusable)"),
+            ("needs_repair", "Needs repair (repairable — marked unusable until fixed)"),
+            ("damaged", "Damaged (beyond repair — marked unusable, eligible to archive)"),
         ],
         initial="needs_repair",
         label="Updated condition",

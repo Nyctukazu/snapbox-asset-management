@@ -13,6 +13,9 @@ urlpatterns = [
     path("asset/add/", views.asset_create, name="asset_create"),
     path("asset/<str:code>/photo/", views.asset_photo, name="asset_photo"),
     path("asset/<str:code>/edit/", views.asset_edit, name="asset_edit"),
+    path("asset/<str:code>/archive/", views.asset_archive, name="asset_archive"),
+    path("asset/<str:code>/restore/", views.asset_restore, name="asset_restore"),
+    path("asset/<str:code>/delete/", views.asset_delete, name="asset_delete"),
     path("inventory/", views.inventory, name="inventory"),
     path("asset/<str:code>/", views.asset_detail, name="asset_detail"),
 ]

@@ -1,12 +1,15 @@
 import re
+from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 UNIT_NUMBER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 RESERVED_UNIT_NUMBERS = frozenset({"add"})
+ARCHIVE_UNDO_WINDOW = timedelta(hours=24)
 
 
 def validate_unit_number(value):
@@ -53,6 +56,7 @@ class Asset(models.Model):
     metadata = models.JSONField(default=dict, blank=True)
     location = models.CharField(max_length=100, null=True, blank=True)
     is_archived = models.BooleanField(default=False)
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     version = models.PositiveBigIntegerField(default=1)     
     last_verified_at = models.DateTimeField(null=True, blank=True)
@@ -70,6 +74,17 @@ class Asset(models.Model):
                 name="uq_active_asset_unit_number_ci",
             ),
         ]
+
+    @property
+    def archive_undo_deadline(self):
+        if self.is_archived and self.archived_at:
+            return self.archived_at + ARCHIVE_UNDO_WINDOW
+        return None
+
+    @property
+    def can_restore_archive(self):
+        deadline = self.archive_undo_deadline
+        return bool(deadline and timezone.now() < deadline)
 
     def __str__(self):
         return f'{self.unit_number} ({self.model})'

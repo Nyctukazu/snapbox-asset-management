@@ -1,7 +1,8 @@
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.shortcuts import redirect
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_POST, require_http_methods
 from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 from accounts.models import Role
@@ -21,16 +22,21 @@ from django.http import FileResponse, Http404, JsonResponse
 import json
 from .services import (
     UNUSABLE_CONDITIONS,
+    AssetLifecycleError,
     CategoryAlreadyExistsError,
     CategoryInUseError,
     CategoryNotFoundError,
     CategoryValidationError,
+    archive_asset,
     asset_has_active_qr_label,
+    asset_has_footprint,
     create_category,
     delete_category,
     derive_asset_status,
     is_official_qr_code,
     list_categories_with_counts,
+    permanently_delete_asset,
+    restore_archived_asset,
     sync_asset_status,
     update_category,
 )
@@ -40,7 +46,14 @@ from .models import Asset
 from custody.models import Assignment
 from custody.views import sample_mode, sample_records, SAMPLE_ASSETS
 
-FILTERS = [('all','All'), ('available','Available'), ('checked_out','Checked Out'), ('stored','Stored'), ('unusable','Unusable')]
+FILTERS = [
+    ('all', 'All'),
+    ('available', 'Available'),
+    ('checked_out', 'Checked Out'),
+    ('stored', 'Stored'),
+    ('unusable', 'Unusable'),
+    ('archived', 'Archived'),
+]
 SORTS = [
     ("name_asc", "Name A–Z"),
     ("name_desc", "Name Z–A"),
@@ -234,8 +247,13 @@ def inventory(request):
             queryset=Assignment.objects.select_related("holder", "assigned_by").order_by("-assigned_at", "-pk"),
             to_attr="prefetched_assignments",
         )
-        qs = Asset.objects.filter(is_archived=False).select_related("category").prefetch_related(assignments_prefetch)
-        if status != 'all': qs = qs.filter(status=status)
+        qs = (
+            Asset.objects.filter(is_archived=(status == 'archived'))
+            .select_related("category")
+            .prefetch_related(assignments_prefetch)
+        )
+        if status not in ('all', 'archived'):
+            qs = qs.filter(status=status)
         if category:
             qs = qs.filter(category_id=category)
         if condition == "unset":
@@ -426,11 +444,20 @@ def asset_detail(request, code):
         asset = next((a for a in samples(request) if a['code']==code), None)
         if asset is None: raise Http404('Asset not found')
     else:
-        db_asset = get_object_or_404(
-            Asset.objects.select_related("category"),
-            unit_number=code,
-            is_archived=False,
+        db_asset = (
+            Asset.objects.select_related("category")
+            .filter(unit_number=code, is_archived=False)
+            .first()
         )
+        if db_asset is None:
+            db_asset = (
+                Asset.objects.select_related("category")
+                .filter(unit_number=code, is_archived=True)
+                .order_by("-archived_at", "-pk")
+                .first()
+            )
+        if db_asset is None:
+            raise Http404("Asset not found")
 
         asset = real_asset(db_asset)
     tabs = [('custody','Custody'),('repairs','Repairs'),('activity','Activity'),('label','Label')]
@@ -470,8 +497,11 @@ def asset_detail(request, code):
         })
 
     is_real_asset = db_asset is not None
+    is_archived_asset = bool(is_real_asset and db_asset.is_archived)
+    user_can_edit = can_edit_asset(request)
     has_custody_role = (
         is_real_asset
+        and not is_archived_asset
         and request.user.is_account_active
         and not request.user.is_viewer_only
         and (request.user.is_superadmin or request.user.has_role(Role.ASSIGNMENT_OFFICER))
@@ -491,9 +521,13 @@ def asset_detail(request, code):
     )
     checkout_blocked_reason = ""
     if has_custody_role and not is_checked_out and not can_checkout_checkin:
-        if is_unusable:
+        if db_asset.condition == "damaged":
             checkout_blocked_reason = (
-                "Unusable asset (needs repair or damaged). Repair it before checking out."
+                "Damaged (beyond repair) — unusable and cannot be checked out. You may archive this asset."
+            )
+        elif db_asset.condition == "needs_repair" or is_unusable:
+            checkout_blocked_reason = (
+                "Needs repair — unusable and cannot be checked out until repaired."
             )
         elif not has_qr_label or db_asset.status == "stored":
             checkout_blocked_reason = (
@@ -501,27 +535,51 @@ def asset_detail(request, code):
             )
     can_verify_asset = (
         is_real_asset
+        and not is_archived_asset
         and request.user.is_account_active
         and not request.user.is_viewer_only
         and (request.user.is_superadmin or request.user.has_role(Role.INVENTORY_MANAGER))
     )
     can_report_problem = (
         is_real_asset
+        and not is_archived_asset
         and request.user.is_active
         and not request.user.is_viewer_only
         and (request.user.is_superadmin or request.user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER))
+    )
+    can_archive_asset = (
+        is_real_asset
+        and not is_archived_asset
+        and user_can_edit
+        and (db_asset.condition or "").strip().lower() == "damaged"
+        and not is_checked_out
+    )
+    can_restore_asset = (
+        is_archived_asset and user_can_edit and db_asset.can_restore_archive
+    )
+    can_delete_mistake = (
+        is_real_asset
+        and not is_archived_asset
+        and user_can_edit
+        and not asset_has_footprint(db_asset)
     )
 
     context = {
         "asset": asset,
         "active_nav": "inventory",
-        "can_edit_asset": can_edit_asset(request),
+        "is_archived": is_archived_asset,
+        "archived_at": db_asset.archived_at if is_archived_asset else None,
+        "archive_undo_deadline": db_asset.archive_undo_deadline if is_archived_asset else None,
+        "can_edit_asset": user_can_edit and not is_archived_asset,
         "can_checkout_checkin": can_checkout_checkin,
         "checkout_blocked_reason": checkout_blocked_reason,
         "can_verify_asset": can_verify_asset,
         "can_manage_label": can_verify_asset,
         "can_remove_label": can_verify_asset and not is_checked_out,
         "can_report_problem": can_report_problem,
+        "can_archive_asset": can_archive_asset,
+        "can_restore_asset": can_restore_asset,
+        "can_delete_mistake": can_delete_mistake,
         "tabs": tabs,
         "tab": tab,
         "back_url": back_url,
@@ -667,9 +725,83 @@ def asset_edit(request, code):
 
 
 @login_required
+@require_POST
+def asset_archive(request, code):
+    if not can_edit_asset(request):
+        raise PermissionDenied
+    db_asset = get_object_or_404(Asset, unit_number=code, is_archived=False)
+    try:
+        locked = archive_asset(
+            asset_id=db_asset.pk,
+            actor=request.user,
+            role=_inventory_acting_role(request.user),
+        )
+    except AssetLifecycleError as exc:
+        messages.error(request, str(exc))
+        return redirect("assets:asset_detail", code=code)
+    messages.success(
+        request,
+        f"Archived {locked.unit_number}. You can undo this within 24 hours; history stays preserved.",
+    )
+    return redirect("assets:asset_detail", code=locked.unit_number)
+
+
+@login_required
+@require_POST
+def asset_restore(request, code):
+    if not can_edit_asset(request):
+        raise PermissionDenied
+    db_asset = (
+        Asset.objects.filter(unit_number=code, is_archived=True)
+        .order_by("-archived_at", "-pk")
+        .first()
+    )
+    if db_asset is None:
+        raise Http404("Archived asset not found")
+    try:
+        locked = restore_archived_asset(
+            asset_id=db_asset.pk,
+            actor=request.user,
+            role=_inventory_acting_role(request.user),
+        )
+    except AssetLifecycleError as exc:
+        messages.error(request, str(exc))
+        return redirect("assets:asset_detail", code=code)
+    messages.success(request, f"Restored {locked.unit_number} from archive.")
+    return redirect("assets:asset_detail", code=locked.unit_number)
+
+
+@login_required
+@require_POST
+def asset_delete(request, code):
+    if not can_edit_asset(request):
+        raise PermissionDenied
+    db_asset = get_object_or_404(Asset, unit_number=code, is_archived=False)
+    try:
+        unit_number = permanently_delete_asset(
+            asset_id=db_asset.pk,
+            actor=request.user,
+            role=_inventory_acting_role(request.user),
+        )
+    except AssetLifecycleError as exc:
+        messages.error(request, str(exc))
+        return redirect("assets:asset_detail", code=code)
+    messages.success(request, f"Permanently deleted mistaken asset {unit_number}.")
+    return redirect("assets:inventory")
+
+
+@login_required
 @require_safe
 def asset_photo(request, code):
-    db_asset = get_object_or_404(Asset, unit_number=code, is_archived=False)
+    db_asset = Asset.objects.filter(unit_number=code, is_archived=False).first()
+    if db_asset is None:
+        db_asset = (
+            Asset.objects.filter(unit_number=code, is_archived=True)
+            .order_by("-archived_at", "-pk")
+            .first()
+        )
+    if db_asset is None:
+        raise Http404("Asset not found")
     if not db_asset.photo or not db_asset.photo.storage.exists(db_asset.photo.name):
         raise Http404("Photo not found")
     guessed, _ = mimetypes.guess_type(db_asset.photo.name)
