@@ -1,4 +1,4 @@
-const CACHE = "snapbox-v7";
+const CACHE = "snapbox-v8";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE = [

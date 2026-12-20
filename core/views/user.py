@@ -1,14 +1,16 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from assets.models import Asset
 from core.context_processors import build_user_notifications
+from core.views.admin import _sparkline_points
 from custody.models import Holder
 from custody.services import can_view_holder_contact
 from integrity.models import ActivityLog
@@ -250,10 +252,143 @@ def home(request):
     total = active_assets.count()
     available = active_assets.filter(status="available").count()
     checked_out = active_assets.filter(status="checked_out").count()
+    stored = active_assets.filter(status="stored").count()
     attention_qs = active_assets.filter(
         Q(status="unusable") | Q(condition__in=("damaged", "needs_repair"))
     )
     attention = attention_qs.count()
+    damaged_count = active_assets.filter(condition="damaged").count()
+    repair_count = active_assets.filter(condition="needs_repair").count()
+    new_assets_7d = active_assets.filter(created_at__gte=now - timedelta(days=7)).count()
+    active_holders_count = (
+        Holder.objects.filter(
+            assignments__returned_at__isnull=True,
+            assignments__asset__is_archived=False,
+        )
+        .distinct()
+        .count()
+    )
+
+    local_today = timezone.localdate(now)
+    day_dates = [local_today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    start_7d = timezone.make_aware(
+        datetime.combine(day_dates[0], datetime.min.time()),
+        timezone.get_current_timezone(),
+    )
+    asset_created_dates = [
+        timezone.localdate(ts) for ts in active_assets.values_list("created_at", flat=True)
+    ]
+    total_series = [
+        sum(1 for created_day in asset_created_dates if created_day <= d)
+        for d in day_dates
+    ]
+
+    daily_events = {d: {"available_in": 0, "checkout": 0, "problem": 0} for d in day_dates}
+    for action, logged_at in ActivityLog.objects.filter(
+        action__in=("custody.checkin", "label.encode", "custody.checkout", "asset.report_problem"),
+        logged_at__gte=start_7d,
+    ).values_list("action", "logged_at"):
+        day = timezone.localdate(logged_at)
+        if day not in daily_events:
+            continue
+        if action in ("custody.checkin", "label.encode"):
+            daily_events[day]["available_in"] += 1
+        elif action == "custody.checkout":
+            daily_events[day]["checkout"] += 1
+        elif action == "asset.report_problem":
+            daily_events[day]["problem"] += 1
+
+    available_series = [
+        available if d == local_today else daily_events[d]["available_in"]
+        for d in day_dates
+    ]
+    checkout_series = [daily_events[d]["checkout"] for d in day_dates]
+    if checked_out > 0 and max(checkout_series) == 0:
+        checkout_series = [checked_out] * len(day_dates)
+    attention_series = [daily_events[d]["problem"] for d in day_dates]
+    if attention > 0 and max(attention_series) == 0:
+        attention_series = [attention] * len(day_dates)
+
+    if new_assets_7d and stored:
+        total_meta = f"+{new_assets_7d} this week · {stored} stored"
+    elif new_assets_7d:
+        total_meta = f"+{new_assets_7d} added this week"
+    elif stored:
+        total_meta = f"{stored} stored · {available + checked_out} deployed"
+    elif total:
+        total_meta = "All assets deployed"
+    else:
+        total_meta = "No assets registered"
+
+    avail_pct = round(available / total * 100) if total else 0
+    if available:
+        avail_meta = f"{avail_pct}% ready for checkout"
+    elif stored:
+        avail_meta = f"None ready · {stored} stored"
+    else:
+        avail_meta = "None ready for checkout"
+
+    if checked_out == 0:
+        checkout_meta = "No active checkouts"
+    elif active_holders_count:
+        checkout_meta = f"With {active_holders_count} custodian{'s' if active_holders_count != 1 else ''}"
+    else:
+        checkout_meta = f"{round(checked_out / total * 100)}% of inventory" if total else "Checked out"
+
+    if attention == 0:
+        attention_meta, attention_tone = "All assets in good shape", "pass"
+    elif damaged_count and repair_count:
+        attention_meta, attention_tone = f"{repair_count} repair · {damaged_count} damaged", "error"
+    elif damaged_count:
+        attention_meta, attention_tone = f"{damaged_count} damaged beyond repair", "error"
+    elif repair_count:
+        attention_meta, attention_tone = f"{repair_count} need{'s' if repair_count == 1 else ''} repair", "warn"
+    else:
+        attention_meta, attention_tone = f"{attention} marked unusable", "warn"
+
+    inventory_url = reverse("assets:inventory")
+    kpi_cards = [
+        {
+            "key": "total",
+            "value": total,
+            "label": "Total Assets",
+            "meta": total_meta,
+            "meta_tone": "pass" if new_assets_7d else "muted",
+            "sparkline_points": _sparkline_points(total_series),
+            "href": inventory_url,
+            "has_warning": False,
+        },
+        {
+            "key": "available",
+            "value": available,
+            "label": "Available",
+            "meta": avail_meta,
+            "meta_tone": "pass" if available else "muted",
+            "sparkline_points": _sparkline_points(available_series),
+            "href": f"{inventory_url}?status=available",
+            "has_warning": False,
+        },
+        {
+            "key": "checked_out",
+            "value": checked_out,
+            "label": "Checked Out",
+            "meta": checkout_meta,
+            "meta_tone": "warn" if checked_out else "muted",
+            "sparkline_points": _sparkline_points(checkout_series),
+            "href": f"{inventory_url}?status=checked_out",
+            "has_warning": False,
+        },
+        {
+            "key": "attention",
+            "value": attention,
+            "label": "Needs Attention",
+            "meta": attention_meta,
+            "meta_tone": attention_tone,
+            "sparkline_points": _sparkline_points(attention_series),
+            "href": f"{inventory_url}?condition=needs_repair",
+            "has_warning": attention > 0,
+        },
+    ]
 
     kpis = {
         "total": total,
@@ -316,6 +451,7 @@ def home(request):
         # Admin Mode itself re-checks this and requires email verification.
         "can_use_admin_mode": user.can_enter_admin_mode,
         "kpis": kpis,
+        "kpi_cards": kpi_cards,
         "health_pct": health_pct,
         "audit": {
             "percent": audit_pct,

@@ -251,12 +251,79 @@ class RoleBadgeTests(TestCase):
             "sparkline-admin-sessions.svg",
         ):
             self.assertNotContains(resp, static_svg)
-        self.assertEqual(resp.content.decode().count("<polyline points="), 4)
+        self.assertEqual(resp.content.decode().count('class="kpi-card__sparkline"'), 4)
 
         # Banned is 0 -> flat baseline; pending created today -> rises from 21.0 to 3.0
         self.assertEqual(kpis["banned"]["sparkline_points"], "3,21 45,21")
         self.assertTrue(kpis["pending_approval"]["sparkline_points"].startswith("3.0,21.0"))
         self.assertTrue(kpis["pending_approval"]["sparkline_points"].endswith("45.0,3.0"))
+
+    def test_user_home_kpis_are_descriptive_with_dynamic_sparklines(self):
+        from custody.models import Assignment
+
+        category = Category.objects.create(name="Audio")
+        holder = Holder.objects.create(
+            first_name="Maria",
+            last_name="Cruz",
+            ministry="Worship",
+            contact_number="09170009999",
+            email="maria@example.com",
+        )
+        Asset.objects.create(
+            unit_number="MNL-10001",
+            category=category,
+            model="Mic 1",
+            status="available",
+            condition="good",
+        )
+        out_asset = Asset.objects.create(
+            unit_number="MNL-10002",
+            category=category,
+            model="Mic 2",
+            status="checked_out",
+            condition="good",
+        )
+        Assignment.objects.create(
+            asset=out_asset,
+            holder=holder,
+            assigned_by=self.user,
+            assigned_at=timezone.now(),
+        )
+        Asset.objects.create(
+            unit_number="AUTO-10003",
+            category=category,
+            model="Cable Box",
+            status="stored",
+        )
+        Asset.objects.create(
+            unit_number="MNL-10004",
+            category=category,
+            model="Amp 1",
+            status="unusable",
+            condition="needs_repair",
+        )
+        Asset.objects.create(
+            unit_number="MNL-10005",
+            category=category,
+            model="Speaker 1",
+            status="unusable",
+            condition="damaged",
+        )
+
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("core:home"))
+        self.assertEqual(resp.status_code, 200)
+        cards = {c["key"]: c for c in resp.context["kpi_cards"]}
+
+        self.assertEqual(cards["total"]["value"], 5)
+        self.assertEqual(cards["total"]["meta"], "+5 this week · 1 stored")
+        self.assertEqual(cards["available"]["value"], 1)
+        self.assertEqual(cards["available"]["meta"], "20% ready for checkout")
+        self.assertEqual(cards["checked_out"]["value"], 1)
+        self.assertEqual(cards["checked_out"]["meta"], "With 1 custodian")
+        self.assertEqual(cards["attention"]["value"], 2)
+        self.assertEqual(cards["attention"]["meta"], "1 repair · 1 damaged")
+        self.assertEqual(resp.content.decode().count('class="kpi__sparkline"'), 4)
 
 
 class NavBadgesTests(TestCase):

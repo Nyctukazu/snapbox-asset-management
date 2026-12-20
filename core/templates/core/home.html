@@ -4,7 +4,7 @@
 {% block title %}Home{% endblock %}
 
 {% block page_css %}
-<link rel="stylesheet" href="{% static 'core/css/home.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'core/css/home.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -68,15 +68,22 @@
 
   <!-- KPIs -->
   <section class="kpis" aria-label="Asset overview">
-    <a href="{% url 'assets:inventory' %}" class="kpi"><span class="kpi__label">Total Assets</span>
-      <span class="kpi__row"><span class="kpi__value">{{ kpis.total }}</span><span class="kpi__chev">›</span></span></a>
-    <a href="{% url 'assets:inventory' %}?status=available" class="kpi"><span class="kpi__label">Available</span>
-      <span class="kpi__row"><span class="kpi__value">{{ kpis.available }}</span><span class="kpi__chev">›</span></span></a>
-    <a href="{% url 'assets:inventory' %}?status=checked_out" class="kpi"><span class="kpi__label">Checked Out</span>
-      <span class="kpi__row"><span class="kpi__value">{{ kpis.checked_out }}</span><span class="kpi__chev">›</span></span></a>
-    <a href="{% url 'assets:inventory' %}?condition=needs_repair" class="kpi"><span class="kpi__label">Needs Attention</span>
-      <span class="kpi__row"><span class="kpi__value">{{ kpis.attention }}</span>
-        {% include "core/partials/icon.html" with name="warning" size=20 %}<span class="kpi__chev">›</span></span></a>
+    {% for card in kpi_cards %}
+    <a href="{{ card.href }}" class="kpi">
+      <div class="kpi__top">
+        <span class="kpi__value">{{ card.value }}</span>
+        <svg class="kpi__sparkline" viewBox="0 0 48 24" width="48" height="24" fill="none" aria-hidden="true">
+          <polyline points="{{ card.sparkline_points }}" stroke="var(--accent, #FF8800)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="kpi__chev" aria-hidden="true">›</span>
+      </div>
+      <span class="kpi__label">
+        {{ card.label }}
+        {% if card.has_warning %}{% include "core/partials/icon.html" with name="warning" size=15 %}{% endif %}
+      </span>
+      <span class="kpi__meta kpi__meta--{{ card.meta_tone }}">{{ card.meta }}</span>
+    </a>
+    {% endfor %}
   </section>
 
   <!-- Quick actions -->
