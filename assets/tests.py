@@ -1356,7 +1356,7 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
         self.assertContains(edit_get, 'id="ae-add-metadata"')
         self.assertContains(edit_get, 'id="ae-metadata-rows"')
         self.assertContains(edit_get, 'id="id_metadata"')
-        self.assertContains(edit_get, 'asset-create.js?v=2')
+        self.assertContains(edit_get, 'asset-create.js?v=3')
         self.assertContains(edit_get, 'asset_edit.css?v=2')
         self.assertEqual(
             edit_get.context["form"].initial["metadata"],
@@ -1413,4 +1413,46 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
             reverse("assets:asset_detail", args=[asset.unit_number])
         )
         self.assertNotContains(detail_after_clear, "ad-metadata-panel")
+
+    def test_inventory_desktop_panel_close_and_inline_form_hooks_respect_rbac(self):
+        asset = Asset.objects.create(
+            unit_number="MNL-88001",
+            name="Panel Mic",
+            category=self.category,
+            status="available",
+            condition="good",
+        )
+        inv_url = reverse("assets:inventory")
+
+        # Inventory Manager: Close + Add/Edit/Verify/Report hooks, no Check out
+        im_resp = self.client.get(inv_url, {"selected": asset.unit_number})
+        self.assertEqual(im_resp.status_code, 200)
+        self.assertContains(im_resp, 'data-desktop-workspace="inventory"')
+        self.assertContains(im_resp, 'data-panel-close')
+        self.assertContains(im_resp, 'asset_detail.css')
+        self.assertContains(im_resp, 'desktop_panel.js?v=2')
+        self.assertContains(im_resp, 'data-panel-title="Add asset"')
+        self.assertContains(im_resp, 'data-panel-title="Edit asset"')
+        self.assertContains(im_resp, 'data-panel-title="Verify asset"')
+        self.assertContains(im_resp, 'data-panel-title="Report problem"')
+        self.assertContains(im_resp, 'data-panel-title="Asset information"')
+        self.assertNotContains(im_resp, 'data-panel-title="Check out asset"')
+
+        # Viewer: Close + View in right panel only, no write form triggers
+        viewer = get_user_model().objects.create_user(
+            email="viewer-panel@example.com",
+            password="Strong!Password2026",
+            first_name="View",
+            last_name="Panel",
+            is_viewer_only=True,
+        )
+        self.client.force_login(viewer)
+        v_resp = self.client.get(inv_url, {"selected": asset.unit_number})
+        self.assertEqual(v_resp.status_code, 200)
+        self.assertContains(v_resp, 'data-panel-close')
+        self.assertEqual(v_resp.content.decode().count('data-panel-title="Asset information"'), 2)
+        self.assertNotContains(v_resp, 'data-panel-title="Add asset"')
+        self.assertNotContains(v_resp, 'data-panel-title="Edit asset"')
+        self.assertNotContains(v_resp, 'data-panel-title="Verify asset"')
+        self.assertNotContains(v_resp, 'data-panel-title="Report problem"')
 

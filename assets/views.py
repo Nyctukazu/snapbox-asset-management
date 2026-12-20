@@ -224,7 +224,8 @@ def inventory(request):
         category = ""
     try: page = min(MAX_PAGE, max(1, int(request.GET.get('page',1))))
     except (ValueError, TypeError): page = 1
-    if sample_mode():
+    demo = sample_mode()
+    if demo:
         rows = [a for a in samples(request) if status == 'all' or a['status'] == status]
         if query:
             terms = list(dict.fromkeys(query.casefold().split()))[:MAX_SEARCH_TERMS]
@@ -293,11 +294,62 @@ def inventory(request):
         }
         qs = qs.order_by(*ordering[sort])
         total = qs.count()
-        rows = [real_asset(a) for a in qs[:page*PAGE_SIZE]]
+        db_assets = list(qs[:page*PAGE_SIZE])
+        db_assets_by_code = {a.unit_number: a for a in db_assets}
+        rows = [real_asset(a) for a in db_assets]
     selected_code = request.GET.get("selected", "")
     selected_asset = next(
         (asset for asset in rows if asset["code"] == selected_code),
         rows[0] if rows else None,
+    )
+    user_can_add = can_edit_asset(request)
+    selected_db_asset = (
+        db_assets_by_code.get(selected_asset["code"])
+        if (not demo and selected_asset is not None)
+        else None
+    )
+    selected_is_archived = bool(selected_db_asset and selected_db_asset.is_archived)
+    selected_can_edit = user_can_add and not selected_is_archived
+    selected_is_real = selected_db_asset is not None
+    selected_is_checked_out = bool(selected_asset and selected_asset.get("current") is not None)
+    selected_has_custody_role = (
+        selected_is_real
+        and not selected_is_archived
+        and request.user.is_account_active
+        and not request.user.is_viewer_only
+        and (request.user.is_superadmin or request.user.has_role(Role.ASSIGNMENT_OFFICER))
+    )
+    selected_is_unusable = bool(
+        selected_is_real
+        and (
+            (selected_db_asset.condition or "").strip().lower() in UNUSABLE_CONDITIONS
+            or selected_db_asset.status == "unusable"
+        )
+    )
+    selected_can_checkout_checkin = selected_has_custody_role and (
+        selected_is_checked_out
+        or (
+            asset_has_active_qr_label(selected_db_asset)
+            and not selected_is_unusable
+            and selected_db_asset.status == "available"
+        )
+    )
+    selected_can_verify = (
+        selected_is_real
+        and not selected_is_archived
+        and request.user.is_account_active
+        and not request.user.is_viewer_only
+        and (request.user.is_superadmin or request.user.has_role(Role.INVENTORY_MANAGER))
+    )
+    selected_can_report_problem = (
+        selected_is_real
+        and not selected_is_archived
+        and request.user.is_active
+        and not request.user.is_viewer_only
+        and (
+            request.user.is_superadmin
+            or request.user.has_role(Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER)
+        )
     )
     filter_values = {
         "status": status, "q": query, "sort": sort,
@@ -321,8 +373,12 @@ def inventory(request):
         + [(value, text) for value, text in CONDITIONS if value],
         assets=rows, total=total, shown=len(rows),
         selected_asset=selected_asset,
+        selected_can_edit=selected_can_edit,
+        selected_can_checkout_checkin=selected_can_checkout_checkin,
+        selected_can_verify=selected_can_verify,
+        selected_can_report_problem=selected_can_report_problem,
         filter_query=filter_query,
-        can_add=can_edit_asset(request),
+        can_add=user_can_add,
         next_page=page + 1 if len(rows) < total and page < MAX_PAGE else None,
     )
     partial = request.headers.get('HX-Request') and not request.headers.get('HX-History-Restore-Request')

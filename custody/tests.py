@@ -537,3 +537,33 @@ class CustodianPhotoTests(TestCase):
                 self.client.get(reverse("custody:custodian_edit", args=[holder.pk])).status_code,
                 403,
             )
+
+    def test_custodian_desktop_panel_close_and_inline_form_hooks_respect_rbac(self):
+        holder = Holder.objects.create(
+            first_name="Panel",
+            last_name="Holder",
+            email="panel-holder@example.com",
+            contact_number="09170003333",
+            ministry="Media",
+        )
+        list_url = reverse("custody:custodian")
+
+        # Assignment Officer: Close + Add/Edit hooks + desktop_panel.js
+        self.client.force_login(self.officer)
+        ao_resp = self.client.get(list_url, {"selected": holder.pk})
+        self.assertEqual(ao_resp.status_code, 200)
+        self.assertContains(ao_resp, 'data-desktop-workspace="custodian"')
+        self.assertContains(ao_resp, 'data-panel-close')
+        self.assertContains(ao_resp, 'desktop_panel.js?v=2')
+        self.assertContains(ao_resp, 'data-panel-title="Add custodian"')
+        self.assertContains(ao_resp, 'data-panel-title="Edit custodian"')
+        self.assertContains(ao_resp, 'data-panel-title="Custodian information"')
+
+        # Viewer: Close + View in right panel only, no Add/Edit hooks
+        self.client.force_login(self.viewer)
+        v_resp = self.client.get(list_url, {"selected": holder.pk})
+        self.assertEqual(v_resp.status_code, 200)
+        self.assertContains(v_resp, 'data-panel-close')
+        self.assertEqual(v_resp.content.decode().count('data-panel-title="Custodian information"'), 2)
+        self.assertNotContains(v_resp, 'data-panel-title="Add custodian"')
+        self.assertNotContains(v_resp, 'data-panel-title="Edit custodian"')
