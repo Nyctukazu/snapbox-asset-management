@@ -1,9 +1,11 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.admin_mode import ADMIN_LAST_ACTIVITY, ADMIN_MODE_EXPIRES, ADMIN_MODE_TTL
-from accounts.models import Role, User
+from accounts.models import Role, User, UserSession
 from assets.models import Asset, Category
 from custody.models import Holder
 from integrity.services import log_activity
@@ -179,6 +181,82 @@ class RoleBadgeTests(TestCase):
         self.assertContains(resp, "Not configured")
         for fake in ("Jewel D.", "Ruth E.", "OK · 2:00 AM", "3 of 4"):
             self.assertNotContains(resp, fake)
+
+    def test_admin_dashboard_active_users_tracks_online_sessions_and_dynamic_sparklines(self):
+        super_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN, defaults={"is_admin": True}
+        )
+        super_role.is_admin = True
+        super_role.save(update_fields=["is_admin"])
+        self.user.roles.add(super_role)
+
+        now = timezone.now()
+        online_user = User.objects.create_user(
+            email="online-kpi@example.com",
+            password="test-password",
+            first_name="On",
+            last_name="Line",
+        )
+        stale_user = User.objects.create_user(
+            email="stale-kpi@example.com",
+            password="test-password",
+            first_name="Off",
+            last_name="Line",
+        )
+        User.objects.create_user(
+            email="pending-kpi@example.com",
+            password="test-password",
+            first_name="Pend",
+            last_name="Ing",
+            account_status=User.STATUS_PENDING,
+            is_active=False,
+            email_verified=True,
+        )
+        UserSession.objects.create(
+            user=online_user,
+            session_key="online-session-key-1234567890",
+            session_version=online_user.session_version,
+            expires_at=now + timedelta(hours=1),
+        )
+        stale_session = UserSession.objects.create(
+            user=stale_user,
+            session_key="stale-session-key-12345678901",
+            session_version=stale_user.session_version,
+            expires_at=now + timedelta(hours=1),
+        )
+        UserSession.objects.filter(pk=stale_session.pk).update(
+            last_seen_at=now - timedelta(minutes=20)
+        )
+
+        self.client.force_login(self.user)
+        session = self.client.session
+        session[ADMIN_LAST_ACTIVITY] = now.timestamp()
+        session[ADMIN_MODE_EXPIRES] = (now + ADMIN_MODE_TTL).timestamp()
+        session.save()
+
+        resp = self.client.get(reverse("core:admin_dashboard"))
+        self.assertEqual(resp.status_code, 200)
+
+        kpis = {kpi["key"]: kpi for kpi in resp.context["kpis"]}
+        # online_user + self.user (tracked by presence middleware on this request); stale_user excluded
+        self.assertEqual(kpis["active_users"]["value"], 2)
+        self.assertEqual(kpis["active_users"]["meta"], "Online now · 3 total")
+        self.assertContains(resp, "3 staff accounts")
+
+        # No hardcoded static sparkline SVG files remain
+        for static_svg in (
+            "sparkline-active-users.svg",
+            "sparkline-pending.svg",
+            "sparkline-banned.svg",
+            "sparkline-admin-sessions.svg",
+        ):
+            self.assertNotContains(resp, static_svg)
+        self.assertEqual(resp.content.decode().count("<polyline points="), 4)
+
+        # Banned is 0 -> flat baseline; pending created today -> rises from 21.0 to 3.0
+        self.assertEqual(kpis["banned"]["sparkline_points"], "3,21 45,21")
+        self.assertTrue(kpis["pending_approval"]["sparkline_points"].startswith("3.0,21.0"))
+        self.assertTrue(kpis["pending_approval"]["sparkline_points"].endswith("45.0,3.0"))
 
 
 class NavBadgesTests(TestCase):

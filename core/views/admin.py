@@ -2,13 +2,14 @@ from datetime import datetime, timedelta
 import shutil
 
 from django.conf import settings
-from django.db.models import Count, F, Q
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.shortcuts import render
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.timesince import timesince
 
 from accounts.admin_mode import ADMIN_MODE_EXPIRES
+from accounts.admin_views import ONLINE_WINDOW
 from accounts.decorators import admin_mode_required
 from accounts.models import AdminSession, Role, User, UserSession
 from assets.models import Asset
@@ -48,6 +49,25 @@ def _format_remaining(expires_ts):
     remaining = max(0, int(expires_ts - timezone.now().timestamp()))
     minutes, seconds = divmod(remaining, 60)
     return f"{minutes:02d}:{seconds:02d}"
+
+
+def _sparkline_points(values, *, width=48, height=24, pad=3):
+    """Build normalized SVG polyline points from a sequence of counts."""
+    if not values or max(values) <= 0:
+        y = height - pad
+        return f"{pad},{y} {width - pad},{y}"
+    min_v = min(values)
+    max_v = max(values)
+    step_x = (width - 2 * pad) / max(len(values) - 1, 1)
+    coords = []
+    for idx, val in enumerate(values):
+        x = pad + idx * step_x
+        if max_v == min_v:
+            y = height / 2
+        else:
+            y = (height - pad) - ((val - min_v) / (max_v - min_v)) * (height - 2 * pad)
+        coords.append(f"{x:.1f},{y:.1f}")
+    return " ".join(coords)
 
 
 def _active_admin_session_count(now):
@@ -104,14 +124,36 @@ def dashboard(request):
         ).isoformat()
         timeout_label = _format_remaining(expires_ts)
 
+    local_today = timezone.localdate(now)
+    day_dates = [local_today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    start_7d = timezone.make_aware(
+        datetime.combine(day_dates[0], datetime.min.time()),
+        timezone.get_current_timezone(),
+    )
+
     users_qs = User.objects.all()
-    active_users_qs = users_qs.filter(account_status=User.STATUS_ACTIVE, is_active=True)
-    active_users_total = active_users_qs.count()
-    new_active_7d = active_users_qs.filter(created_at__gte=now - timedelta(days=7)).count()
+    online_sessions_sq = UserSession.objects.filter(
+        user=OuterRef("pk"),
+        session_version=OuterRef("session_version"),
+        expires_at__gt=now,
+        last_seen_at__gte=now - ONLINE_WINDOW,
+    )
+    approved_users_qs = users_qs.filter(
+        account_status=User.STATUS_ACTIVE, is_active=True
+    )
+    approved_users_total = approved_users_qs.count()
+    online_users_count = (
+        approved_users_qs.annotate(is_online=Exists(online_sessions_sq))
+        .filter(is_online=True)
+        .count()
+    )
     pending_qs = users_qs.filter(
         account_status=User.STATUS_PENDING, email_verified=True
     ).order_by("created_at")
-    pending_count = pending_qs.count()
+    pending_created_dates = [
+        timezone.localdate(ts) for ts in pending_qs.values_list("created_at", flat=True)
+    ]
+    pending_count = len(pending_created_dates)
     oldest_pending = pending_qs.first()
     oldest_pending_meta = (
         f"Oldest: {timesince(oldest_pending.created_at, now)}"
@@ -120,6 +162,52 @@ def dashboard(request):
     )
     banned_count = users_qs.filter(account_status=User.STATUS_BANNED).count()
     admin_sessions_count = _active_admin_session_count(now)
+
+    # 7-day series for KPI sparklines (Manila local dates)
+    daily_login_users = {d: set() for d in day_dates}
+    for uid, logged_at in ActivityLog.objects.filter(
+        action="auth.login",
+        logged_at__gte=start_7d,
+        user_id__isnull=False,
+    ).values_list("user_id", "logged_at"):
+        day = timezone.localdate(logged_at)
+        if day in daily_login_users:
+            daily_login_users[day].add(uid)
+    active_users_series = [
+        online_users_count if d == local_today else len(daily_login_users[d])
+        for d in day_dates
+    ]
+
+    pending_series = [
+        sum(1 for created_day in pending_created_dates if created_day <= d)
+        for d in day_dates
+    ]
+
+    daily_bans = {d: 0 for d in day_dates}
+    for logged_at in ActivityLog.objects.filter(
+        action="account.ban",
+        logged_at__gte=start_7d,
+    ).values_list("logged_at", flat=True):
+        day = timezone.localdate(logged_at)
+        if day in daily_bans:
+            daily_bans[day] += 1
+    banned_series = [daily_bans[d] for d in day_dates]
+    if banned_count > 0 and max(banned_series) == 0:
+        banned_series = [banned_count] * len(day_dates)
+
+    daily_admin_sessions = {d: 0 for d in day_dates}
+    for started_at in AdminSession.objects.filter(
+        started_at__gte=start_7d,
+    ).values_list("started_at", flat=True):
+        day = timezone.localdate(started_at)
+        if day in daily_admin_sessions:
+            daily_admin_sessions[day] += 1
+    admin_sessions_series = [
+        max(admin_sessions_count, daily_admin_sessions[d])
+        if d == local_today
+        else daily_admin_sessions[d]
+        for d in day_dates
+    ]
 
     role_counts = {
         role.name: role.active_count
@@ -135,8 +223,8 @@ def dashboard(request):
         {
             "name": name,
             "count": role_counts.get(name, 0),
-            "pct": round(role_counts.get(name, 0) / active_users_total * 100, 2)
-            if active_users_total
+            "pct": round(role_counts.get(name, 0) / approved_users_total * 100, 2)
+            if approved_users_total
             else 0,
             "href": users_url,
         }
@@ -157,7 +245,7 @@ def dashboard(request):
         logged_at__gte=now - timedelta(hours=24),
     ).count()
     dormant_cutoff = now - timedelta(days=60)
-    dormant_count = active_users_qs.filter(
+    dormant_count = approved_users_qs.filter(
         Q(last_login__lt=dormant_cutoff)
         | (Q(last_login__isnull=True) & Q(created_at__lt=dormant_cutoff))
     ).count()
@@ -236,12 +324,6 @@ def dashboard(request):
             }
         )
 
-    local_today = timezone.localdate(now)
-    day_dates = [local_today - timedelta(days=offset) for offset in range(6, -1, -1)]
-    start_7d = timezone.make_aware(
-        datetime.combine(day_dates[0], datetime.min.time()),
-        timezone.get_current_timezone(),
-    )
     login_counts = {d: {"success": 0, "failed": 0} for d in day_dates}
     for action, logged_at in ActivityLog.objects.filter(
         action__in=("auth.login", "auth.login_failed"),
@@ -290,11 +372,11 @@ def dashboard(request):
         "kpis": [
             {
                 "key": "active_users",
-                "value": active_users_total,
+                "value": online_users_count,
                 "label": "Active users",
-                "meta": f"+{new_active_7d} this week",
-                "meta_tone": "pass" if new_active_7d else "muted",
-                "sparkline": "core/img/admin/sparkline-active-users.svg",
+                "meta": f"Online now · {approved_users_total} total",
+                "meta_tone": "pass" if online_users_count else "muted",
+                "sparkline_points": _sparkline_points(active_users_series),
                 "href": f"{users_url}?status=active",
             },
             {
@@ -303,7 +385,7 @@ def dashboard(request):
                 "label": "Pending approval",
                 "meta": oldest_pending_meta,
                 "meta_tone": "warn" if pending_count else "pass",
-                "sparkline": "core/img/admin/sparkline-pending.svg",
+                "sparkline_points": _sparkline_points(pending_series),
                 "href": f"{users_url}?status=pending",
             },
             {
@@ -312,7 +394,7 @@ def dashboard(request):
                 "label": "Banned",
                 "meta": "Blocked accounts" if banned_count else "None banned",
                 "meta_tone": "muted",
-                "sparkline": "core/img/admin/sparkline-banned.svg",
+                "sparkline_points": _sparkline_points(banned_series),
                 "href": f"{users_url}?status=banned",
             },
             {
@@ -321,7 +403,7 @@ def dashboard(request):
                 "label": "Admin sessions",
                 "meta": f"Timeout in {timeout_label}",
                 "meta_tone": "muted",
-                "sparkline": "core/img/admin/sparkline-admin-sessions.svg",
+                "sparkline_points": _sparkline_points(admin_sessions_series),
                 "href": "#",
                 "is_timeout": True,
             },
@@ -392,7 +474,8 @@ def dashboard(request):
             "failed_jobs": "Not configured",
         },
         "staff_roles": {
-            "active_users": active_users_total,
+            "active_users": approved_users_total,
+            "total_accounts": approved_users_total,
             "items": staff_roles,
         },
         "recent_activity": {
