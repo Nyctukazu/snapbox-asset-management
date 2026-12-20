@@ -108,6 +108,40 @@ class ActivityViewTests(TestCase):
         self.assertContains(resp, "Elena Reyes")
         self.assertContains(resp, "1 critical")
 
+    def test_activity_feed_orders_newest_first(self):
+        self.client.force_login(self.user)
+        # Demo fallback mode (no DB ActivityLog rows yet) -> newest demo event first
+        demo_resp = self.client.get(self.url)
+        self.assertEqual(demo_resp.status_code, 200)
+        demo_events = demo_resp.context["events"]
+        self.assertGreater(len(demo_events), 1)
+        self.assertNotEqual(demo_events[0]["id"], "demo-1")
+
+        # Real DB logs -> newest timestamp first
+        tz = timezone.get_current_timezone()
+        earlier = timezone.make_aware(datetime(2026, 12, 10, 9, 0), tz)
+        later = timezone.make_aware(datetime(2026, 12, 10, 14, 30), tz)
+        with patch("integrity.models.timezone.now", return_value=earlier):
+            older_log = log_activity(
+                user=self.user,
+                action="asset.register",
+                entity="asset",
+                entity_id=101,
+                details={"title": "Earlier event"},
+            )
+        with patch("integrity.models.timezone.now", return_value=later):
+            newer_log = log_activity(
+                user=self.user,
+                action="asset.update",
+                entity="asset",
+                entity_id=101,
+                details={"title": "Later event"},
+            )
+        resp = self.client.get(self.url, {"date": "2026-12-10"})
+        self.assertEqual(resp.status_code, 200)
+        ids = [ev["id"] for ev in resp.context["events"]]
+        self.assertEqual(ids[:2], [str(newer_log.pk), str(older_log.pk)])
+
     def test_date_picker_renders_week_and_distance_states(self):
         self.client.force_login(self.user)
         target_date = timezone.localdate() - timedelta(days=1)
@@ -440,7 +474,7 @@ class ActivityViewTests(TestCase):
         import io
         rows = list(csv.reader(io.StringIO(body)))[1:]
         self.assertEqual(len(rows), len(payloads))
-        for row, formula in zip(rows, payloads):
+        for row, formula in zip(rows, reversed(payloads)):
             self.assertTrue(row[3].startswith("'"), f"Expected sanitized actor cell, got {row[3]!r}")
             self.assertEqual(row[6], f"'{formula}")
 

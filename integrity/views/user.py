@@ -217,7 +217,7 @@ def _serialize_real_logs(logs, *, show_contact=False, burst_ids=None):
                     burst_ids.add(item.pk)
 
     events = []
-    for log in reversed(logs):
+    for log in logs:
         details = log.details or {}
         local_dt = timezone.localtime(log.logged_at)
         time_str = local_dt.strftime("%I:%M").lstrip("0") or "12:00"
@@ -607,11 +607,11 @@ def _build_demo_events(selected_date=None, *, show_contact=False):
     target = selected_date or today
     offset = (target - today).days
     if offset == 0:
-        return _demo_today_events(show_contact=show_contact)
+        return list(reversed(_demo_today_events(show_contact=show_contact)))
     if offset == -1:
-        return _demo_prev_day_events(show_contact=show_contact)
+        return list(reversed(_demo_prev_day_events(show_contact=show_contact)))
     if offset == -2:
-        return _demo_two_days_ago_events(show_contact=show_contact)
+        return list(reversed(_demo_two_days_ago_events(show_contact=show_contact)))
     return []
 
 
