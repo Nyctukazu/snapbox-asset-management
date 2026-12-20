@@ -3,9 +3,14 @@
 {% block title %}Offline{% endblock %}
 
 {% block content %}
-  <div style="text-align:center; padding:4rem 1rem;">
-    <h1>You're offline</h1>
-    <p>Reconnect to the internet to see your latest inventory.</p>
-    <button onclick="location.reload()">Try again</button>
+<section class="sb-offline-card" aria-labelledby="offline-title">
+  <span class="sb-network-banner__badge sb-offline-card__badge">Offline</span>
+  <h1 id="offline-title">You're offline</h1>
+  <p>Reconnect to view the latest inventory, or open the QR scanner to queue storage-room scans locally until your connection returns.</p>
+  <div class="sb-offline-card__actions">
+    <button type="button" class="sb-btn-primary" onclick="location.reload()">Try again</button>
+    <button type="button" class="sb-btn-outline" data-open-scanner>Open QR scanner (Offline queue)</button>
   </div>
+  <p class="sb-offline-card__note">Queued scans stay on this device with a unique idempotency key and sync automatically once you are back online. Server-side HMAC and version checks still run on sync.</p>
+</section>
 {% endblock %}

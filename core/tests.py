@@ -325,6 +325,39 @@ class RoleBadgeTests(TestCase):
         self.assertEqual(cards["attention"]["meta"], "1 repair · 1 damaged")
         self.assertEqual(resp.content.decode().count('class="kpi__sparkline"'), 4)
 
+    def test_pwa_service_worker_manifest_and_offline_banner_contract(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        sw_path = Path(settings.BASE_DIR) / "config" / "static" / "js" / "serviceworker.js"
+        sw_src = sw_path.read_text(encoding="utf-8")
+        for required_asset in (
+            "/offline/",
+            "/manifest.json",
+            "/static/operations/js/vendor/zxing-browser.min.js",
+            "/static/operations/js/offline_queue.js",
+            "/static/js/network_status.js",
+        ):
+            self.assertIn(required_asset, sw_src)
+        for excluded_prefix in (
+            "/accounts/admin/",
+            "/core/admin/",
+            "/integrity/admin/",
+            "/operations/scanner/",
+        ):
+            self.assertIn(excluded_prefix, sw_src)
+        self.assertIn('if (req.method !== "GET") return;', sw_src)
+        self.assertIn("CLEAR_PAGE_CACHE", sw_src)
+
+        # /offline/ loads without login and exposes banner + scanner hooks
+        self.client.logout()
+        offline_resp = self.client.get(reverse("offline"))
+        self.assertEqual(offline_resp.status_code, 200)
+        self.assertContains(offline_resp, 'id="sb-network-banner"')
+        self.assertContains(offline_resp, "network_status.js")
+        self.assertContains(offline_resp, "offline_queue.js")
+        self.assertContains(offline_resp, "data-open-scanner")
+
 
 class NavBadgesTests(TestCase):
     def setUp(self):

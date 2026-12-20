@@ -1388,3 +1388,111 @@ class OperationsScannerTests(TestCase):
         self.assertContains(unlinked_resp, '<select name="location">')
         self.assertContains(unlinked_resp, '<option value="Media Booth">Media Booth</option>')
         self.assertContains(unlinked_resp, '<option value="Storage Vault">Storage Vault</option>')
+
+    def test_offline_queue_replay_idempotency_hmac_and_occ_conflict_contract(self):
+        # 1. UI hooks & scripts present in rendered scanner overlay
+        self.client.force_login(self.manager)
+        home_resp = self.client.get(reverse("core:home"))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, 'id="scanner-offline-queue"')
+        self.assertContains(home_resp, 'id="scanner-offline-sync-btn"')
+        self.assertContains(home_resp, "operations/js/offline_queue.js")
+        self.assertContains(home_resp, "operations/js/qr_scanner.js?v=6")
+
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
+        tampered = signed[:-2] + ("00" if signed[-2:] != "00" else "FF")
+
+        # 2. Duplicate Idempotency-Key replay safety (verify JSON endpoint)
+        idem_key = uuid.uuid4()
+        payload = {
+            "mode": "verify",
+            "raw_payload": signed,
+            "expected_version": self.asset.version,
+            "audit_status": "pass",
+            "notes": "Offline storage room audit",
+        }
+        first = self._post_json(self.action_url, payload, idem_key=idem_key)
+        second = self._post_json(self.action_url, payload, idem_key=idem_key)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.headers.get("X-Idempotent-Replay"), "true")
+        self.assertEqual(
+            ActivityLog.objects.filter(action="asset.verify", entity_id=self.asset.pk).count(),
+            1,
+        )
+
+        # 3. HMAC rejection on gated actions during offline replay (verify, check-out, check-in)
+        bad_verify = self._post_json(
+            self.action_url,
+            {"mode": "verify", "raw_payload": "MNL-00001", "audit_status": "pass"},
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(bad_verify.status_code, 403)
+        self.assertEqual(bad_verify.json()["error"], "missing_hmac")
+
+        self.client.force_login(self.officer)
+        for mode in ("check-out", "check-in"):
+            bad_custody = self._post_json(
+                self.action_url,
+                {
+                    "mode": mode,
+                    "raw_payload": tampered,
+                    "holder_id": self.holder.pk,
+                },
+                idem_key=uuid.uuid4(),
+            )
+            self.assertEqual(bad_custody.status_code, 403)
+            self.assertEqual(bad_custody.json()["error"], "invalid_hmac")
+
+        # 4. 409 OCC version conflict on stale replay + manual resolution with fresh key
+        self.client.force_login(self.manager)
+        self.asset.refresh_from_db()
+        stale_version = self.asset.version
+        Asset.objects.filter(pk=self.asset.pk).update(version=stale_version + 2)
+
+        conflict_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "verify",
+                "raw_payload": signed,
+                "expected_version": stale_version,
+                "audit_status": "pass",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(conflict_resp.status_code, 409)
+        self.assertEqual(conflict_resp.json()["error"], "version_conflict")
+        self.assertEqual(conflict_resp.json()["current_version"], stale_version + 2)
+
+        resolved_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "verify",
+                "raw_payload": signed,
+                "expected_version": stale_version + 2,
+                "audit_status": "pass",
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(resolved_resp.status_code, 200)
+
+        # 5. Offline batch replay (no expected_version from offline scan) + HMAC gate + replay safety
+        batch_key = uuid.uuid4()
+        batch_payload = {
+            "mode": "verify",
+            "audit_status": "pass",
+            "items": [{"raw_payload": signed}],
+        }
+        batch_1 = self._post_json(self.batch_url, batch_payload, idem_key=batch_key)
+        batch_2 = self._post_json(self.batch_url, batch_payload, idem_key=batch_key)
+        self.assertEqual(batch_1.status_code, 200)
+        self.assertEqual(batch_2.status_code, 200)
+        self.assertEqual(batch_2.headers.get("X-Idempotent-Replay"), "true")
+
+        bad_batch = self._post_json(
+            self.batch_url,
+            {"mode": "verify", "items": [{"raw_payload": tampered}]},
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(bad_batch.status_code, 403)
+        self.assertIsNone(ActivityLog.verify_chain())

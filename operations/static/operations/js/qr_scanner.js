@@ -41,6 +41,46 @@
   const MAX_CANVAS_DIM = 960;
   const TRY_HARDER_HINT_KEY = 3; // DecodeHintType.TRY_HARDER in @zxing/library
   const BATCH_MODES = new Set(["encode", "check-in", "check-out", "verify"]);
+  const OFFLINE_META_KEY = "snapbox_offline_meta_v1";
+
+  function offlineQueue() {
+    return window.SnapBoxOfflineQueue || null;
+  }
+
+  function timedFetch(url, options, timeoutMs) {
+    const q = offlineQueue();
+    if (q && typeof q.fetchWithTimeout === "function") {
+      return q.fetchWithTimeout(url, options, timeoutMs);
+    }
+    return fetch(url, options);
+  }
+
+  function readOfflineMeta() {
+    try {
+      const raw = window.localStorage.getItem(OFFLINE_META_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeOfflineMeta(patch) {
+    try {
+      const next = { ...readOfflineMeta(), ...patch };
+      window.localStorage.setItem(OFFLINE_META_KEY, JSON.stringify(next));
+    } catch (_) {
+      // Ignore quota errors
+    }
+  }
+
+  function parseDisplayCode(rawPayload) {
+    const q = offlineQueue();
+    if (q && typeof q.parseDisplayCode === "function") {
+      return q.parseDisplayCode(rawPayload);
+    }
+    return String(rawPayload || "").trim().slice(0, 40);
+  }
 
   let zxingLoadPromise = null;
   let codeReader = null;
@@ -673,16 +713,23 @@
     if (!selectEl) return;
     if (!holdersLoaded) {
       try {
-        const resp = await fetch(HOLDERS_URL, {
+        const resp = await timedFetch(HOLDERS_URL, {
           headers: { Accept: "application/json" },
           credentials: "same-origin",
         });
-        if (!resp.ok) return;
-        const data = await resp.json();
-        holdersCache = data.holders || [];
-        holdersLoaded = true;
+        if (resp.ok) {
+          const data = await resp.json();
+          holdersCache = data.holders || [];
+          holdersLoaded = true;
+          writeOfflineMeta({ holders: holdersCache });
+        }
       } catch (_) {
-        return;
+        const cached = readOfflineMeta().holders;
+        if (Array.isArray(cached) && cached.length) {
+          holdersCache = cached;
+        } else {
+          return;
+        }
       }
     }
     const previous = selectEl.value;
@@ -700,16 +747,23 @@
     if (!selectEl) return;
     if (!categoriesLoaded) {
       try {
-        const resp = await fetch(ENCODE_OPTIONS_URL, {
+        const resp = await timedFetch(ENCODE_OPTIONS_URL, {
           headers: { Accept: "application/json" },
           credentials: "same-origin",
         });
-        if (!resp.ok) return;
-        const data = await resp.json();
-        categoriesCache = data.categories || [];
-        categoriesLoaded = true;
+        if (resp.ok) {
+          const data = await resp.json();
+          categoriesCache = data.categories || [];
+          categoriesLoaded = true;
+          writeOfflineMeta({ categories: categoriesCache });
+        }
       } catch (_) {
-        return;
+        const cached = readOfflineMeta().categories;
+        if (Array.isArray(cached) && cached.length) {
+          categoriesCache = cached;
+        } else {
+          return;
+        }
       }
     }
     const previous = selectEl.value;
@@ -759,10 +813,158 @@
     versionInput.value = (selectedOpt && selectedOpt.dataset && selectedOpt.dataset.version) || "";
   }
 
+  function escapeHtml(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function showQueuedOfflineCard(mode, code, idemKey, extraMessage) {
+    if (!resultSlot) return;
+    const shortKey = String(idemKey || "").slice(0, 8);
+    resultSlot.innerHTML = `
+      <div class="scanner-feedback scanner-feedback--warning" role="status" aria-live="polite" data-offline-queued>
+        <div class="scanner-feedback__head">
+          <span class="scanner-badge scanner-badge--pending">Queued offline · Pending sync</span>
+          <strong class="scanner-feedback__code">${escapeHtml(code || "Scan")}</strong>
+        </div>
+        <p class="scanner-feedback__message">
+          ${escapeHtml(
+            extraMessage ||
+              `Saved ${mode} locally (key ${shortKey}…). It will replay automatically when you reconnect, with server-side HMAC and version checks.`
+          )}
+        </p>
+        <div class="scanner-feedback__actions">
+          <button type="button" class="scanner-action-btn scanner-action-btn--primary" data-offline-sync-now>Sync now</button>
+          <button type="button" class="scanner-action-btn" data-scanner-resume-scan>Scan next</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function showOfflineSingleCaptureForm(rawPayload, mode) {
+    if (!resultSlot) return;
+    const displayCode = parseDisplayCode(rawPayload);
+    if (mode === "view" || isReadOnly()) {
+      resultSlot.innerHTML = `
+        <div class="scanner-feedback scanner-feedback--warning" role="status" aria-live="polite">
+          <div class="scanner-feedback__head">
+            <span class="scanner-badge scanner-badge--pending">Offline</span>
+            <strong class="scanner-feedback__code">${escapeHtml(displayCode)}</strong>
+          </div>
+          <p class="scanner-feedback__message">Live lookup is unavailable while offline. Reconnect to view current asset details.</p>
+          <div class="scanner-feedback__actions">
+            <button type="button" class="scanner-action-btn scanner-action-btn--primary" data-scanner-reload-retry>Retry</button>
+            <button type="button" class="scanner-action-btn" data-scanner-resume-scan>Scan next</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    let modeFieldsHtml = "";
+    if (mode === "check-out") {
+      modeFieldsHtml = `
+        <label class="scanner-field">
+          <span>Custodian</span>
+          <select name="holder_id" required data-holders-select>
+            <option value="">Select a custodian</option>
+          </select>
+        </label>
+        <label class="scanner-field">
+          <span>Assignment type</span>
+          <select name="assignment_type">
+            <option value="standard" selected>Standard checkout</option>
+            <option value="event">Event / ministry use</option>
+            <option value="long_term">Long-term custody</option>
+          </select>
+        </label>
+      `;
+    } else if (mode === "check-in") {
+      modeFieldsHtml = `
+        <label class="scanner-field">
+          <span>Return condition</span>
+          <select name="return_condition">
+            <option value="good" selected>Good</option>
+            <option value="fair">Fair</option>
+            <option value="needs_repair">Needs repair (mark unusable)</option>
+            <option value="damaged">Damaged (mark unusable)</option>
+          </select>
+        </label>
+      `;
+    } else if (mode === "verify") {
+      modeFieldsHtml = `
+        <label class="scanner-field">
+          <span>Audit result</span>
+          <select name="audit_status">
+            <option value="pass" selected>Pass — asset present &amp; intact</option>
+            <option value="fail">Fail — issue / discrepancy found</option>
+          </select>
+        </label>
+        <label class="scanner-field">
+          <span>Audit notes (optional)</span>
+          <input type="text" name="notes" placeholder="Offline audit note">
+        </label>
+      `;
+    } else if (mode === "encode") {
+      modeFieldsHtml = `
+        <input type="hidden" name="encode_op" value="create">
+        <label class="scanner-field">
+          <span>Asset name</span>
+          <input type="text" name="name" placeholder="e.g. Shure SM58" required>
+        </label>
+        <label class="scanner-field">
+          <span>Brand / Model</span>
+          <input type="text" name="model" placeholder="Optional model">
+        </label>
+        <label class="scanner-field">
+          <span>Category</span>
+          <select name="category_id" required data-categories-select>
+            <option value="">Select category</option>
+          </select>
+        </label>
+      `;
+    }
+
+    resultSlot.innerHTML = `
+      <div class="scanner-feedback scanner-feedback--warning" role="region" aria-label="Queue scan offline">
+        <div class="scanner-feedback__head">
+          <span class="scanner-badge scanner-badge--pending">Offline · Pending sync</span>
+          <strong class="scanner-feedback__code">${escapeHtml(displayCode)}</strong>
+        </div>
+        <p class="scanner-feedback__message">No signal detected. Save this ${escapeHtml(mode)} action locally; the server will validate HMAC signature, role, and version on sync.</p>
+        <form class="scanner-action-form" data-scanner-single-form data-offline-capture="1" data-action-url="${escapeHtml(ACTION_URL)}">
+          <input type="hidden" name="mode" value="${escapeHtml(mode)}">
+          <input type="hidden" name="raw_payload" value="${escapeHtml(rawPayload)}">
+          ${modeFieldsHtml}
+          <div class="scanner-feedback__actions">
+            <button type="submit" class="scanner-action-btn scanner-action-btn--primary">Queue offline for sync</button>
+            <button type="button" class="scanner-action-btn" data-scanner-resume-scan>Cancel</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const holderSelect = resultSlot.querySelector("[data-holders-select]");
+    if (holderSelect) loadHoldersInto(holderSelect);
+    const categorySelect = resultSlot.querySelector("[data-categories-select]");
+    if (categorySelect) loadEncodeCategoriesInto(categorySelect);
+  }
+
   /* ---------- Single-Scan Flow ---------- */
 
   async function resolveForSingle(rawPayload, inputSource) {
     if (!resultSlot) return;
+    const mode = currentMode();
+    if (navigator.onLine === false) {
+      pausedForSingleReview = true;
+      showOfflineSingleCaptureForm(rawPayload, mode);
+      setStatus("Offline — ready to queue scan locally.", "warning", 3200);
+      return;
+    }
+
     inFlightScan = true;
     pausedForSingleReview = true;
     if (viewfinder && viewfinder.dataset.cameraState === "live") {
@@ -773,7 +975,7 @@
     try {
       const formData = new URLSearchParams();
       formData.set("raw_payload", rawPayload);
-      formData.set("mode", currentMode());
+      formData.set("mode", mode);
       formData.set("workflow", "single");
       formData.set("input_source", inputSource || lastInputSource || "qr");
       if (isReadOnly()) {
@@ -789,7 +991,7 @@
         headers["X-Admin-Readonly"] = "true";
       }
 
-      const response = await fetch(RESOLVE_URL, {
+      const response = await timedFetch(RESOLVE_URL, {
         method: "POST",
         headers,
         body: formData.toString(),
@@ -826,9 +1028,8 @@
         setStatus("QR code not accepted.", "error", 3600);
       }
     } catch (_) {
-      setStatus("Network error while validating QR code. Check connection and retry.", "error");
-      pausedForSingleReview = false;
-      if (viewfinder && cameraStream && !isPaused) viewfinder.dataset.cameraState = "live";
+      showOfflineSingleCaptureForm(rawPayload, mode);
+      setStatus("Weak signal / timeout — scan ready to queue offline.", "warning", 3600);
     } finally {
       inFlightScan = false;
     }
@@ -850,12 +1051,51 @@
     const idemKey = form.dataset.pendingIdemKey || generateUuid();
     form.dataset.pendingIdemKey = idemKey;
 
-    const payload = new URLSearchParams(new FormData(form));
+    const formData = new FormData(form);
+    const jsonPayload = {};
+    formData.forEach((value, key) => {
+      jsonPayload[key] = value;
+    });
+    const mode = jsonPayload.mode || currentMode();
+    const rawPayload = jsonPayload.raw_payload || lastDecodedPayload || "";
+    const parsedCode = parseDisplayCode(rawPayload);
+    const expectedVersion = jsonPayload.expected_version
+      ? Number(jsonPayload.expected_version)
+      : null;
+
+    const queueSingleOffline = async (reason) => {
+      const q = offlineQueue();
+      if (!q) {
+        setStatus("Network error while submitting. Tap confirm again to safely retry.", "error");
+        if (submitBtn) submitBtn.disabled = false;
+        return;
+      }
+      await q.enqueue({
+        idempotency_key: idemKey,
+        kind: "single",
+        mode,
+        url: form.dataset.actionUrl || ACTION_URL,
+        raw_payload: rawPayload,
+        parsed_code: parsedCode,
+        expected_version: Number.isFinite(expectedVersion) ? expectedVersion : null,
+        payload: jsonPayload,
+        summary: `${mode} · ${parsedCode}`,
+      });
+      showQueuedOfflineCard(mode, parsedCode, idemKey, reason);
+      setStatus("Queued offline — Pending sync.", "warning", 3600);
+    };
+
+    if (form.dataset.offlineCapture === "1" || navigator.onLine === false) {
+      await queueSingleOffline();
+      return;
+    }
+
+    const payload = new URLSearchParams(formData);
     const url = form.dataset.actionUrl || ACTION_URL;
     setStatus("Submitting action...", "info");
 
     try {
-      const response = await fetch(url, {
+      const response = await timedFetch(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
@@ -866,6 +1106,13 @@
         body: payload.toString(),
         credentials: "same-origin",
       });
+
+      if (response.status >= 500) {
+        await queueSingleOffline(
+          `Server temporarily unavailable (${response.status}). Saved locally with key ${idemKey.slice(0, 8)}… for safe replay.`
+        );
+        return;
+      }
 
       const html = await response.text();
       resultSlot.innerHTML = html;
@@ -891,8 +1138,7 @@
         setStatus("Action could not be completed.", "error");
       }
     } catch (_) {
-      setStatus("Network error while submitting. Tap confirm again to safely retry.", "error");
-      if (submitBtn) submitBtn.disabled = false;
+      await queueSingleOffline();
     }
   }
 
@@ -991,9 +1237,13 @@
 
       const meta = document.createElement("span");
       meta.className = "scanner-batch__item-meta";
-      meta.textContent = item.is_unlinked
-        ? "Ready to create new asset · Verified QR"
-        : item.name + " · " + item.status_display + " · Verified QR";
+      if (item.offline_unverified) {
+        meta.textContent = "Queued offline · Pending server verification";
+      } else {
+        meta.textContent = item.is_unlinked
+          ? "Ready to create new asset · Verified QR"
+          : item.name + " · " + item.status_display + " · Verified QR";
+      }
       info.appendChild(meta);
 
       if (item.conflictMessage) {
@@ -1016,6 +1266,29 @@
     });
   }
 
+  function addOfflineBatchItem(rawPayload, mode) {
+    const code = parseDisplayCode(rawPayload);
+    if (!code) return;
+    if (batchQueue.has(code)) {
+      setStatus(code + " is already in the offline batch queue.", "warning", 2200);
+      return;
+    }
+    if (resultSlot) resultSlot.innerHTML = "";
+    batchQueue.set(code, {
+      raw_payload: rawPayload,
+      unit_number: code,
+      name: mode === "encode" ? "New asset" : "Pending lookup",
+      version: null,
+      status_display: "Pending sync",
+      is_unlinked: mode === "encode",
+      offline_unverified: true,
+      conflictMessage: "",
+    });
+    pendingBatchIdemKey = null;
+    renderBatchQueue();
+    setStatus("Queued " + code + " offline — pending server check on sync.", "warning", 2600);
+  }
+
   async function resolveForBatch(rawPayload, inputSource) {
     const mode = currentMode();
     if (!BATCH_MODES.has(mode)) {
@@ -1025,10 +1298,15 @@
       return;
     }
 
+    if (navigator.onLine === false) {
+      addOfflineBatchItem(rawPayload, mode);
+      return;
+    }
+
     inFlightScan = true;
     setStatus("QR detected — validating...", "info");
     try {
-      const response = await fetch(RESOLVE_URL, {
+      const response = await timedFetch(RESOLVE_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1121,7 +1399,7 @@
       renderBatchQueue();
       setStatus("Added " + asset.unit_number + " (v" + asset.version + ") to batch.", "success", 2000);
     } catch (_) {
-      setStatus("Network error while validating QR code.", "error", 3200);
+      addOfflineBatchItem(rawPayload, mode);
     } finally {
       inFlightScan = false;
     }
@@ -1169,11 +1447,41 @@
     const idemKey = pendingBatchIdemKey || generateUuid();
     pendingBatchIdemKey = idemKey;
 
+    const queueBatchOffline = async (reason) => {
+      const q = offlineQueue();
+      if (!q) {
+        setStatus("Network error while submitting batch. Tap Submit again to safely retry.", "error");
+        return;
+      }
+      const count = batchQueue.size;
+      await q.enqueue({
+        idempotency_key: idemKey,
+        kind: "batch",
+        mode,
+        url: BATCH_URL,
+        raw_payload: "",
+        parsed_code: `${count} items`,
+        expected_version: null,
+        payload,
+        summary: `Batch ${mode} (${count} item${count === 1 ? "" : "s"})`,
+      });
+      batchQueue.clear();
+      pendingBatchIdemKey = null;
+      renderBatchQueue();
+      showQueuedOfflineCard(mode, `${count} items`, idemKey, reason);
+      setStatus("Batch queued offline — Pending sync.", "warning", 3600);
+    };
+
+    if (navigator.onLine === false) {
+      await queueBatchOffline();
+      return;
+    }
+
     if (els.submitBtn) els.submitBtn.disabled = true;
     setStatus("Submitting batch (" + batchQueue.size + ")...", "info");
 
     try {
-      const response = await fetch(BATCH_URL, {
+      const response = await timedFetch(BATCH_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1184,6 +1492,12 @@
         body: JSON.stringify(payload),
         credentials: "same-origin",
       });
+      if (response.status >= 500) {
+        await queueBatchOffline(
+          `Server temporarily unavailable (${response.status}). Batch saved locally (key ${idemKey.slice(0, 8)}…) for safe replay.`
+        );
+        return;
+      }
       const data = await response.json();
 
       if (response.ok) {
@@ -1230,11 +1544,113 @@
       setStatus(errMsg, "error");
       showRejectionCard("Batch Blocked", errMsg);
     } catch (_) {
-      setStatus("Network error while submitting batch. Tap Submit again to safely retry.", "error");
+      await queueBatchOffline();
     } finally {
       if (els.submitBtn) els.submitBtn.disabled = batchQueue.size === 0;
     }
   }
+
+  /* ---------- Persistent Offline Queue Rendering ---------- */
+
+  function renderOfflineQueue(items) {
+    const section = batchSlot && batchSlot.querySelector("#scanner-offline-queue");
+    const countEl = batchSlot && batchSlot.querySelector("#scanner-offline-count");
+    const listEl = batchSlot && batchSlot.querySelector("#scanner-offline-list");
+    const syncBtn = batchSlot && batchSlot.querySelector("#scanner-offline-sync-btn");
+    if (!section || !listEl) return;
+
+    const rows = Array.isArray(items) ? items : [];
+    section.hidden = rows.length === 0;
+    if (countEl) {
+      const pending = rows.filter((i) => i.status === "pending").length;
+      const conflicts = rows.filter((i) => i.status === "conflict").length;
+      const rejected = rows.filter((i) => i.status === "rejected").length;
+      const parts = [];
+      if (pending) parts.push(`${pending} pending sync`);
+      if (conflicts) parts.push(`${conflicts} conflict (409)`);
+      if (rejected) parts.push(`${rejected} rejected`);
+      countEl.textContent = parts.join(" · ") || "0 items waiting to sync";
+    }
+    if (syncBtn) {
+      syncBtn.disabled =
+        navigator.onLine === false || !rows.some((i) => i.status === "pending");
+    }
+
+    listEl.innerHTML = "";
+    rows.forEach((item) => {
+      const li = document.createElement("li");
+      li.className =
+        "scanner-offline-item" +
+        (item.status === "conflict"
+          ? " scanner-offline-item--conflict"
+          : item.status === "rejected"
+          ? " scanner-offline-item--rejected"
+          : "");
+
+      const head = document.createElement("div");
+      head.className = "scanner-offline-item__head";
+
+      const title = document.createElement("strong");
+      title.textContent = item.summary || `${item.mode} · ${item.parsed_code}`;
+      head.appendChild(title);
+
+      const badge = document.createElement("span");
+      if (item.status === "conflict") {
+        badge.className = "scanner-badge scanner-badge--conflict";
+        badge.textContent = "Conflict (409)";
+      } else if (item.status === "rejected") {
+        badge.className = "scanner-badge scanner-badge--error";
+        badge.textContent = `Rejected (${item.status_code || 400})`;
+      } else {
+        badge.className = "scanner-badge scanner-badge--pending";
+        badge.textContent = "Pending sync";
+      }
+      head.appendChild(badge);
+      li.appendChild(head);
+
+      const meta = document.createElement("p");
+      meta.className = "scanner-offline-item__meta";
+      const timeLabel = item.created_at
+        ? new Date(item.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        : "";
+      meta.textContent = `Mode: ${item.mode} · Key: ${String(item.idempotency_key || "").slice(0, 8)}…${timeLabel ? " · " + timeLabel : ""}`;
+      li.appendChild(meta);
+
+      if (item.error_message) {
+        const err = document.createElement("p");
+        err.className = "scanner-offline-item__error";
+        err.textContent = item.error_message;
+        li.appendChild(err);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "scanner-offline-item__actions";
+      if (item.status === "conflict") {
+        const details = item.conflict_details || {};
+        const retryBtnEl = document.createElement("button");
+        retryBtnEl.type = "button";
+        retryBtnEl.className = "scanner-action-btn scanner-action-btn--primary";
+        retryBtnEl.dataset.offlineResolve = item.idempotency_key;
+        retryBtnEl.textContent = details.current_version
+          ? `Use v${details.current_version} & retry`
+          : "Review & retry";
+        actions.appendChild(retryBtnEl);
+      }
+      const removeBtnEl = document.createElement("button");
+      removeBtnEl.type = "button";
+      removeBtnEl.className = "scanner-batch__remove";
+      removeBtnEl.dataset.offlineRemove = item.idempotency_key;
+      removeBtnEl.textContent = item.status === "rejected" ? "Dismiss" : "Discard";
+      actions.appendChild(removeBtnEl);
+      li.appendChild(actions);
+
+      listEl.appendChild(li);
+    });
+  }
+
+  window.addEventListener("snapbox:queue-changed", (event) => {
+    renderOfflineQueue(event && event.detail ? event.detail.items : []);
+  });
 
   /* ---------- Workflow & Mode Sync ---------- */
 
@@ -1440,6 +1856,44 @@
 
     if (target.closest("#scanner-batch-submit")) {
       submitBatch();
+      return;
+    }
+
+    if (target.closest("#scanner-offline-sync-btn, [data-offline-sync-now]")) {
+      const q = offlineQueue();
+      if (q) {
+        setStatus("Syncing queued actions...", "info");
+        q.replayAll({ force: true }).then((result) => {
+          if (result.authRequired) {
+            setStatus("Sign in required before queued scans can sync.", "warning", 4000);
+          } else if (result.conflicts > 0) {
+            setStatus(`${result.conflicts} conflict(s) (409) need manual review below.`, "warning", 4000);
+          } else if (result.rejected > 0) {
+            setStatus(`${result.rejected} queued item(s) rejected by server checks.`, "error", 4000);
+          } else if (result.synced > 0) {
+            setStatus(`Synced ${result.synced} queued action(s). Refreshing...`, "success");
+            window.setTimeout(() => window.location.reload(), 650);
+          }
+        });
+      }
+      return;
+    }
+
+    const offlineResolveBtn = target.closest("[data-offline-resolve]");
+    if (offlineResolveBtn) {
+      const q = offlineQueue();
+      if (q) {
+        q.resolveConflictAndRetry(offlineResolveBtn.dataset.offlineResolve);
+      }
+      return;
+    }
+
+    const offlineRemoveBtn = target.closest("[data-offline-remove]");
+    if (offlineRemoveBtn) {
+      const q = offlineQueue();
+      if (q) {
+        q.remove(offlineRemoveBtn.dataset.offlineRemove);
+      }
     }
   });
 

@@ -133,3 +133,18 @@ Check in, Check out, and Verify/Audit.
     </button>
   </div>
 </section>
+
+<section class="scanner-offline-queue" id="scanner-offline-queue" aria-label="Offline sync queue" hidden>
+  <header class="scanner-offline-queue__header">
+    <div>
+      <h3 class="scanner-offline-queue__title">Offline sync queue</h3>
+      <p class="scanner-offline-queue__subtitle" id="scanner-offline-count" role="status" aria-live="polite">
+        0 items waiting to sync
+      </p>
+    </div>
+    <button type="button" class="scanner-control-btn scanner-control-btn--accent" id="scanner-offline-sync-btn">
+      Sync now
+    </button>
+  </header>
+  <ul class="scanner-batch__list" id="scanner-offline-list" aria-label="Queued offline actions"></ul>
+</section>

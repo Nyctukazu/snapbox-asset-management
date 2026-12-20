@@ -1,14 +1,30 @@
-const CACHE = "snapbox-v8";
+/* SnapBox Service Worker: offline app shell, @zxing/browser precache, and safe read-only page caching.
+   NEVER caches Admin Mode pages, auth endpoints, CSV/PDF exports, or non-GET mutations. */
+
+const SHELL_CACHE = "snapbox-shell-v9";
+const PAGE_CACHE = "snapbox-pages-v9";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE = [
   OFFLINE_URL,
+  "/manifest.json",
   "/static/css/tokens.css",
+  "/static/css/role-tags.css",
   "/static/css/base.css",
   "/static/css/shell.css",
   "/static/css/nav.css",
+  "/static/css/photo_picker.css",
+  "/static/css/scanner.css",
+  "/static/css/desktop_panel.css",
+  "/static/operations/css/scanner_operations.css",
   "/static/js/htmx.min.js",
   "/static/js/nav.js",
+  "/static/js/photo_picker.js",
+  "/static/js/scanner.js",
+  "/static/js/network_status.js",
+  "/static/operations/js/offline_queue.js",
+  "/static/operations/js/qr_scanner.js",
+  "/static/operations/js/vendor/zxing-browser.min.js",
   "/static/img/icon-192.png",
   "/static/img/menu/profile.svg",
   "/static/img/menu/security-shackle.svg",
@@ -23,42 +39,163 @@ const PRECACHE = [
   "/static/img/menu/admin.svg",
 ];
 
+const NO_CACHE_PREFIXES = [
+  "/admin/",
+  "/accounts/admin/",
+  "/core/admin/",
+  "/integrity/admin/",
+  "/accounts/login/",
+  "/accounts/logout/",
+  "/accounts/register/",
+  "/accounts/password-reset/",
+  "/accounts/security/",
+  "/accounts/verify/",
+  "/operations/scanner/",
+];
+
+function isSensitiveOrNoCache(url, response) {
+  const path = url.pathname;
+  if (NO_CACHE_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+    return true;
+  }
+  if (url.searchParams.get("export") === "csv" || path.includes("/labels/pdf")) {
+    return true;
+  }
+  if (response) {
+    if (
+      response.status !== 200 ||
+      response.redirected ||
+      response.type === "opaqueredirect"
+    ) {
+      return true;
+    }
+    const cacheControl = (response.headers.get("Cache-Control") || "").toLowerCase();
+    if (cacheControl.includes("no-store")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)));
+  event.waitUntil(
+    caches.open(SHELL_CACHE).then((cache) =>
+      Promise.allSettled(
+        PRECACHE.map((url) =>
+          cache.add(new Request(url, { cache: "reload" }))
+        )
+      )
+    )
+  );
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
+  const keep = new Set([SHELL_CACHE, PAGE_CACHE]);
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((key) => !keep.has(key)).map((key) => caches.delete(key)))
     )
   );
   self.clients.claim();
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "CLEAR_PAGE_CACHE") {
+    event.waitUntil(caches.delete(PAGE_CACHE));
+  }
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
+  // Never intercept or cache mutations (POST/PUT/PATCH/DELETE) or cross-origin requests.
   if (req.method !== "GET") return;
 
-  // Pages: try network first, fall back to the offline page
-  if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(() => caches.match(OFFLINE_URL)));
+  let url;
+  try {
+    url = new URL(req.url);
+  } catch (_) {
     return;
   }
+  if (url.origin !== self.location.origin) return;
 
-  // Static files: network-first so JS/CSS updates apply immediately, with offline cache fallback
-  if (new URL(req.url).pathname.startsWith("/static/")) {
+  // App shell static assets & manifest: network-first, cache fallback ignoring ?v=... query string.
+  if (url.pathname.startsWith("/static/") || url.pathname === "/manifest.json") {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
+            caches.open(SHELL_CACHE).then((cache) => cache.put(req, copy));
           }
           return res;
         })
-        .catch(() => caches.match(req))
+        .catch(() => caches.match(req, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  // HTML / HTMX navigation requests: network-first with safe read-only cache fallback.
+  const isHtmx = req.headers.get("HX-Request") === "true";
+  const acceptsHtml = (req.headers.get("Accept") || "").includes("text/html");
+  if (req.mode === "navigate" || isHtmx || acceptsHtml) {
+    if (isSensitiveOrNoCache(url)) {
+      event.respondWith(
+        fetch(req).catch(() => {
+          if (req.mode === "navigate") {
+            return caches.match(OFFLINE_URL);
+          }
+          return new Response(
+            '<div class="sb-offline-fragment" role="status" aria-live="polite"><strong>Offline</strong> — Reconnect to load this view.</div>',
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "X-SnapBox-Offline-Fallback": "true",
+              },
+            }
+          );
+        })
+      );
+      return;
+    }
+
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const contentType = (res.headers.get("Content-Type") || "").toLowerCase();
+          if (res.ok && contentType.includes("text/html") && !isSensitiveOrNoCache(url, res)) {
+            const copy = res.clone();
+            caches.open(PAGE_CACHE).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(async () => {
+          const cachedPage = await caches.match(req);
+          if (cachedPage) {
+            const headers = new Headers(cachedPage.headers);
+            headers.set("X-SnapBox-From-Cache", "true");
+            return new Response(await cachedPage.blob(), {
+              status: cachedPage.status,
+              statusText: cachedPage.statusText,
+              headers,
+            });
+          }
+          if (req.mode === "navigate") {
+            const offlinePage = await caches.match(OFFLINE_URL);
+            if (offlinePage) return offlinePage;
+          }
+          return new Response(
+            '<div class="sb-offline-fragment" role="status" aria-live="polite"><strong>Offline</strong> — This view is not cached yet. Reconnect and try again.</div>',
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "X-SnapBox-Offline-Fallback": "true",
+              },
+            }
+          );
+        })
     );
   }
 });
