@@ -704,6 +704,156 @@ class UserControlTests(TestCase):
         self.assertFalse(regular_user.roles.exists())
         log_activity.assert_not_called()
 
+    @patch("accounts.admin_views.log_activity")
+    def test_scoped_role_group_saves_super_admin_exclusion_and_role_admin_limits(self, log_activity):
+        inv_role, _ = Role.objects.get_or_create(name=Role.INVENTORY_MANAGER)
+        ao_role, _ = Role.objects.get_or_create(name=Role.ASSIGNMENT_OFFICER)
+        role_admin_role, _ = Role.objects.get_or_create(
+            name=Role.ROLE_ADMIN, defaults={"is_admin": True}
+        )
+        role_admin_role.is_admin = True
+        role_admin_role.save(update_fields=["is_admin"])
+        user_admin_role, _ = Role.objects.get_or_create(
+            name=Role.USER_ADMIN, defaults={"is_admin": True}
+        )
+        user_admin_role.is_admin = True
+        user_admin_role.save(update_fields=["is_admin"])
+        super_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN, defaults={"is_admin": True}
+        )
+        super_role.is_admin = True
+        super_role.save(update_fields=["is_admin"])
+
+        super_actor = self._create_user("super-actor@example.com", "Super")
+        super_actor.roles.add(super_role)
+        role_admin_actor = self._create_user("radmin-actor@example.com", "RoleAdmin")
+        role_admin_actor.roles.add(role_admin_role)
+        target = self._create_user("combo@example.com", "Combo")
+        detail_url = reverse("accounts:admin_user_detail", args=[target.pk])
+
+        # Authenticate as Super Admin in Admin Mode
+        self.client.force_login(super_actor)
+        session = self.client.session
+        session[ADMIN_LAST_ACTIVITY] = timezone.now().timestamp()
+        session[ADMIN_MODE_EXPIRES] = (timezone.now() + ADMIN_MODE_TTL).timestamp()
+        session.save()
+
+        # Super Admin sees ONE unified Save changes form covering both groups
+        get_super = self.client.get(detail_url)
+        self.assertEqual(get_super.status_code, 200)
+        self.assertTrue(all(g["can_save"] for g in get_super.context["role_groups"]))
+        self.assertEqual(get_super.content.decode().count("Save changes"), 1)
+        self.assertEqual(get_super.content.decode().count('value="save_roles"'), 1)
+        self.assertContains(get_super, "admin_users.css?v=3")
+        self.assertContains(get_super, "admin_user_roles.js")
+
+        # 1. Unified save: both User roles (IM + AO) + both Admin roles (Role Admin + User Admin)
+        self.client.post(
+            detail_url,
+            {
+                "action": "save_roles",
+                "role_ids": [
+                    str(inv_role.pk),
+                    str(ao_role.pk),
+                    str(role_admin_role.pk),
+                    str(user_admin_role.pk),
+                ],
+            },
+        )
+        self.assertEqual(
+            set(target.roles.values_list("name", flat=True)),
+            {
+                Role.INVENTORY_MANAGER,
+                Role.ASSIGNMENT_OFFICER,
+                Role.ROLE_ADMIN,
+                Role.USER_ADMIN,
+            },
+        )
+
+        # 2. Scoped group saves still preserve the other group
+        self.client.post(
+            detail_url,
+            {
+                "action": "save_roles",
+                "role_group": "user",
+                "role_ids": [str(inv_role.pk)],
+            },
+        )
+        self.assertEqual(
+            set(target.roles.values_list("name", flat=True)),
+            {
+                Role.INVENTORY_MANAGER,
+                Role.ROLE_ADMIN,
+                Role.USER_ADMIN,
+            },
+        )
+
+        # 3. Unified save with Super Admin (even alongside Role Admin & User Admin)
+        #    unsets those two while preserving User roles
+        self.client.post(
+            detail_url,
+            {
+                "action": "save_roles",
+                "role_ids": [
+                    str(inv_role.pk),
+                    str(super_role.pk),
+                    str(role_admin_role.pk),
+                    str(user_admin_role.pk),
+                ],
+            },
+        )
+        self.assertEqual(
+            set(target.roles.values_list("name", flat=True)),
+            {Role.INVENTORY_MANAGER, Role.SUPER_ADMIN},
+        )
+
+        # Prepare a user with User Admin + Inventory Manager for Role Admin test
+        non_super = self._create_user("nonsuper@example.com", "NonSuper")
+        non_super.roles.add(user_admin_role, inv_role)
+        non_super_url = reverse("accounts:admin_user_detail", args=[non_super.pk])
+
+        # Switch to Role Admin in Admin Mode
+        self.client.force_login(role_admin_actor)
+        session = self.client.session
+        session[ADMIN_LAST_ACTIVITY] = timezone.now().timestamp()
+        session[ADMIN_MODE_EXPIRES] = (timezone.now() + ADMIN_MODE_TTL).timestamp()
+        session.save()
+
+        get_radmin = self.client.get(non_super_url)
+        groups_by_key = {g["key"]: g for g in get_radmin.context["role_groups"]}
+        self.assertTrue(groups_by_key["user"]["can_save"])
+        self.assertFalse(groups_by_key["admin"]["can_save"])
+        self.assertEqual(get_radmin.content.decode().count("Save changes"), 1)
+        self.assertContains(get_radmin, "Only a Super Admin can change admin roles.")
+
+        # Role Admin CAN update User roles via the unified form without wiping User Admin
+        ok_resp = self.client.post(
+            non_super_url,
+            {
+                "action": "save_roles",
+                "role_ids": [str(inv_role.pk), str(ao_role.pk)],
+            },
+        )
+        self.assertRedirects(ok_resp, non_super_url)
+        self.assertEqual(
+            set(non_super.roles.values_list("name", flat=True)),
+            {Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER, Role.USER_ADMIN},
+        )
+
+        # Role Admin CANNOT save admin group or grant Role Admin / User Admin / Super Admin
+        for payload in (
+            {"action": "save_roles", "role_group": "admin", "role_ids": []},
+            {"action": "save_roles", "role_group": "user", "role_ids": [str(role_admin_role.pk)]},
+            {"action": "save_roles", "role_ids": [str(user_admin_role.pk)]},
+            {"action": "save_roles", "role_ids": [str(super_role.pk)]},
+        ):
+            denied_resp = self.client.post(non_super_url, payload)
+            self.assertEqual(denied_resp.status_code, 403)
+        self.assertEqual(
+            set(non_super.roles.values_list("name", flat=True)),
+            {Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER, Role.USER_ADMIN},
+        )
+
 
 class DjangoAdminProtectionTests(TestCase):
     def setUp(self):

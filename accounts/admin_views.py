@@ -41,19 +41,21 @@ SORT_OPTIONS = (
     ("oldest", "Oldest first"),
 )
 ONLINE_WINDOW = timedelta(minutes=5)
+USER_ROLE_NAMES = (Role.INVENTORY_MANAGER, Role.ASSIGNMENT_OFFICER)
+ADMIN_ROLE_NAMES = (Role.ROLE_ADMIN, Role.USER_ADMIN, Role.SUPER_ADMIN)
 ROLE_GROUPS = (
-    ("User roles", (
+    ("user", "User roles", (
         (Role.INVENTORY_MANAGER, "Register and edit assets"),
         (Role.ASSIGNMENT_OFFICER, "Check assets out and in"),
     )),
-    ("Admin roles", (
+    ("admin", "Admin roles", (
         (Role.ROLE_ADMIN, "Manage user roles"),
         (Role.USER_ADMIN, "Manage user accounts"),
         (Role.SUPER_ADMIN, "Admin mode only"),
     )),
 )
 MANAGED_ROLE_NAMES = tuple(
-    name for _, roles in ROLE_GROUPS for name, _ in roles
+    name for _, _, roles in ROLE_GROUPS for name, _ in roles
 )
 ACCOUNT_ADMIN_ROLES = (Role.SUPER_ADMIN, Role.USER_ADMIN)
 ROLE_ADMIN_ROLES = (Role.SUPER_ADMIN, Role.ROLE_ADMIN)
@@ -355,24 +357,42 @@ def _role_options(request, account):
         for role in Role.objects.filter(name__in=MANAGED_ROLE_NAMES)
     }
     options = []
-    for group_name, roles in ROLE_GROUPS:
+    for group_key, group_name, roles in ROLE_GROUPS:
+        group_can_save = can_edit_target and (
+            group_key == "user" or request.user.is_superadmin
+        )
         group_options = []
         for role_name, description in roles:
             role = available_roles.get(role_name)
             if role is None:
                 continue
-            can_toggle = can_edit_target
-            if role_name == Role.SUPER_ADMIN and not request.user.is_superadmin:
-                can_toggle = False
             group_options.append(
                 {
                     "role": role,
                     "description": description,
                     "checked": role in assigned,
-                    "can_toggle": can_toggle,
+                    "can_toggle": group_can_save,
                 }
             )
-        options.append({"name": group_name, "roles": group_options})
+        if group_can_save:
+            footnote = "Choose roles and save to apply changes."
+        elif group_key == "admin" and can_edit_target and not request.user.is_superadmin:
+            footnote = "Only a Super Admin can change admin roles."
+        elif account.pk == request.user.pk:
+            footnote = "You cannot change your own account roles here."
+        elif not _can_manage_roles(request.user):
+            footnote = "You need the Role Admin or Super Admin role to change these roles."
+        else:
+            footnote = "These roles cannot be changed for this account."
+        options.append(
+            {
+                "key": group_key,
+                "name": group_name,
+                "roles": group_options,
+                "can_save": group_can_save,
+                "footnote": footnote,
+            }
+        )
     return options
 
 
@@ -391,6 +411,22 @@ def _save_roles(request, account):
         messages.error(request, "Viewer-only accounts cannot be assigned roles.")
         return
 
+    role_group = (request.POST.get("role_group") or "").strip()
+    if role_group not in ("", "user", "admin"):
+        messages.error(request, "Invalid role group. No changes were saved.")
+        return
+
+    if not request.user.is_superadmin:
+        if role_group == "admin":
+            raise PermissionDenied("Only a Super Admin can manage admin roles.")
+        editable_role_names = USER_ROLE_NAMES
+    elif role_group == "user":
+        editable_role_names = USER_ROLE_NAMES
+    elif role_group == "admin":
+        editable_role_names = ADMIN_ROLE_NAMES
+    else:
+        editable_role_names = MANAGED_ROLE_NAMES
+
     try:
         submitted_ids = [int(role_id) for role_id in request.POST.getlist("role_ids")]
     except ValueError:
@@ -403,22 +439,31 @@ def _save_roles(request, account):
         messages.error(request, "The selected roles are invalid. No changes were saved.")
         return
 
+    if not request.user.is_superadmin and any(
+        role.name in ADMIN_ROLE_NAMES for role in selected_roles
+    ):
+        raise PermissionDenied(
+            "Role Admins can only assign Inventory Manager and Assignment Officer roles."
+        )
+    if role_group in ("user", "admin") and any(
+        role.name not in editable_role_names for role in selected_roles
+    ):
+        messages.error(
+            request,
+            "The selected roles do not match this role group. No changes were saved.",
+        )
+        return
+
     current_roles = list(
         account.roles.filter(name__in=MANAGED_ROLE_NAMES)
     )
-    if not request.user.is_superadmin and any(
-        role.name == Role.SUPER_ADMIN and role not in current_roles
-        for role in selected_roles
-    ):
-        raise PermissionDenied("Only a Super Admin can assign the Super Admin role.")
-    desired_roles = {role.pk: role for role in selected_roles}
-    if not request.user.is_superadmin:
-        current_super_admin = next(
-            (role for role in current_roles if role.name == Role.SUPER_ADMIN),
-            None,
-        )
-        if current_super_admin:
-            desired_roles[current_super_admin.pk] = current_super_admin
+    preserved_roles = {
+        role.pk: role
+        for role in current_roles
+        if role.name not in editable_role_names
+    }
+    updated_scope_roles = {role.pk: role for role in selected_roles}
+    desired_roles = {**preserved_roles, **updated_scope_roles}
 
     if any(role.name == Role.SUPER_ADMIN for role in desired_roles.values()):
         desired_roles = {

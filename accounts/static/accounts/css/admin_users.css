@@ -657,7 +657,22 @@ body {
 
 .admin-user-roles-form {
   display: grid;
+  gap: 16px;
+}
+
+.admin-user-role-list {
+  display: grid;
   gap: 0;
+}
+
+.admin-user-roles-footer {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-user-roles-footer .admin-users-button--save,
+.admin-user-roles-footer .admin-user-card-detail__footnote {
+  margin-top: 0;
 }
 
 .admin-user-role-row {

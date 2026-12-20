@@ -4,7 +4,7 @@
 {% block title %}{{ account.full_name|default:account.email }}{% endblock %}
 {% block body_class %}has-shell has-shell--admin admin-user-shell{% endblock %}
 {% block page_css %}
-  <link rel="stylesheet" href="{% static 'accounts/css/admin_users.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'accounts/css/admin_users.css' %}?v=3">
 {% endblock %}
 {% block menu_drawer %}{% endblock %}
 
@@ -76,39 +76,50 @@
   {% else %}
     <div class="admin-user-detail__grid">
       <div class="admin-user-detail__primary">
-        {% for group in role_groups %}
-          <section class="admin-user-card-detail" aria-labelledby="role-group-{{ forloop.counter }}">
-            <h2 id="role-group-{{ forloop.counter }}">{{ group.name }}</h2>
-            <p class="admin-user-card-detail__intro">The user will be signed out if roles are changed.</p>
-            <form method="post" class="admin-user-roles-form">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="save_roles">
-              {% for option in group.roles %}
-                <div class="admin-user-role-row">
-                  <span>
-                    <strong>{{ option.role.name }}</strong>
-                    <small>{{ option.description }}</small>
-                  </span>
-                  <label class="admin-user-switch">
-                    <span class="sr-only">{{ option.role.name }}</span>
-                    <input type="checkbox" name="role_ids" value="{{ option.role.pk }}"
-                           {% if option.checked %}checked{% endif %}
-                           {% if not option.can_toggle %}disabled{% endif %}>
-                    <i aria-hidden="true"></i>
-                  </label>
-                </div>
-              {% endfor %}
+        <form method="post" class="admin-user-roles-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="save_roles">
+          {% for group in role_groups %}
+            <section class="admin-user-card-detail" aria-labelledby="role-group-{{ forloop.counter }}">
+              <h2 id="role-group-{{ forloop.counter }}">{{ group.name }}</h2>
+              <p class="admin-user-card-detail__intro">
+                {% if group.key == "admin" and not group.can_save and can_edit_roles %}
+                  Only a Super Admin can change admin roles.
+                {% else %}
+                  The user will be signed out if roles are changed.
+                {% endif %}
+              </p>
+              <div class="admin-user-role-list">
+                {% for option in group.roles %}
+                  <div class="admin-user-role-row">
+                    <span>
+                      <strong>{{ option.role.name }}</strong>
+                      <small>{{ option.description }}</small>
+                    </span>
+                    <label class="admin-user-switch">
+                      <span class="sr-only">{{ option.role.name }}</span>
+                      <input type="checkbox" name="role_ids" value="{{ option.role.pk }}"
+                             data-role-name="{{ option.role.name }}"
+                             {% if option.checked %}checked{% endif %}
+                             {% if not option.can_toggle %}disabled{% endif %}>
+                      <i aria-hidden="true"></i>
+                    </label>
+                  </div>
+                {% endfor %}
+              </div>
               {% if group.name == "Admin roles" %}
                 <p class="admin-user-role-note">
                   {% include "core/partials/icon.html" with name="info" size=18 %}
                   Super Admin can't be active with Role Admin or User Admin. Turning it on switches those off.
                 </p>
               {% endif %}
-              <button class="admin-users-button admin-users-button--save" type="submit"{% if not can_edit_roles %} disabled{% endif %}>Save changes</button>
-            </form>
-            <p class="admin-user-card-detail__footnote">{% if can_edit_roles %}Choose roles and save to apply changes.{% else %}You need the Role Admin role to change these roles.{% endif %}</p>
-          </section>
-        {% endfor %}
+            </section>
+          {% endfor %}
+          <div class="admin-user-roles-footer">
+            <button class="admin-users-button admin-users-button--save" type="submit"{% if not can_edit_roles %} disabled{% endif %}>Save changes</button>
+            <p class="admin-user-card-detail__footnote">{% if can_edit_roles %}Choose roles and save to apply changes.{% elif is_self %}You cannot change your own account roles here.{% elif target_is_protected_admin %}Only a Super Admin can change a Super Admin's roles.{% else %}You need the Role Admin or Super Admin role to change these roles.{% endif %}</p>
+          </div>
+        </form>
       </div>
 
       <div class="admin-user-detail__secondary">
@@ -216,4 +227,5 @@
 
 {% block page_js %}
   <script src="{% static 'accounts/js/auth.js' %}?v=2" defer></script>
+  <script src="{% static 'accounts/js/admin_user_roles.js' %}?v=1" defer></script>
 {% endblock %}
