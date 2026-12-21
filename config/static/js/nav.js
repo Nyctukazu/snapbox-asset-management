@@ -37,7 +37,7 @@
       method: "POST",
       headers: csrfToken ? { "X-CSRFToken": csrfToken } : {},
       credentials: "same-origin",
-    }).catch(() => {});
+    }).catch(() => { });
   }
 
   function closeAllNotifs(exceptWrap = null) {
@@ -162,7 +162,7 @@
           method: "POST",
           headers: csrfToken ? { "X-CSRFToken": csrfToken } : {},
           credentials: "same-origin",
-        }).catch(() => {});
+        }).catch(() => { });
       }
       closeAllNotifs();
       return;
@@ -312,18 +312,21 @@ document.addEventListener("click", (event) => {
   document.addEventListener("htmx:sendError", hideLoader);
   document.addEventListener("htmx:abort", hideLoader);
 
-  // Show only for slow full-page form submissions (>200ms)
-  document.addEventListener("submit", (e) => {
+  // Show only for slow full-page form submissions (>200ms).
+  // Use window bubble phase + microtask so late page scripts calling preventDefault() cancel the loader.
+  window.addEventListener("submit", (e) => {
     if (e.defaultPrevented) return;
     const form = e.target;
     if (!(form instanceof HTMLFormElement)) return;
     if (form.target === "_blank" || form.hasAttribute("data-no-loader")) return;
     if (form.hasAttribute("hx-get") || form.hasAttribute("hx-post")) return;
-    scheduleShow();
+    Promise.resolve().then(() => {
+      if (!e.defaultPrevented) scheduleShow();
+    });
   });
 
-  // Show only for slow same-origin link navigations (>200ms)
-  document.addEventListener("click", (e) => {
+  // Show only for slow same-origin link navigations (>200ms).
+  window.addEventListener("click", (e) => {
     if (
       e.defaultPrevented ||
       e.button !== 0 ||
@@ -357,10 +360,19 @@ document.addEventListener("click", (event) => {
       return;
     }
     if (url.origin !== window.location.origin) return;
+    if (
+      url.pathname === window.location.pathname &&
+      url.search === window.location.search &&
+      url.hash
+    ) {
+      return;
+    }
     if (url.searchParams.get("export") === "csv" || url.pathname.indexOf("/labels/pdf") !== -1) {
       return;
     }
-    scheduleShow();
+    Promise.resolve().then(() => {
+      if (!e.defaultPrevented) scheduleShow();
+    });
   });
 
   // Clear immediately when returning via browser Back/Forward cache
