@@ -37,7 +37,7 @@
       method: "POST",
       headers: csrfToken ? { "X-CSRFToken": csrfToken } : {},
       credentials: "same-origin",
-    }).catch(() => { });
+    }).catch(() => {});
   }
 
   function closeAllNotifs(exceptWrap = null) {
@@ -162,7 +162,7 @@
           method: "POST",
           headers: csrfToken ? { "X-CSRFToken": csrfToken } : {},
           credentials: "same-origin",
-        }).catch(() => { });
+        }).catch(() => {});
       }
       closeAllNotifs();
       return;
