@@ -68,7 +68,7 @@ Speaker,Sound system
 ```
 ```sql
 COPY categories(name, description)
-FROM 'C:/Users/Public/categories.csv' WITH (FORMAT csv, HEADER);   -- COPY 2
+FROM 'C:/Users/Public/data/categories.csv' WITH (FORMAT csv, HEADER);   -- COPY 2
 SELECT name FROM categories;
 ```
 Fails:

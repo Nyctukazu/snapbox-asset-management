@@ -270,7 +270,7 @@ body {
 .sb-network-banner {
   position: sticky;
   top: 0;
-  z-index: 60;
+  z-index: 30;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -340,6 +340,19 @@ body {
   .sb-network-banner__sync {
     min-height: 44px;
     padding: 0 16px;
+  }
+}
+.has-shell--admin .sb-network-banner {
+  top: 72px;
+}
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+  .has-shell--admin .sb-network-banner {
+    top: 56px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .has-topnav .sb-network-banner {
+    top: 80px;
   }
 }
 

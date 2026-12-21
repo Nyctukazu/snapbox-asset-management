@@ -731,7 +731,7 @@ html.menu-sidebar-expanded .nav-menu-btn span {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .desktop-nav + .app-layout {
+  .desktop-nav ~ .app-layout {
     padding-top: 80px;
     min-height: 100dvh;
   }
