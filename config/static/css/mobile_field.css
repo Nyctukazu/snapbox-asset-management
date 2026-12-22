@@ -592,3 +592,47 @@
   text-align: left;
   cursor: pointer;
 }
+
+.field-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 4px;
+}
+
+/* ---------- Subtle 2.5px Top Navigation Progress Bar (replaces blocking splash) ---------- */
+.sb-top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 90;
+  pointer-events: none;
+  overflow: hidden;
+  background: rgba(255, 136, 0, 0.18);
+}
+.sb-top-progress[hidden] {
+  display: none;
+}
+.sb-top-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--accent, #ff8800);
+  transform: translateX(-100%);
+}
+.sb-top-progress.is-active::after {
+  animation: sb-top-progress-slide 0.9s ease-in-out infinite;
+}
+@keyframes sb-top-progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-top-progress.is-active::after {
+    animation: none;
+    width: 100%;
+    transform: none;
+  }
+}

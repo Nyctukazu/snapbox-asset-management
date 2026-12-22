@@ -22,6 +22,8 @@ from . import views
 from .admin import protect_admin_site
 
 urlpatterns = [
+    path("manifest.json", views.manifest_json, name="manifest"),
+    path("serviceworker.js", views.service_worker_js, name="serviceworker"),
     path("", include("core.urls")),
     path("", include("pwa.urls")),
     path("assets/", include("assets.urls")),

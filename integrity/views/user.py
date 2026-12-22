@@ -782,7 +782,10 @@ def activity(request):
             raise PermissionDenied("Only administrators can export the activity log.")
         return _export_activity_csv(_get_activity_context(request))
     context = _get_activity_context(request)
-    if request.headers.get("HX-Request") == "true":
+    if (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") != "sb-page-content"
+    ):
         if request.GET.get("swap_week") == "1":
             return render(request, "integrity/partials/date_and_feed.html", context)
         return render(request, "integrity/partials/activity_feed.html", context)

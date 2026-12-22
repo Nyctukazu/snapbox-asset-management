@@ -282,6 +282,8 @@ document.addEventListener("click", (event) => {
   }
 
   function scheduleShow() {
+    // Lean mobile shell uses a subtle top progress bar instead of a blocking full-screen loader.
+    if (document.documentElement.dataset.clientShell === "mobile") return;
     clearTimers();
     delayTimer = window.setTimeout(() => {
       loader.hidden = false;

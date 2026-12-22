@@ -1,10 +1,22 @@
 from functools import wraps
 
 from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils import timezone
 
 from .admin_mode import ADMIN_LAST_ACTIVITY, get_active_admin_session
+
+
+def _redirect_or_hx(request, url_name: str):
+    target_url = reverse(url_name)
+    if request.headers.get("HX-Request") == "true":
+        resp = HttpResponse(status=204)
+        resp["HX-Redirect"] = target_url
+        resp["Location"] = target_url
+        return resp
+    return redirect(target_url)
 
 
 def admin_mode_required(view):
@@ -12,11 +24,11 @@ def admin_mode_required(view):
     @login_required
     def wrapped(request, *args, **kwargs):
         if not request.user.can_enter_admin_mode:
-            return redirect("core:home")
+            return _redirect_or_hx(request, "core:home")
 
         admin_session = get_active_admin_session(request)
         if admin_session is None:
-            return redirect("accounts:admin_enter")
+            return _redirect_or_hx(request, "accounts:admin_enter")
 
         now_dt = timezone.now()
         request.session[ADMIN_LAST_ACTIVITY] = now_dt.timestamp()

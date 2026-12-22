@@ -384,6 +384,17 @@
 
     const updated = await notifyChange();
     scheduleBackoff(updated);
+    if (synced > 0) {
+      window.dispatchEvent(
+        new CustomEvent("snapbox:data-mutated", {
+          detail: {
+            tags: ["custody", "assets", "lookup", "home", "menu"],
+            source: "offline-replay",
+            refreshActive: true,
+          },
+        })
+      );
+    }
     return {
       synced,
       conflicts,

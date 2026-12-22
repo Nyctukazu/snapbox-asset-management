@@ -1,4 +1,4 @@
-{% load static pwa %}<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en" data-client-shell="{{ client_shell|default:'desktop' }}" {% block html_attrs %}{% endblock %}>
 <head>
   <meta charset="utf-8">
@@ -6,7 +6,7 @@
 
   <title>{% block title %}SnapBox{% endblock %} | SnapBox</title>
 
-  {% progressive_web_app_meta %}
+  {% include "components/pwa_head.html" %}
 
   <script>
     try {
@@ -37,7 +37,8 @@
   {% if not is_mobile_shell %}
     <link rel="stylesheet" href="{% static 'css/nav_panels.css' %}?v=2">
   {% else %}
-    <link rel="stylesheet" href="{% static 'css/mobile_field.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/mobile_field.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/skeleton.css' %}?v=1">
   {% endif %}
   {% block photo_picker_css %}{% if not is_mobile_shell %}<link rel="stylesheet" href="{% static 'css/photo_picker.css' %}?v=3">{% endif %}{% endblock %}
   <link rel="stylesheet" href="{% static 'css/scanner.css' %}?v=3">
@@ -47,6 +48,9 @@
 
 {# CHANGED: has-topnav is now the default #}
 <body class="{% block body_class %}has-topnav{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  {% if is_mobile_shell %}
+    <div class="sb-top-progress" id="sb-top-progress" aria-hidden="true" hidden></div>
+  {% endif %}
   <div class="sb-loader" id="sb-loader" role="status" aria-live="polite" aria-label="Loading SnapBox" hidden>
     <div class="sb-loader__card">
       <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" class="sb-loader__logo" width="72" height="72" decoding="async">
@@ -78,7 +82,9 @@
         <button type="button" class="sb-network-banner__sync" id="sb-network-sync-btn" hidden>Sync now</button>
       </div>
       {% block shell_notice %}{% endblock %}
-      {% block content %}{% endblock %}
+      <div id="sb-page-content" class="sb-skeleton-host">
+        {% block content %}{% endblock %}
+      </div>
     </main>
   </div>
 
@@ -87,18 +93,25 @@
     {% include "components/bottom_nav.html" %}
   {% endblock %}
   {% include "components/scanner_overlay.html" %}
+  {% if is_mobile_shell %}
+    {% include "components/mobile_skeletons.html" %}
+  {% endif %}
   {% block photo_picker_modal %}{% if not is_mobile_shell %}{% include "components/photo_capture_modal.html" %}{% endif %}{% endblock %}
 
   {% block footer %}{% endblock %}
 
   {# Self-hosted so it still loads from the offline cache #}
   <script src="{% static 'js/htmx.min.js' %}"></script>
-  <script src="{% static 'js/nav.js' %}?v=4"></script>
+  <script src="{% static 'js/nav.js' %}?v=5"></script>
+  {% if is_mobile_shell %}
+    <script src="{% static 'js/fragment_cache.js' %}?v=1" defer></script>
+    <script src="{% static 'js/mobile_nav.js' %}?v=4" defer></script>
+  {% endif %}
   {% block photo_picker_js %}{% if not is_mobile_shell %}<script src="{% static 'js/photo_picker.js' %}?v=3" defer></script>{% endif %}{% endblock %}
   <script src="{% static 'js/scanner.js' %}?v=4"></script>
   <script src="{% static 'js/network_status.js' %}?v=2" defer></script>
-  <script src="{% static 'operations/js/offline_queue.js' %}?v=1" defer></script>
-  <script src="{% static 'operations/js/qr_scanner.js' %}?v=8" defer></script>
+  <script src="{% static 'operations/js/offline_queue.js' %}?v=2" defer></script>
+  <script src="{% static 'operations/js/qr_scanner.js' %}?v=10" defer></script>
   {% block page_js %}{% endblock %}
 </body>
 </html>

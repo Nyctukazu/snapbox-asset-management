@@ -1017,6 +1017,9 @@
     if (viewfinder && viewfinder.dataset.cameraState === "live") {
       viewfinder.dataset.cameraState = "paused";
     }
+    if (window.SnapBoxSkeleton && typeof window.SnapBoxSkeleton.schedule === "function") {
+      window.SnapBoxSkeleton.schedule(resultSlot, "scan-card", { inline: true });
+    }
     setStatus("QR detected — validating...", "info");
 
     try {
@@ -1046,6 +1049,9 @@
       });
 
       const html = await response.text();
+      if (window.SnapBoxSkeleton && typeof window.SnapBoxSkeleton.clear === "function") {
+        window.SnapBoxSkeleton.clear(resultSlot);
+      }
       resultSlot.innerHTML = html;
       if (window.htmx && typeof window.htmx.process === "function") {
         window.htmx.process(resultSlot);
@@ -1075,9 +1081,15 @@
         setStatus("QR code not accepted.", "error", 3600);
       }
     } catch (_) {
+      if (window.SnapBoxSkeleton && typeof window.SnapBoxSkeleton.clear === "function") {
+        window.SnapBoxSkeleton.clear(resultSlot);
+      }
       showOfflineSingleCaptureForm(rawPayload, mode);
       setStatus("Weak signal / timeout — scan ready to queue offline.", "warning", 3600);
     } finally {
+      if (window.SnapBoxSkeleton && typeof window.SnapBoxSkeleton.clear === "function") {
+        window.SnapBoxSkeleton.clear(resultSlot);
+      }
       inFlightScan = false;
       // Release camera hardware while the user reviews or fills the single-scan card.
       if (pausedForSingleReview && cameraStream) {
@@ -1168,6 +1180,9 @@
       }
 
       const html = await response.text();
+      if (window.SnapBoxSkeleton && typeof window.SnapBoxSkeleton.clear === "function") {
+        window.SnapBoxSkeleton.clear(resultSlot);
+      }
       resultSlot.innerHTML = html;
       if (window.htmx && typeof window.htmx.process === "function") {
         window.htmx.process(resultSlot);
@@ -1180,6 +1195,11 @@
             ? "Action already recorded — refreshing page..."
             : "Action recorded — refreshing page...",
           "success"
+        );
+        window.dispatchEvent(
+          new CustomEvent("snapbox:data-mutated", {
+            detail: { tags: ["custody", "assets", "lookup", "home", "menu"], refreshActive: false },
+          })
         );
         teardownCamera();
         window.setTimeout(() => window.location.reload(), 650);
@@ -1577,6 +1597,11 @@
             (replayed ? " (Replayed)" : "") +
             " Refreshing page...",
           "success"
+        );
+        window.dispatchEvent(
+          new CustomEvent("snapbox:data-mutated", {
+            detail: { tags: ["custody", "assets", "lookup", "home", "menu"], refreshActive: false },
+          })
         );
         teardownCamera();
         window.setTimeout(() => window.location.reload(), 650);

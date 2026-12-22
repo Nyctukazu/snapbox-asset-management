@@ -15,6 +15,14 @@ from core.shell import (
 )
 
 
+_READ_ONLY_POST_PATHS = frozenset(
+    {
+        "/operations/scanner/resolve/",
+        "/notifications/seen/",
+    }
+)
+
+
 class ClientShellMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -37,8 +45,25 @@ class ClientShellMiddleware:
         elif override == "auto":
             response.delete_cookie(SHELL_PREF_COOKIE, samesite="Lax")
 
-        # Rendered HTML differs per shell, so caches must key on the hint inputs.
-        patch_vary_headers(response, ("Cookie", "Sec-CH-UA-Mobile"))
+        # Signal client-side read-fragment cache invalidation on confirmed state-changing writes.
+        if (
+            request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and 200 <= getattr(response, "status_code", 500) < 400
+            and request.path not in _READ_ONLY_POST_PATHS
+        ):
+            response["X-SnapBox-Mutated"] = "1"
+            if request.headers.get("HX-Request") == "true":
+                existing_trigger = (response.get("HX-Trigger") or "").strip()
+                if not existing_trigger:
+                    response["HX-Trigger"] = "snapbox:data-mutated"
+                elif (
+                    not existing_trigger.startswith("{")
+                    and "snapbox:data-mutated" not in existing_trigger
+                ):
+                    response["HX-Trigger"] = f"{existing_trigger}, snapbox:data-mutated"
+
+        # Rendered HTML differs per shell and HTMX partial target, so caches must vary on them.
+        patch_vary_headers(response, ("Cookie", "Sec-CH-UA-Mobile", "HX-Request", "HX-Target"))
         if "Accept-CH" not in response:
             response["Accept-CH"] = "Sec-CH-UA-Mobile"
         return response

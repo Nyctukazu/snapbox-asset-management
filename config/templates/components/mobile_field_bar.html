@@ -1,6 +1,13 @@
 {% load static %}
 <header class="mobile-field-bar" aria-label="Field navigation">
-  <a href="{% url 'core:home' %}" class="mobile-field-bar__brand">
+  <a href="{% url 'core:home' %}"
+     hx-get="{% url 'core:home' %}"
+     hx-target="#sb-page-content"
+     hx-swap="innerHTML show:window:top"
+     hx-push-url="true"
+     hx-sync="#sb-page-content:abort"
+     data-skeleton-kind="field"
+     class="mobile-field-bar__brand">
     <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" width="28" height="28" decoding="async">
     <span>SnapBOX</span>
   </a>

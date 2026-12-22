@@ -1,10 +1,12 @@
-<div class="field-list" id="mobile-admin-alert-list" aria-live="polite">
+{% if not append_only %}<div class="field-list" id="mobile-admin-alert-list" aria-live="polite">{% endif %}
   {% for alert in alerts %}
     <button type="button"
             class="field-alert-item"
             hx-get="{{ alert.detail_url }}"
             hx-target="#mobile-admin-alert-detail"
-            hx-swap="innerHTML">
+            hx-swap="innerHTML"
+            hx-sync="#mobile-admin-alert-detail:abort"
+            data-skeleton-kind="scan-card">
       <div class="field-alert-item__head">
         <strong>{{ alert.title }}</strong>
         <span class="field-badge field-badge--{{ alert.severity_tone }}">{{ alert.severity_label }}</span>
@@ -17,8 +19,22 @@
       </span>
     </button>
   {% empty %}
+    {% if not append_only %}
     <p class="field-empty">
       {% if state == "open" %}No open anomalies right now.{% else %}No anomaly alerts recorded.{% endif %}
     </p>
+    {% endif %}
   {% endfor %}
-</div>
+  {% if has_next %}
+    <div class="field-load-more">
+      <button type="button"
+              class="field-btn field-btn--compact"
+              hx-get="{% url 'integrity:admin_alerts_mobile' %}?state={{ state|urlencode }}&amp;page={{ next_page }}&amp;append=1"
+              hx-target="closest .field-load-more"
+              hx-swap="outerHTML"
+              hx-disabled-elt="this">
+        Load more alerts
+      </button>
+    </div>
+  {% endif %}
+{% if not append_only %}</div>{% endif %}

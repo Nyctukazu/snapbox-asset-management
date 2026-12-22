@@ -94,7 +94,11 @@ def nav_badges_context(request):
 
     resolver_match = getattr(request, "resolver_match", None)
     view_name = getattr(resolver_match, "view_name", "") or ""
-    if view_name == "accounts:admin_session_status":
+    is_htmx_fragment = (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Boosted") != "true"
+    )
+    if view_name == "accounts:admin_session_status" or is_htmx_fragment:
         return {
             "nav_badges": empty_badges,
             "nav_badge_labels": {k: "" for k in empty_badges},
@@ -129,11 +133,22 @@ def nav_badges_context(request):
         cursors.get("custodians") or default_since,
         actions=_CUSTODIAN_BADGE_ACTIONS,
     )
-    menu_count = count_activity_updates_since(
-        cursors.get("menu") or default_since,
-        actions=_MENU_BADGE_ACTIONS,
+    mobile_shell = is_mobile_shell(request)
+    menu_count = (
+        0
+        if mobile_shell
+        else count_activity_updates_since(
+            cursors.get("menu") or default_since,
+            actions=_MENU_BADGE_ACTIONS,
+        )
     )
-    activity_count = count_unreviewed_user_suspicious(user) if can_view_activity(user) else 0
+    # On mobile shell, admin roles see the read-only Alerts tab instead of Activity.
+    skip_user_activity_badge = mobile_shell and user.can_enter_admin_mode
+    activity_count = (
+        count_unreviewed_user_suspicious(user)
+        if (can_view_activity(user) and not skip_user_activity_badge)
+        else 0
+    )
 
     admin_dashboard_count = 0
     admin_users_count = 0
@@ -151,7 +166,7 @@ def nav_badges_context(request):
     # Mobile field shell: admin roles get a read-only alerts badge (presentation only;
     # the alerts view re-checks the admin role server-side).
     field_alerts_count = 0
-    if user.can_enter_admin_mode and is_mobile_shell(request):
+    if user.can_enter_admin_mode and mobile_shell:
         field_alerts_count = (
             admin_activity_count
             if admin_activity_count
@@ -211,6 +226,16 @@ def build_user_notifications(request):
 
 
 def notifications_context(request):
+    is_htmx_fragment = (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Boosted") != "true"
+    )
+    if is_htmx_fragment:
+        return {
+            "notifications": [],
+            "unread_notifications": 0,
+            "can_view_activity": can_view_activity(getattr(request, "user", None)),
+        }
     items = build_user_notifications(request)
     return {
         "notifications": items,
@@ -258,7 +283,15 @@ def menu_context(request):
 def client_shell_context(request):
     """Expose the presentation shell to templates. NEVER use it for authorization."""
     shell = getattr(request, "client_shell", SHELL_DESKTOP)
+    is_htmx_page_swap = (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") == "sb-page-content"
+    )
     return {
         "client_shell": shell,
         "is_mobile_shell": shell == SHELL_MOBILE,
+        "is_htmx_page_swap": is_htmx_page_swap,
+        "app_base_template": (
+            "htmx_fragment_base.html" if is_htmx_page_swap else "base.html"
+        ),
     }

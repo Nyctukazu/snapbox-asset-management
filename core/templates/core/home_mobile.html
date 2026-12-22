@@ -61,7 +61,9 @@
           hx-get="{% url 'operations:field_lookup' %}"
           hx-target="#field-lookup-result"
           hx-swap="innerHTML"
+          hx-sync="this:replace"
           hx-indicator="#field-lookup-spinner"
+          data-skeleton-kind="scan-card"
           role="search">
       <label class="sr-only" for="field-lookup-input">Asset ID</label>
       <input id="field-lookup-input"
@@ -78,18 +80,46 @@
   <section class="field-card" aria-labelledby="field-custody-heading">
     <div class="field-card__head">
       <h2 class="field-card__title" id="field-custody-heading">Custody Status</h2>
-      <a class="field-card__link" href="{% url 'operations:field_custody' %}">Quick view →</a>
+      <a class="field-card__link"
+         href="{% url 'operations:field_custody' %}"
+         hx-get="{% url 'operations:field_custody' %}"
+         hx-target="#sb-page-content"
+         hx-swap="innerHTML show:window:top"
+         hx-push-url="true"
+         hx-sync="#sb-page-content:abort"
+         data-skeleton-kind="custody">Quick view →</a>
     </div>
     <div class="field-stats">
-      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=checked_out">
+      <a class="field-stat"
+         href="{% url 'operations:field_custody' %}?tab=checked_out"
+         hx-get="{% url 'operations:field_custody' %}?tab=checked_out"
+         hx-target="#sb-page-content"
+         hx-swap="innerHTML show:window:top"
+         hx-push-url="true"
+         hx-sync="#sb-page-content:abort"
+         data-skeleton-kind="custody">
         <strong>{{ kpis.checked_out }}</strong>
         <span>Checked out</span>
       </a>
-      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=available">
+      <a class="field-stat"
+         href="{% url 'operations:field_custody' %}?tab=available"
+         hx-get="{% url 'operations:field_custody' %}?tab=available"
+         hx-target="#sb-page-content"
+         hx-swap="innerHTML show:window:top"
+         hx-push-url="true"
+         hx-sync="#sb-page-content:abort"
+         data-skeleton-kind="custody">
         <strong>{{ kpis.available }}</strong>
         <span>Available</span>
       </a>
-      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=attention">
+      <a class="field-stat"
+         href="{% url 'operations:field_custody' %}?tab=attention"
+         hx-get="{% url 'operations:field_custody' %}?tab=attention"
+         hx-target="#sb-page-content"
+         hx-swap="innerHTML show:window:top"
+         hx-push-url="true"
+         hx-sync="#sb-page-content:abort"
+         data-skeleton-kind="custody">
         <strong>{{ kpis.attention }}</strong>
         <span>Attention</span>
       </a>
@@ -125,7 +155,14 @@
         <span class="field-badge field-badge--ok">Clear</span>
       {% endif %}
     </div>
-    <a class="field-btn field-btn--dark" href="{% url 'integrity:admin_alerts_mobile' %}">
+    <a class="field-btn field-btn--dark"
+       href="{% url 'integrity:admin_alerts_mobile' %}"
+       hx-get="{% url 'integrity:admin_alerts_mobile' %}"
+       hx-target="#sb-page-content"
+       hx-swap="innerHTML show:window:top"
+       hx-push-url="true"
+       hx-sync="#sb-page-content:abort"
+       data-skeleton-kind="alerts">
       Review alerts (read-only)
     </a>
     <div class="mobile-desktop-notice" role="note">

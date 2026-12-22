@@ -752,9 +752,19 @@ def field_custody(request):
             )
         ).distinct()
 
+    page_size = 15
+    try:
+        page = max(1, int(request.GET.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
+    offset = (page - 1) * page_size
+    page_rows = list(qs.order_by("unit_number")[offset : offset + page_size + 1])
+    has_next = len(page_rows) > page_size
+    page_rows = page_rows[:page_size]
+
     show_contact = can_view_holder_contact(request.user)
     items = []
-    for asset in qs.order_by("unit_number")[:30]:
+    for asset in page_rows:
         active = asset.active_assignments[0] if asset.active_assignments else None
         items.append(
             _serialize_field_asset(
@@ -764,17 +774,25 @@ def field_custody(request):
             )
         )
 
+    append_only = request.GET.get("append") == "1"
     ctx = {
         "active_nav": "field_custody",
         "tab": tab,
         "query": q,
         "items": items,
+        "page": page,
+        "has_next": has_next,
+        "next_page": page + 1 if has_next else None,
+        "append_only": append_only,
         "checked_out_count": checked_out_count,
         "available_count": available_count,
         "attention_count": attention_count,
         "can_checkout_checkin": can_checkout_checkin(request.user),
         "can_verify": can_verify_asset(request.user),
     }
-    if request.headers.get("HX-Request") == "true":
+    if (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") != "sb-page-content"
+    ):
         return render(request, "operations/partials/field_custody_list.html", ctx)
     return render(request, "operations/field_custody.html", ctx)

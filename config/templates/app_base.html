@@ -1,4 +1,4 @@
-{% extends "base.html" %}
-{# Signed-in pages. Header, bottom nav and menu drawer come from base.html. #}
+{% extends app_base_template|default:"base.html" %}
+{# Signed-in pages. Full GET extends base.html; HTMX #sb-page-content swaps extend htmx_fragment_base.html. #}
 
 {% block body_class %}has-shell has-topnav{% endblock %}

@@ -1,8 +1,8 @@
 /* SnapBox Service Worker: offline app shell, @zxing/browser precache, and safe read-only page caching.
    NEVER caches Admin Mode pages, auth endpoints, CSV/PDF exports, or non-GET mutations. */
 
-const SHELL_CACHE = "snapbox-shell-v13";
-const PAGE_CACHE = "snapbox-pages-v13";
+const SHELL_CACHE = "snapbox-shell-v17";
+const PAGE_CACHE = "snapbox-pages-v17";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE = [
@@ -14,12 +14,15 @@ const PRECACHE = [
   "/static/css/shell.css",
   "/static/css/nav.css",
   "/static/css/mobile_field.css",
+  "/static/css/skeleton.css",
   "/static/css/photo_picker.css",
   "/static/css/scanner.css",
   "/static/css/desktop_panel.css",
   "/static/operations/css/scanner_operations.css",
   "/static/js/htmx.min.js",
   "/static/js/nav.js",
+  "/static/js/fragment_cache.js",
+  "/static/js/mobile_nav.js",
   "/static/js/photo_picker.js",
   "/static/js/scanner.js",
   "/static/js/network_status.js",
@@ -120,19 +123,32 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  // Never intercept or cache the Service Worker script itself.
+  if (url.pathname === "/serviceworker.js") return;
 
-  // App shell static assets & manifest: network-first, cache fallback ignoring ?v=... query string.
+  // App shell static assets & manifest: cache-first with background revalidation (SWR)
+  // so mobile navigation never blocks on CSS/JS/font/SVG network round-trips.
   if (url.pathname.startsWith("/static/") || url.pathname === "/manifest.json") {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(SHELL_CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req, { ignoreSearch: true }))
+      caches.match(req).then((cached) => {
+        const networkUpdate = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              const copy = res.clone();
+              caches.open(SHELL_CACHE).then((cache) => cache.put(req, copy));
+            }
+            return res;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          event.waitUntil(networkUpdate);
+          return cached;
+        }
+        return networkUpdate.then(
+          (res) => res || caches.match(req, { ignoreSearch: true })
+        );
+      })
     );
     return;
   }
@@ -166,7 +182,14 @@ self.addEventListener("fetch", (event) => {
       fetch(req)
         .then((res) => {
           const contentType = (res.headers.get("Content-Type") || "").toLowerCase();
-          if (res.ok && contentType.includes("text/html") && !isSensitiveOrNoCache(url, res)) {
+          // Cache only full read-only navigation documents; never mix HTMX partial fragments
+          // into PAGE_CACHE under the same URL key.
+          if (
+            !isHtmx &&
+            res.ok &&
+            contentType.includes("text/html") &&
+            !isSensitiveOrNoCache(url, res)
+          ) {
             const copy = res.clone();
             caches.open(PAGE_CACHE).then((cache) => cache.put(req, copy));
           }

@@ -1,5 +1,7 @@
 <li class="menu-page__row">
-  <a href="{{ href|default:'#' }}" class="menu-page__link">
+  <a href="{{ href|default:'#' }}"
+     class="menu-page__link"
+     {% if hx_get %}hx-get="{{ hx_get }}" hx-target="{{ hx_target|default:'#mobile-menu-subview-slot' }}" hx-swap="innerHTML" hx-sync="#mobile-menu-subview-slot:abort" data-skeleton-kind="menu"{% endif %}>
     <span class="menu-page__icon" aria-hidden="true">
       {% if icon == "profile" or icon == "user" %}
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

@@ -27,19 +27,21 @@
     <a class="mobile-desktop-notice__link" href="{% url 'accounts:admin_enter' %}">Emergency Admin Mode →</a>
   </div>
 
-  <nav class="field-tabs" aria-label="Alert filter">
+  <nav class="field-tabs" aria-label="Alert filter" hx-sync="closest .field-shell:abort">
     <a class="field-tab{% if state == 'open' %} is-active{% endif %}"
        href="{% url 'integrity:admin_alerts_mobile' %}?state=open"
        hx-get="{% url 'integrity:admin_alerts_mobile' %}?state=open"
        hx-target="#mobile-admin-alert-list"
        hx-swap="outerHTML"
-       hx-push-url="true">Open ({{ open_count }})</a>
+       hx-push-url="true"
+       data-skeleton-kind="alerts">Open ({{ open_count }})</a>
     <a class="field-tab{% if state == 'all' %} is-active{% endif %}"
        href="{% url 'integrity:admin_alerts_mobile' %}?state=all"
        hx-get="{% url 'integrity:admin_alerts_mobile' %}?state=all"
        hx-target="#mobile-admin-alert-list"
        hx-swap="outerHTML"
-       hx-push-url="true">All ({{ total_count }})</a>
+       hx-push-url="true"
+       data-skeleton-kind="alerts">All ({{ total_count }})</a>
   </nav>
 
   <div id="mobile-admin-alert-detail" aria-live="polite"></div>

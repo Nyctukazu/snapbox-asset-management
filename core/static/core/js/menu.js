@@ -73,29 +73,63 @@
     }
   }
 
-  function openSubview(targetView) {
-    if (!menuView || !targetView) return;
+  function openSubview(targetOrId) {
+    var currentMenuView = document.getElementById("mainMenuView");
+    var targetView =
+      typeof targetOrId === "string"
+        ? document.getElementById(targetOrId)
+        : targetOrId;
+    if (!currentMenuView || !targetView) return false;
     closeAllSheets();
-    menuView.hidden = true;
-    subviews.forEach(function (view) {
+    currentMenuView.hidden = true;
+    document.querySelectorAll(".subview-page").forEach(function (view) {
       view.hidden = view !== targetView;
     });
+    if (targetView.id === "manageLabelsView") {
+      document.dispatchEvent(new CustomEvent("snapbox:menu-labels-open"));
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
+    return true;
   }
 
   function showMenuView() {
-    if (!menuView) return;
+    var currentMenuView = document.getElementById("mainMenuView");
+    if (!currentMenuView) return;
     closeAllSheets();
-    subviews.forEach(function (view) {
+    var subviewSlot = document.getElementById("mobile-menu-subview-slot");
+    if (subviewSlot) {
+      subviewSlot.innerHTML = "";
+    }
+    document.querySelectorAll(".subview-page").forEach(function (view) {
       view.hidden = true;
     });
-    menuView.hidden = false;
+    currentMenuView.hidden = false;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  document.addEventListener("htmx:afterSwap", function (event) {
+    var target = event.detail && event.detail.target;
+    if (!target || target.id !== "mobile-menu-subview-slot") return;
+    var injected = target.querySelector(".subview-page");
+    var currentMenuView = document.getElementById("mainMenuView");
+    if (injected && currentMenuView) {
+      currentMenuView.hidden = true;
+      injected.hidden = false;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
   document.addEventListener("click", function (event) {
+    if (event.target.closest("[data-back-to-menu]")) {
+      event.preventDefault();
+      showMenuView();
+      return;
+    }
+
     var link = event.target.closest(".menu-page__link");
     if (!link) return;
+    // Let HTMX lazy-load mobile Account & Support subviews when hx-get is wired.
+    if (link.hasAttribute("hx-get")) return;
 
     var label = link.querySelector(".menu-page__label");
     var text = label ? label.textContent.trim().toLowerCase() : "";
@@ -103,71 +137,67 @@
 
     if (text === "manage profile" || href.indexOf("profile") !== -1) {
       event.preventDefault();
-      openSubview(profileView);
+      openSubview("manageProfileView");
     } else if (
       text === "password & security" ||
       text === "security" ||
       href.indexOf("security") !== -1
     ) {
       event.preventDefault();
-      openSubview(securityView);
+      openSubview("securityView");
     } else if (text === "notifications" || href.indexOf("notifications") !== -1) {
       event.preventDefault();
-      openSubview(notificationsView);
+      openSubview("notificationsView");
     } else if (
       text === "manage locations" ||
       text === "locations" ||
       href.indexOf("location") !== -1
     ) {
       event.preventDefault();
-      openSubview(locationsView);
+      openSubview("manageLocationsView");
     } else if (
       text === "manage categories" ||
       text === "categories" ||
       href.indexOf("category") !== -1
     ) {
       event.preventDefault();
-      openSubview(categoriesView);
+      openSubview("manageCategoriesView");
     } else if (
       text === "export reports" ||
       text === "export" ||
       href.indexOf("export") !== -1
     ) {
       event.preventDefault();
-      openSubview(exportView);
+      openSubview("exportReportsView");
     } else if (
       text === "manage labels" ||
       text === "labels" ||
       href.indexOf("label") !== -1
     ) {
       event.preventDefault();
-      openSubview(labelsView);
+      openSubview("manageLabelsView");
     } else if (
       text === "help center" ||
       text === "help" ||
       href.indexOf("help") !== -1
     ) {
       event.preventDefault();
-      openSubview(helpCenterView);
+      openSubview("helpCenterView");
     } else if (
       text === "privacy policy" ||
       text === "privacy" ||
       href.indexOf("privacy") !== -1
     ) {
       event.preventDefault();
-      openSubview(privacyPolicyView);
+      openSubview("privacyPolicyView");
     } else if (
       text === "about us" ||
       text === "about" ||
       href.indexOf("about") !== -1
     ) {
       event.preventDefault();
-      openSubview(aboutUsView);
+      openSubview("aboutUsView");
     } 
-  });
-
-  document.querySelectorAll("[data-back-to-menu]").forEach(function (btn) {
-    btn.addEventListener("click", showMenuView);
   });
 
   document.addEventListener("change", function (event) {
@@ -1073,7 +1103,13 @@
     }
 
     syncSelectedCount();
-    fetchLabelsPool();
+    // Lazy-load label pool only when Manage Labels is explicitly opened (never eagerly on /menu/).
+    var labelsPoolLoaded = false;
+    document.addEventListener("snapbox:menu-labels-open", function () {
+      if (labelsPoolLoaded) return;
+      labelsPoolLoaded = true;
+      fetchLabelsPool();
+    });
 
     if (window.location.hash === "#manage-labels") {
       openSubview(labelsViewEl);

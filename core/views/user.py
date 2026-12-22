@@ -2,11 +2,11 @@ from datetime import datetime, timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import Role
 from assets.models import Asset
@@ -508,6 +508,33 @@ def menu(request):
         request,
         "core/menu.html",
         {"active_nav": "menu", "user_roles": user_roles},
+    )
+
+
+_MOBILE_MENU_SUBVIEWS = {
+    "profile": "core/partials/menu/profile_view.html",
+    "security": "core/partials/menu/security_view.html",
+    "notifications": "core/partials/menu/notifications_view.html",
+    "about": "core/partials/menu/about_view.html",
+    "privacy": "core/partials/menu/privacy_policy_view.html",
+    "help": "core/partials/menu/help_center_view.html",
+}
+
+
+@login_required
+@require_GET
+def menu_subview(request, section):
+    """On-demand HTMX partial for mobile Account & Support menu subviews."""
+    template_name = _MOBILE_MENU_SUBVIEWS.get((section or "").strip().lower())
+    if not template_name:
+        raise Http404("Menu section not found.")
+    user_roles = list(request.user.roles.all())
+    if request.user.is_viewer_only or not user_roles:
+        user_roles = [{"name": "Viewer", "slug": "viewer"}]
+    return render(
+        request,
+        template_name,
+        {"user_roles": user_roles},
     )
 
 

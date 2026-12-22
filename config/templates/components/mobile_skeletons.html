@@ -1,0 +1,115 @@
+{% comment %}
+Inert <template> ghost/skeleton layouts cloned on-demand by mobile_nav.js and qr_scanner.js
+after a 180ms delay so fast cached swaps never flash. Rendered only inside the target container.
+{% endcomment %}
+<template id="sb-skeleton-tpl-field">
+  <div class="sb-skeleton-stage sb-skeleton-stage--overlay" data-sb-skeleton="field" role="status" aria-live="polite">
+    <span class="sr-only">Loading field dashboard…</span>
+    <span class="sb-sk sb-sk--eyebrow" aria-hidden="true"></span>
+    <span class="sb-sk sb-sk--title" aria-hidden="true"></span>
+    <div class="sb-sk-card" aria-hidden="true">
+      <span class="sb-sk sb-sk--line-md"></span>
+      <span class="sb-sk sb-sk--btn"></span>
+    </div>
+    <div class="sb-sk-card" aria-hidden="true">
+      <span class="sb-sk sb-sk--line-md"></span>
+      <div class="sb-sk-grid-3">
+        <span class="sb-sk sb-sk--stat"></span>
+        <span class="sb-sk sb-sk--stat"></span>
+        <span class="sb-sk sb-sk--stat"></span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="sb-skeleton-tpl-menu">
+  <div class="sb-skeleton-stage sb-skeleton-stage--overlay" data-sb-skeleton="menu" role="status" aria-live="polite">
+    <span class="sr-only">Loading menu…</span>
+    <span class="sb-sk sb-sk--title" aria-hidden="true"></span>
+    <div class="sb-sk-card" aria-hidden="true">
+      <div class="sb-sk-row">
+        <span class="sb-sk sb-sk--avatar"></span>
+        <div class="sb-sk--col">
+          <span class="sb-sk sb-sk--line-md"></span>
+          <span class="sb-sk sb-sk--line-sm"></span>
+        </div>
+      </div>
+    </div>
+    <div class="sb-sk-card" aria-hidden="true">
+      <div class="sb-sk-row"><span class="sb-sk sb-sk--icon"></span><div class="sb-sk--col"><span class="sb-sk sb-sk--line-md"></span><span class="sb-sk sb-sk--line-sm"></span></div></div>
+      <div class="sb-sk-row"><span class="sb-sk sb-sk--icon"></span><div class="sb-sk--col"><span class="sb-sk sb-sk--line-md"></span><span class="sb-sk sb-sk--line-sm"></span></div></div>
+      <div class="sb-sk-row"><span class="sb-sk sb-sk--icon"></span><div class="sb-sk--col"><span class="sb-sk sb-sk--line-md"></span><span class="sb-sk sb-sk--line-sm"></span></div></div>
+    </div>
+  </div>
+</template>
+
+<template id="sb-skeleton-tpl-custody">
+  <div class="sb-skeleton-stage sb-skeleton-stage--overlay" data-sb-skeleton="custody" role="status" aria-live="polite">
+    <span class="sr-only">Loading custody list…</span>
+    <span class="sb-sk sb-sk--eyebrow" aria-hidden="true"></span>
+    <span class="sb-sk sb-sk--title" aria-hidden="true"></span>
+    <div class="sb-sk-card" aria-hidden="true">
+      <div class="sb-sk-grid-3">
+        <span class="sb-sk sb-sk--stat"></span>
+        <span class="sb-sk sb-sk--stat"></span>
+        <span class="sb-sk sb-sk--stat"></span>
+      </div>
+      <span class="sb-sk sb-sk--btn"></span>
+    </div>
+    <div class="sb-sk-pills" aria-hidden="true">
+      <span class="sb-sk sb-sk--pill"></span>
+      <span class="sb-sk sb-sk--pill"></span>
+      <span class="sb-sk sb-sk--pill"></span>
+    </div>
+    <div class="sb-sk-card" aria-hidden="true">
+      <div class="sb-sk-row sb-sk-row--between"><span class="sb-sk sb-sk--line-md"></span><span class="sb-sk sb-sk--badge"></span></div>
+      <span class="sb-sk sb-sk--line-sm"></span>
+    </div>
+    <div class="sb-sk-card" aria-hidden="true">
+      <div class="sb-sk-row sb-sk-row--between"><span class="sb-sk sb-sk--line-md"></span><span class="sb-sk sb-sk--badge"></span></div>
+      <span class="sb-sk sb-sk--line-sm"></span>
+    </div>
+  </div>
+</template>
+
+<template id="sb-skeleton-tpl-alerts">
+  <div class="sb-skeleton-stage sb-skeleton-stage--overlay" data-sb-skeleton="alerts" role="status" aria-live="polite">
+    <span class="sr-only">Loading activity alerts…</span>
+    <span class="sb-sk sb-sk--eyebrow" aria-hidden="true"></span>
+    <span class="sb-sk sb-sk--title" aria-hidden="true"></span>
+    <div class="sb-sk-pills" aria-hidden="true">
+      <span class="sb-sk sb-sk--pill"></span>
+      <span class="sb-sk sb-sk--pill"></span>
+    </div>
+    <div class="sb-sk-card" aria-hidden="true">
+      <div class="sb-sk-row sb-sk-row--between"><span class="sb-sk sb-sk--line-md"></span><span class="sb-sk sb-sk--badge"></span></div>
+      <span class="sb-sk sb-sk--line"></span>
+      <span class="sb-sk sb-sk--line-sm"></span>
+    </div>
+    <div class="sb-sk-card" aria-hidden="true">
+      <div class="sb-sk-row sb-sk-row--between"><span class="sb-sk sb-sk--line-md"></span><span class="sb-sk sb-sk--badge"></span></div>
+      <span class="sb-sk sb-sk--line"></span>
+      <span class="sb-sk sb-sk--line-sm"></span>
+    </div>
+  </div>
+</template>
+
+<template id="sb-skeleton-tpl-scan-card">
+  <div class="sb-skeleton-stage sb-skeleton-stage--inline" data-sb-skeleton="scan-card" role="status" aria-live="polite">
+    <span class="sr-only">Loading asset details…</span>
+    <div class="sb-sk-card" aria-hidden="true">
+      <div class="sb-sk-row sb-sk-row--between">
+        <div class="sb-sk--col">
+          <span class="sb-sk sb-sk--line-md"></span>
+          <span class="sb-sk sb-sk--line-sm"></span>
+        </div>
+        <span class="sb-sk sb-sk--badge"></span>
+      </div>
+      <span class="sb-sk sb-sk--line"></span>
+      <div class="sb-sk-pills">
+        <span class="sb-sk sb-sk--btn-sm"></span>
+        <span class="sb-sk sb-sk--btn-sm"></span>
+      </div>
+    </div>
+  </div>
+</template>

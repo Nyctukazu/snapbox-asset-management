@@ -909,6 +909,8 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertTemplateUsed(home_resp, "core/home_mobile.html")
         self.assertContains(home_resp, 'data-client-shell="mobile"')
         self.assertContains(home_resp, "mobile-field-bar")
+        self.assertContains(home_resp, "mobile_nav.js")
+        self.assertContains(home_resp, 'id="sb-top-progress"')
         self.assertContains(home_resp, 'id="field-lookup-input"')
         self.assertContains(home_resp, 'data-field-sync-status=')
         self.assertContains(home_resp, reverse("operations:field_custody"))
@@ -1058,6 +1060,8 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertContains(home_resp, 'class="desktop-nav"')
         self.assertContains(home_resp, "nav_panels.css")
         self.assertContains(home_resp, "inline_settings.js")
+        self.assertNotContains(home_resp, "mobile_nav.js")
+        self.assertNotContains(home_resp, 'id="sb-top-progress"')
         # User-mode desktop sidebar does NOT include the 4 Work Tools (Admin Mode only)
         self.assertNotContains(home_resp, "WORK TOOLS")
         self.assertNotContains(home_resp, 'id="inline-labels-panel"')
@@ -1108,7 +1112,13 @@ class AsymmetricCompanionShellTests(TestCase):
         sw_src = (base / "config" / "static" / "js" / "serviceworker.js").read_text(encoding="utf-8")
         self.assertIn('"/integrity/alerts/"', sw_src)
         self.assertIn('"/static/css/mobile_field.css"', sw_src)
-        self.assertIn("snapbox-shell-v13", sw_src)
+        self.assertIn('"/static/css/skeleton.css"', sw_src)
+        self.assertIn('"/static/js/fragment_cache.js"', sw_src)
+        self.assertIn('"/static/js/mobile_nav.js"', sw_src)
+        self.assertIn("event.waitUntil(networkUpdate);", sw_src)
+        self.assertIn("snapbox-shell-v17", sw_src)
+        self.assertIn('if (url.pathname === "/serviceworker.js") return;', sw_src)
+        self.assertIn("!isHtmx &&", sw_src)
 
         for rel in ("core/shell.py", "core/middleware.py", "integrity/views/alerts.py"):
             tree = ast.parse((base / rel).read_text(encoding="utf-8"))
@@ -1163,3 +1173,320 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertEqual(override_resp.cookies["sb_shell_pref"].value, SHELL_DESKTOP)
         # Clear override so it doesn't leak
         self.assertEqual(SHELL_MOBILE, "mobile")
+
+    def test_htmx_fragments_skip_heavy_nav_badge_and_notification_queries(self):
+        from unittest.mock import patch
+
+        self.client.force_login(self.admin_user)
+        with patch(
+            "core.context_processors.count_unreviewed_system_anomalies", return_value=1
+        ) as sys_spy, patch(
+            "core.context_processors.count_unreviewed_user_suspicious", return_value=0
+        ) as user_spy, patch(
+            "core.context_processors.build_user_notifications", return_value=[]
+        ) as notif_spy:
+            frag = self.client.get(
+                reverse("operations:field_lookup"),
+                {"q": "MNL-00001"},
+                HTTP_HX_REQUEST="true",
+                **self.MOBILE_HEADERS,
+            )
+            self.assertEqual(frag.status_code, 200)
+            self.assertEqual(sys_spy.call_count, 0)
+            self.assertEqual(user_spy.call_count, 0)
+            self.assertEqual(notif_spy.call_count, 0)
+
+            # Mobile admin page skips redundant user suspicious scan (uses Alerts badge instead)
+            mob_admin_home = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+            self.assertEqual(mob_admin_home.status_code, 200)
+            self.assertEqual(user_spy.call_count, 0)
+            self.assertEqual(sys_spy.call_count, 1)
+
+    def test_mobile_htmx_fragment_navigation_lazy_menu_pagination_and_no_eager_labels_fetch(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        self.client.force_login(self.admin_user)
+        hx_shell = {
+            **self.MOBILE_HEADERS,
+            "HTTP_HX_REQUEST": "true",
+            "HTTP_HX_TARGET": "sb-page-content",
+        }
+
+        # 1. All 4 primary mobile routes return lean fragments on HX-Target: sb-page-content
+        for url in (
+            reverse("core:home"),
+            reverse("core:menu"),
+            reverse("operations:field_custody"),
+            reverse("integrity:admin_alerts_mobile"),
+        ):
+            full_resp = self.client.get(url, **self.MOBILE_HEADERS)
+            frag_resp = self.client.get(url, **hx_shell)
+            self.assertEqual(full_resp.status_code, 200)
+            self.assertEqual(frag_resp.status_code, 200)
+            self.assertLess(len(frag_resp.content), len(full_resp.content))
+            self.assertNotContains(frag_resp, "<!DOCTYPE html>")
+            self.assertNotContains(frag_resp, 'id="scanner-overlay"')
+            self.assertNotContains(frag_resp, 'class="bottom-nav"')
+            self.assertNotContains(frag_resp, "/manifest.json")
+            vary_header = frag_resp.get("Vary", "")
+            self.assertIn("HX-Request", vary_header)
+            self.assertIn("HX-Target", vary_header)
+
+        # 2. Mobile /menu/ omits hidden subviews on initial load & serves them lazily via HTMX
+        mob_menu = self.client.get(reverse("core:menu"), **self.MOBILE_HEADERS)
+        self.assertContains(mob_menu, 'id="mobile-menu-subview-slot"')
+        for hidden_subview in (
+            'id="notificationsView"',
+            'id="helpCenterView"',
+            'id="aboutUsView"',
+            'id="manageProfileView"',
+            'id="manageLabelsView"',
+        ):
+            self.assertNotContains(mob_menu, hidden_subview)
+
+        sub_resp = self.client.get(
+            reverse("core:menu_subview", args=["profile"]),
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(sub_resp.status_code, 200)
+        self.assertContains(sub_resp, 'id="manageProfileView"')
+        # Disallowed/removed work tool slugs return 404
+        self.assertEqual(
+            self.client.get(
+                reverse("core:menu_subview", args=["labels"]),
+                HTTP_HX_REQUEST="true",
+                **self.MOBILE_HEADERS,
+            ).status_code,
+            404,
+        )
+
+        # 3. menu.js does NOT eagerly invoke fetchLabelsPool() on load
+        menu_js = (
+            Path(settings.BASE_DIR) / "core" / "static" / "core" / "js" / "menu.js"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("syncSelectedCount();\n    fetchLabelsPool();", menu_js)
+        self.assertNotIn("syncSelectedCount();\r\n    fetchLabelsPool();", menu_js)
+        self.assertIn("snapbox:menu-labels-open", menu_js)
+
+        # 4. Custody list paginates at 15 cards per page with an HTMX Load more button
+        for idx in range(2, 19):
+            Asset.objects.create(
+                unit_number=f"MNL-{idx:05d}",
+                name=f"Field Cable {idx}",
+                category=self.category,
+                model="XLR",
+                status="available",
+                condition="good",
+            )
+        p1 = self.client.get(
+            reverse("operations:field_custody"),
+            {"tab": "available"},
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(p1.status_code, 200)
+        self.assertEqual(p1.content.decode().count("data-field-asset-code="), 15)
+        self.assertContains(p1, "Load more assets")
+        p2 = self.client.get(
+            reverse("operations:field_custody"),
+            {"tab": "available", "page": "2", "append": "1"},
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(p2.status_code, 200)
+        self.assertEqual(p2.content.decode().count("data-field-asset-code="), 2)
+        self.assertNotContains(p2, "Load more assets")
+
+    def test_htmx_auth_and_admin_mode_redirects_and_pwa_manifest_sw_hygiene(self):
+        from unittest.mock import patch
+
+        # 1. Logged-out HTMX request returns 204 + HX-Redirect to login
+        self.client.logout()
+        anon_hx = self.client.get(
+            reverse("core:home"),
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_TARGET="sb-page-content",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(anon_hx.status_code, 204)
+        self.assertIn(reverse("accounts:login"), anon_hx["HX-Redirect"])
+
+        # 2. Pending user HTMX request returns 204 + HX-Redirect to pending approval
+        pending_user = User.objects.create_user(
+            email="pending-hx@example.com",
+            password="test-password",
+            first_name="Pend",
+            last_name="User",
+            account_status=User.STATUS_PENDING,
+        )
+        self.client.force_login(pending_user)
+        pend_hx = self.client.get(
+            reverse("core:home"),
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(pend_hx.status_code, 204)
+        self.assertEqual(pend_hx["HX-Redirect"], reverse("accounts:pending_approval"))
+
+        # 3. Non-admin HTMX request to Admin Mode returns 204 + HX-Redirect to home
+        self.client.force_login(self.viewer)
+        non_admin_hx = self.client.get(
+            reverse("core:admin_dashboard"),
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(non_admin_hx.status_code, 204)
+        self.assertEqual(non_admin_hx["HX-Redirect"], reverse("core:home"))
+
+        # 4. Admin without active Admin Mode session gets 204 + HX-Redirect to admin_enter
+        self.client.force_login(self.admin_user)
+        no_sess_hx = self.client.get(
+            reverse("core:admin_dashboard"),
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(no_sess_hx.status_code, 204)
+        self.assertEqual(no_sess_hx["HX-Redirect"], reverse("accounts:admin_enter"))
+
+        # 5. /manifest.json runs 0 context-processor queries and supports Cache-Control + ETag/304
+        with patch("core.context_processors.count_unreviewed_system_anomalies") as sys_spy, patch(
+            "core.context_processors.build_user_notifications"
+        ) as notif_spy:
+            man_resp = self.client.get("/manifest.json")
+            self.assertEqual(man_resp.status_code, 200)
+            self.assertEqual(man_resp["Cache-Control"], "public, max-age=86400")
+            self.assertTrue(man_resp.get("ETag"))
+            self.assertEqual(sys_spy.call_count, 0)
+            self.assertEqual(notif_spy.call_count, 0)
+
+            man_304 = self.client.get(
+                "/manifest.json", HTTP_IF_NONE_MATCH=man_resp["ETag"]
+            )
+            self.assertEqual(man_304.status_code, 304)
+
+        # 6. /serviceworker.js sends Cache-Control: no-cache, Service-Worker-Allowed, ETag & 304
+        sw_resp = self.client.get("/serviceworker.js")
+        self.assertEqual(sw_resp.status_code, 200)
+        self.assertEqual(sw_resp["Cache-Control"], "no-cache")
+        self.assertEqual(sw_resp["Service-Worker-Allowed"], "/")
+        self.assertTrue(sw_resp.get("ETag"))
+        sw_304 = self.client.get(
+            "/serviceworker.js", HTTP_IF_NONE_MATCH=sw_resp["ETag"]
+        )
+        self.assertEqual(sw_304.status_code, 304)
+
+    def test_mobile_skeleton_ghost_states_htmx_lifecycle_and_dedupe_contract(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        self.client.force_login(self.admin_user)
+        mob_home = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+        self.assertEqual(mob_home.status_code, 200)
+        html = mob_home.content.decode()
+
+        # 1. Skeleton CSS and all 5 inert ghost templates render on mobile only
+        self.assertContains(mob_home, "css/skeleton.css")
+        for tpl_id in (
+            'id="sb-skeleton-tpl-field"',
+            'id="sb-skeleton-tpl-menu"',
+            'id="sb-skeleton-tpl-custody"',
+            'id="sb-skeleton-tpl-alerts"',
+            'id="sb-skeleton-tpl-scan-card"',
+        ):
+            self.assertContains(mob_home, tpl_id)
+
+        # #sb-network-banner sits BEFORE #sb-page-content (ghost host) so banner is never blocked
+        self.assertLess(
+            html.index('id="sb-network-banner"'),
+            html.index('id="sb-page-content" class="sb-skeleton-host"'),
+        )
+        self.assertContains(mob_home, 'hx-sync="#sb-page-content:abort"')
+        self.assertContains(mob_home, 'data-skeleton-kind="custody"')
+        self.assertContains(mob_home, 'data-skeleton-kind="menu"')
+        self.assertContains(mob_home, 'data-skeleton-kind="alerts"')
+
+        # Desktop omits mobile skeleton templates & CSS
+        desk_home = self.client.get(reverse("core:home"), **self.DESKTOP_HEADERS)
+        self.assertNotContains(desk_home, "css/skeleton.css")
+        self.assertNotContains(desk_home, 'id="sb-skeleton-tpl-menu"')
+
+        # 2. CSS shimmer + prefers-reduced-motion fallback
+        base = Path(settings.BASE_DIR)
+        sk_css = (base / "config" / "static" / "css" / "skeleton.css").read_text(encoding="utf-8")
+        self.assertIn("@keyframes sb-skeleton-shimmer", sk_css)
+        self.assertIn("@media (prefers-reduced-motion: reduce)", sk_css)
+
+        # 3. mobile_nav.js delayed skeleton, HTMX error cleanup, and duplicate GET guard
+        nav_js = (base / "config" / "static" / "js" / "mobile_nav.js").read_text(encoding="utf-8")
+        self.assertIn("SKELETON_DELAY_MS = 180", nav_js)
+        self.assertIn("inflightGetByTarget", nav_js)
+        for ev in (
+            "htmx:beforeRequest",
+            "htmx:afterSwap",
+            "htmx:sendError",
+            "htmx:responseError",
+            "htmx:abort",
+        ):
+            self.assertIn(ev, nav_js)
+
+        # 4. qr_scanner.js schedules & clears scan-card skeleton inside #scanner-result-slot
+        scanner_js = (
+            base / "operations" / "static" / "operations" / "js" / "qr_scanner.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn('SnapBoxSkeleton.schedule(resultSlot, "scan-card"', scanner_js)
+        self.assertIn("SnapBoxSkeleton.clear(resultSlot)", scanner_js)
+
+    def test_read_fragment_cache_and_mutation_invalidation_contract(self):
+        import json
+        import uuid
+        from integrity.services import build_qr_payload
+
+        # 1. fragment_cache.js loads on mobile shell only (not desktop)
+        self.client.force_login(self.ao_user)
+        mob_home = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+        self.assertContains(mob_home, "js/fragment_cache.js")
+        self.assertNotIn("X-SnapBox-Mutated", mob_home)
+
+        desk_home = self.client.get(reverse("core:home"), **self.DESKTOP_HEADERS)
+        self.assertNotContains(desk_home, "js/fragment_cache.js")
+
+        # 2. Read-only scanner_resolve POST does NOT emit X-SnapBox-Mutated
+        signed = build_qr_payload("MNL-00001", label_kind="asset")
+        resolve_resp = self.client.post(
+            reverse("operations:scanner_resolve"),
+            {"raw_payload": signed, "mode": "check-in"},
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(resolve_resp.status_code, 200)
+        self.assertNotIn("X-SnapBox-Mutated", resolve_resp)
+
+        # 3. Confirmed check-in mutation emits X-SnapBox-Mutated + HX-Trigger: snapbox:data-mutated
+        checkin_resp = self.client.post(
+            reverse("operations:scanner_action"),
+            {
+                "mode": "check-in",
+                "raw_payload": signed,
+                "return_condition": "good",
+                "expected_version": str(self.asset.version),
+            },
+            HTTP_HX_REQUEST="true",
+            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()),
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(checkin_resp.status_code, 200)
+        self.assertEqual(checkin_resp.get("X-SnapBox-Mutated"), "1")
+        self.assertIn("snapbox:data-mutated", checkin_resp.get("HX-Trigger", ""))
+
+        # 4. Non-HTMX confirmed JSON mutation (location create) also emits X-SnapBox-Mutated
+        self.client.force_login(self.im_user)
+        loc_resp = self.client.post(
+            reverse("assets:locations_api"),
+            data=json.dumps({"location_name": "Cache Test Room", "description": ""}),
+            content_type="application/json",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(loc_resp.status_code, 201)
+        self.assertEqual(loc_resp.get("X-SnapBox-Mutated"), "1")

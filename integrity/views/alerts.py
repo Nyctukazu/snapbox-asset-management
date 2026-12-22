@@ -111,27 +111,59 @@ def admin_alerts_mobile(request):
         state = "open"
 
     logs = list(
-        ActivityLog.objects.select_related("user", "role", "review").order_by(
-            "-logged_at", "-id"
-        )[:500]
+        ActivityLog.objects.select_related("user", "role", "review")
+        .only(
+            "id",
+            "user_id",
+            "role_id",
+            "action",
+            "entity",
+            "entity_id",
+            "logged_at",
+            "details",
+            "user__first_name",
+            "user__last_name",
+            "user__email",
+            "role__name",
+            "review__id",
+        )
+        .order_by("-logged_at", "-id")[:250]
     )
     logs.reverse()
     anomaly_pks = _detect_anomaly_log_pks(logs, system_mode=True)
 
     all_alerts = [_serialize_alert(log) for log in reversed(logs) if log.pk in anomaly_pks]
     open_count = sum(1 for item in all_alerts if not item["is_reviewed"])
-    alerts = all_alerts if state == "all" else [a for a in all_alerts if not a["is_reviewed"]]
+    filtered = all_alerts if state == "all" else [a for a in all_alerts if not a["is_reviewed"]]
+
+    page_size = 15
+    try:
+        page = max(1, int(request.GET.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
+    offset = (page - 1) * page_size
+    page_alerts = filtered[offset : offset + page_size]
+    has_next = len(filtered) > offset + page_size
+    append_only = request.GET.get("append") == "1"
 
     ctx = {
         "active_nav": "admin_alerts",
         "state": state,
-        "alerts": alerts[:40],
+        "alerts": page_alerts,
+        "page": page,
+        "has_next": has_next,
+        "next_page": page + 1 if has_next else None,
+        "append_only": append_only,
         "open_count": open_count,
         "total_count": len(all_alerts),
     }
+    is_inner_htmx = (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") != "sb-page-content"
+    )
     template = (
         "integrity/partials/mobile_admin_alert_list.html"
-        if request.headers.get("HX-Request") == "true"
+        if is_inner_htmx
         else "integrity/mobile_admin_alerts.html"
     )
     response = render(request, template, ctx)
