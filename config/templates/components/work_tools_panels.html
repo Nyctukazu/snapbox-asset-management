@@ -1,0 +1,540 @@
+  <!-- ==================== 4. MANAGE LABELS PANEL ==================== -->
+  <section class="inline-settings-panel"
+           id="inline-labels-panel"
+           aria-labelledby="inline-labels-heading"
+           data-labels-data-url="{% url 'assets:labels_data' %}"
+           data-labels-pdf-url="{% url 'assets:labels_pdf' %}"
+           hidden>
+    <div class="inline-settings__inner">
+      <header class="inline-settings__head">
+        <div>
+          <p class="inline-settings__eyebrow">WORK TOOLS</p>
+          <h1 class="inline-settings__title" id="inline-labels-heading">MANAGE LABELS</h1>
+          <p class="inline-settings__subtitle">Find, select, and export printable QR labels for your assets.</p>
+        </div>
+        <div class="inline-settings__head-actions">
+          <span class="inline-settings__pill">{{ work_tools_pill|default:"SNAPBOX SETTINGS" }}</span>
+          <button type="button" class="inline-settings__close" data-close-inline-panels aria-label="Close panel">Close</button>
+        </div>
+      </header>
+
+      <hr class="inline-settings__divider">
+
+      <div class="inline-labels__kpis">
+        <div class="inline-labels__kpi-card">
+          <span class="inline-labels__kpi-val" id="inline-labels-unused-count">—</span>
+          <span class="inline-labels__kpi-label">Unused QR codes</span>
+        </div>
+        <div class="inline-labels__kpi-card">
+          <span class="inline-labels__kpi-val" id="inline-labels-used-count">—</span>
+          <span class="inline-labels__kpi-label">Used QR codes</span>
+        </div>
+      </div>
+
+      <div class="inline-settings__card inline-labels__setup-card" id="inline-labels-setup-card" data-source-mode="range">
+        <div class="inline-settings__card-head">
+          <div>
+            <h2 class="inline-settings__card-title">PDF EXPORT SETUP</h2>
+            <p class="inline-settings__card-sub">Choose the labels that will appear on the printable A4 sheet.</p>
+          </div>
+        </div>
+
+        <hr class="inline-settings__card-hr">
+
+        <div class="inline-labels__controls">
+          <div class="inline-labels__control-group inline-labels__control-group--source">
+            <span class="inline-labels__control-label">LABEL SOURCE</span>
+            <div class="inline-labels__segmented" role="group" aria-label="Label source">
+              <button type="button" class="inline-labels__seg-btn is-active" data-label-source="range">By range</button>
+              <button type="button" class="inline-labels__seg-btn" data-label-source="selected">Selected (<span id="inline-labels-selected-count">0</span>)</button>
+            </div>
+          </div>
+
+          <div class="inline-labels__control-group inline-labels__control-group--include">
+            <span class="inline-labels__control-label">INCLUDE</span>
+            <div class="inline-labels__pills">
+              <button type="button" class="inline-labels__filter-pill is-active" data-include-toggle="unused">Unused</button>
+              <button type="button" class="inline-labels__filter-pill" data-include-toggle="used">Used</button>
+            </div>
+          </div>
+
+          <div class="inline-labels__control-group inline-labels__range-group">
+            <label class="inline-labels__control-label inline-labels__control-label--normal" for="inline_label_from">From</label>
+            <input type="text" id="inline_label_from" class="inline-labels__range-input" value="" placeholder="MNL-00001">
+          </div>
+
+          <div class="inline-labels__control-group inline-labels__range-group">
+            <label class="inline-labels__control-label inline-labels__control-label--normal" for="inline_label_to">To</label>
+            <input type="text" id="inline_label_to" class="inline-labels__range-input" value="" placeholder="MNL-00036">
+          </div>
+
+          <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-labels__preview-btn" id="inline-open-pdf-preview">PREVIEW PDF</button>
+        </div>
+      </div>
+
+      <div class="inline-settings__card">
+        <div class="inline-labels__toolbar">
+          <div class="inline-settings__search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="search" id="inline-labels-search" placeholder="Search QR code or asset" aria-label="Search QR code or asset">
+          </div>
+
+          <div class="inline-labels__pills" role="group" aria-label="Filter QR labels by status">
+            <button type="button" class="inline-labels__filter-pill is-active" data-label-status-filter="all">All</button>
+            <button type="button" class="inline-labels__filter-pill" data-label-status-filter="unused">Unused</button>
+            <button type="button" class="inline-labels__filter-pill" data-label-status-filter="used">Used</button>
+          </div>
+        </div>
+
+        <div class="inline-settings__card-head">
+          <div>
+            <h2 class="inline-settings__card-title">QR LABELS</h2>
+            <p class="inline-settings__card-sub" id="inline-labels-status-note"><span id="inline-labels-sub-count">0</span> selected &middot; Used labels can be reprinted if damaged or unreadable.</p>
+          </div>
+        </div>
+
+        <hr class="inline-settings__card-hr">
+
+        <div class="inline-settings__table-wrap">
+          <table class="inline-settings__table" id="inline-labels-table">
+            <thead>
+              <tr>
+                <th class="inline-labels__col-select">SELECT</th>
+                <th>QR CODE</th>
+                <th>LINKED ASSET</th>
+                <th class="inline-labels__col-status">STATUS</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="4" class="inline-settings__muted">Open this panel to load live QR labels.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== PDF PREVIEW MODAL ==================== -->
+  <div class="inline-pdf-modal" id="inline-pdf-modal" role="dialog" aria-modal="true" aria-labelledby="inline-pdf-modal-title" hidden>
+    <div class="inline-pdf-modal__backdrop" data-close-pdf-modal></div>
+    <div class="inline-pdf-modal__dialog">
+      <header class="inline-pdf-modal__head">
+        <div>
+          <p class="inline-settings__eyebrow">PRINTABLE A4 SHEET</p>
+          <h2 class="inline-pdf-modal__title" id="inline-pdf-modal-title">QR LABEL PDF PREVIEW</h2>
+          <p class="inline-pdf-modal__meta" id="inline-pdf-modal-meta">2 labels ready on A4 (210 &times; 297 mm)</p>
+        </div>
+        <div class="inline-pdf-modal__actions">
+          <button type="button" class="inline-profile__btn inline-profile__btn--outline" data-close-pdf-modal>Close</button>
+          <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-pdf-print-btn">PRINT / SAVE PDF</button>
+        </div>
+      </header>
+
+      <div class="inline-pdf-modal__viewport">
+        <div class="inline-pdf-sheet">
+          <div class="inline-pdf-sheet__head">
+            <span>SNAPBOX ASSET LABELS</span>
+            <span id="inline-pdf-sheet-summary">Selected (2)</span>
+          </div>
+          <div class="inline-pdf-sheet__grid" id="inline-pdf-sheet-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 5. EXPORT REPORTS PANEL ==================== -->
+  <section class="inline-settings-panel" id="inline-reports-panel" aria-labelledby="inline-reports-heading" hidden>
+    <div class="inline-settings__inner">
+      <header class="inline-settings__head">
+        <div>
+          <p class="inline-settings__eyebrow">WORK TOOLS</p>
+          <h1 class="inline-settings__title" id="inline-reports-heading">EXPORT REPORTS</h1>
+          <p class="inline-settings__subtitle">Configure a focused asset or dashboard report for Excel.</p>
+        </div>
+        <div class="inline-settings__head-actions">
+          <span class="inline-settings__pill">{{ work_tools_pill|default:"SNAPBOX SETTINGS" }}</span>
+          <button type="button" class="inline-settings__close" data-close-inline-panels aria-label="Close panel">Close</button>
+        </div>
+      </header>
+
+      <hr class="inline-settings__divider">
+
+      <div class="inline-settings__grid-2">
+        <div class="inline-settings__card">
+          <div class="inline-settings__card-head">
+            <div>
+              <h2 class="inline-settings__card-title">WHAT TO EXPORT</h2>
+              <p class="inline-settings__card-sub">Choose the report source and included fields.</p>
+            </div>
+          </div>
+
+          <hr class="inline-settings__card-hr">
+
+          <div class="inline-reports__sources">
+            <label class="inline-reports__radio-card">
+              <input type="radio" name="export_source" value="dashboard">
+              <span class="inline-reports__radio-dot" aria-hidden="true"></span>
+              <span class="inline-reports__radio-copy">
+                <span class="inline-reports__radio-title">Dashboard data</span>
+                <span class="inline-reports__radio-desc">Totals, status breakdown and activity shown on the dashboard</span>
+              </span>
+            </label>
+
+            <label class="inline-reports__radio-card">
+              <input type="radio" name="export_source" value="assets" checked>
+              <span class="inline-reports__radio-dot" aria-hidden="true"></span>
+              <span class="inline-reports__radio-copy">
+                <span class="inline-reports__radio-title">Asset information</span>
+                <span class="inline-reports__radio-desc">Full asset list with custodian, serial number, location and status</span>
+              </span>
+            </label>
+          </div>
+
+          <div class="inline-reports__columns-block">
+            <p class="inline-reports__columns-label">COLUMNS TO INCLUDE</p>
+            <div class="inline-reports__chips">
+              <button type="button" class="inline-reports__chip is-active" data-report-col>Asset name</button>
+              <button type="button" class="inline-reports__chip is-active" data-report-col>Serial number</button>
+              <button type="button" class="inline-reports__chip is-active" data-report-col>Custodian</button>
+              <button type="button" class="inline-reports__chip is-active" data-report-col>Location</button>
+              <button type="button" class="inline-reports__chip is-active" data-report-col>Status</button>
+              <button type="button" class="inline-reports__chip" data-report-col>Date acquired</button>
+              <button type="button" class="inline-reports__chip" data-report-col>Remarks</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="inline-settings__card">
+          <div class="inline-settings__card-head">
+            <div>
+              <h2 class="inline-settings__card-title">FILTERS &amp; FORMAT</h2>
+              <p class="inline-settings__card-sub">Narrow down the exported records.</p>
+            </div>
+          </div>
+
+          <hr class="inline-settings__card-hr">
+
+          <div class="inline-reports__form">
+            <div class="inline-profile__field">
+              <label class="inline-profile__label" for="export_location">Location</label>
+              <div class="inline-reports__select-wrap">
+                <select id="export_location" class="inline-reports__select">
+                  <option value="all">All locations</option>
+                  {% for loc in menu_locations %}
+                  <option value="{{ loc.location_name }}">{{ loc.location_name }}</option>
+                  {% endfor %}
+                </select>
+                <span class="inline-reports__select-arrow" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="inline-profile__field">
+              <label class="inline-profile__label" for="export_status">Status</label>
+              <div class="inline-reports__select-wrap">
+                <select id="export_status" class="inline-reports__select">
+                  <option value="all">All statuses</option>
+                  <option value="available">Available</option>
+                  <option value="checked_out">Checked Out</option>
+                  <option value="unusable">Unusable</option>
+                </select>
+                <span class="inline-reports__select-arrow" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="inline-profile__field inline-reports__date-field">
+              <label class="inline-profile__label" for="export_date_range">Date range</label>
+              <div class="inline-reports__date-wrap">
+                <input type="text"
+                       id="export_date_range"
+                       class="inline-profile__input inline-reports__date-input"
+                       placeholder="Select date range"
+                       readonly
+                       aria-haspopup="dialog"
+                       aria-expanded="false">
+                <button type="button" class="inline-reports__date-btn" id="export_date_trigger" aria-label="Choose date range">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2"/>
+                    <line x1="16" y1="2" x2="16" y2="6"/>
+                    <line x1="8" y1="2" x2="8" y2="6"/>
+                    <line x1="3" y1="10" x2="21" y2="10"/>
+                  </svg>
+                </button>
+
+                <div class="inline-reports__date-popover" id="export_date_popover" role="dialog" aria-label="Select export date range" hidden>
+                  <div class="inline-reports__date-presets">
+                    <button type="button" class="inline-reports__preset-btn" data-date-preset="7d">Last 7 days</button>
+                    <button type="button" class="inline-reports__preset-btn" data-date-preset="30d">Last 30 days</button>
+                    <button type="button" class="inline-reports__preset-btn" data-date-preset="month">This month</button>
+                    <button type="button" class="inline-reports__preset-btn" data-date-preset="ytd">Year to date</button>
+                  </div>
+
+                  <div class="inline-reports__date-inputs">
+                    <div class="inline-profile__field">
+                      <label class="inline-reports__mini-label" for="export_date_start">Start date</label>
+                      <input type="date" id="export_date_start" class="inline-reports__native-date" value="2026-01-01">
+                    </div>
+                    <div class="inline-profile__field">
+                      <label class="inline-reports__mini-label" for="export_date_end">End date</label>
+                      <input type="date" id="export_date_end" class="inline-reports__native-date" value="2026-12-05">
+                    </div>
+                  </div>
+
+                  <div class="inline-reports__date-actions">
+                    <button type="button" class="inline-reports__text-btn" id="export_date_clear">Clear</button>
+                    <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-reports__apply-btn" id="export_date_apply">Apply</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="inline-reports__format-box">
+              <span class="inline-reports__format-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/>
+                  <polyline points="13 3 13 9 19 9"/>
+                  <line x1="9" y1="15" x2="15" y2="15"/>
+                  <polyline points="12.5 12.5 15 15 12.5 17.5"/>
+                </svg>
+              </span>
+              <div>
+                <p class="inline-reports__format-title">Excel spreadsheet</p>
+                <p class="inline-reports__format-sub">.xlsx &middot; opens in Excel and Google Sheets</p>
+              </div>
+            </div>
+
+            <button type="button" class="inline-profile__btn inline-profile__btn--primary inline-reports__submit">EXPORT TO EXCEL</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 6. MANAGE LOCATIONS PANEL ==================== -->
+  <section class="inline-settings-panel"
+           id="inline-locations-panel"
+           aria-labelledby="inline-locations-heading"
+           data-locations-url="{% url 'assets:locations_api' %}"
+           hidden>
+    <div class="inline-settings__inner">
+      <header class="inline-settings__head">
+        <div>
+          <p class="inline-settings__eyebrow">WORK TOOLS</p>
+          <h1 class="inline-settings__title" id="inline-locations-heading">MANAGE LOCATIONS</h1>
+          <p class="inline-settings__subtitle">Maintain the rooms and storage areas used across your inventory.</p>
+        </div>
+        <div class="inline-settings__head-actions">
+          <span class="inline-settings__pill">{{ work_tools_pill|default:"SNAPBOX SETTINGS" }}</span>
+          <button type="button" class="inline-settings__close" data-close-inline-panels aria-label="Close panel">Close</button>
+        </div>
+      </header>
+
+      <hr class="inline-settings__divider">
+
+      <div class="inline-settings__card">
+        <div class="inline-locations__toolbar">
+          <div class="inline-settings__search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="search" id="inline-locations-search" placeholder="Search locations" aria-label="Search locations">
+          </div>
+
+          {% if can_manage_locations %}
+          <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-add-location-btn">+ ADD LOCATION</button>
+          {% endif %}
+        </div>
+
+        <div class="inline-settings__card-head">
+          <div>
+            <h2 class="inline-settings__card-title">LOCATIONS (<span id="inline-locations-count">{{ menu_locations|length }}</span>)</h2>
+            <p class="inline-settings__card-sub">{% if can_manage_locations %}Edit a location to rename it, or delete it when it is no longer used.{% else %}Active asset counts grouped by location.{% endif %}</p>
+          </div>
+        </div>
+
+        <hr class="inline-settings__card-hr">
+
+        <div class="inline-settings__table-wrap">
+          <table class="inline-settings__table" id="inline-locations-table">
+            <thead>
+              <tr>
+                <th>LOCATION</th>
+                <th>DESCRIPTION</th>
+                <th>ASSETS</th>
+                {% if can_manage_locations %}
+                <th class="inline-locations__col-actions">ACTIONS</th>
+                {% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for loc in menu_locations %}
+              <tr data-location-id="{{ loc.id }}"
+                  data-detail-url="{% url 'assets:location_detail_api' loc.id %}"
+                  data-name="{{ loc.location_name }}"
+                  data-desc="{{ loc.description }}"
+                  data-assets="{{ loc.asset_count }}"
+                  data-search="{{ loc.search }}">
+                <td>
+                  <div class="inline-locations__name-cell">
+                    <span class="inline-locations__pin" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 21.5c-4.5-3.8-7.5-7.4-7.5-11.2a7.5 7.5 0 0 1 15 0c0 3.8-3 7.4-7.5 11.2z"/>
+                        <circle cx="12" cy="10.2" r="2.6"/>
+                      </svg>
+                    </span>
+                    <strong class="inline-locations__title">{{ loc.location_name }}</strong>
+                  </div>
+                </td>
+                <td class="inline-settings__muted">{{ loc.description|default:"—" }}</td>
+                <td>{{ loc.asset_count }} asset{{ loc.asset_count|pluralize }}</td>
+                {% if can_manage_locations %}
+                <td class="inline-locations__col-actions">
+                  <div class="inline-locations__actions">
+                    <button type="button" class="inline-locations__icon-btn" data-edit-location title="Edit location" aria-label="Edit {{ loc.location_name }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                      </svg>
+                    </button>
+                    <button type="button" class="inline-locations__icon-btn" data-delete-location title="Delete location" aria-label="Delete {{ loc.location_name }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 7h16"/>
+                        <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
+                        <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7"/>
+                        <line x1="10" y1="11" x2="10" y2="17"/>
+                        <line x1="14" y1="11" x2="14" y2="17"/>
+                      </svg>
+                    </button>
+                  </div>
+                </td>
+                {% endif %}
+              </tr>
+              {% empty %}
+              <tr data-inline-locations-empty>
+                <td colspan="{% if can_manage_locations %}4{% else %}3{% endif %}" class="inline-settings__muted">No locations recorded yet.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 6b. MANAGE CATEGORIES PANEL ==================== -->
+  <section class="inline-settings-panel"
+           id="inline-categories-panel"
+           aria-labelledby="inline-categories-heading"
+           data-categories-url="{% url 'assets:categories_api' %}"
+           hidden>
+    <div class="inline-settings__inner">
+      <header class="inline-settings__head">
+        <div>
+          <p class="inline-settings__eyebrow">WORK TOOLS</p>
+          <h1 class="inline-settings__title" id="inline-categories-heading">MANAGE CATEGORIES</h1>
+          <p class="inline-settings__subtitle">Maintain the asset categories stored in your inventory database.</p>
+        </div>
+        <div class="inline-settings__head-actions">
+          <span class="inline-settings__pill">{{ work_tools_pill|default:"SNAPBOX SETTINGS" }}</span>
+          <button type="button" class="inline-settings__close" data-close-inline-panels aria-label="Close panel">Close</button>
+        </div>
+      </header>
+
+      <hr class="inline-settings__divider">
+
+      <div class="inline-settings__card">
+        <div class="inline-locations__toolbar">
+          <div class="inline-settings__search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="search" id="inline-categories-search" placeholder="Search categories" aria-label="Search categories">
+          </div>
+
+          {% if can_manage_categories %}
+          <button type="button" class="inline-profile__btn inline-profile__btn--primary" id="inline-add-category-btn">+ ADD CATEGORY</button>
+          {% endif %}
+        </div>
+
+        <div class="inline-settings__card-head">
+          <div>
+            <h2 class="inline-settings__card-title">CATEGORIES (<span id="inline-categories-count">{{ menu_categories|length }}</span>)</h2>
+            <p class="inline-settings__card-sub">{% if can_manage_categories %}Edit a category to rename it or update its description, or delete it when it is no longer used.{% else %}Active asset counts grouped by category.{% endif %}</p>
+          </div>
+        </div>
+
+        <hr class="inline-settings__card-hr">
+
+        <div class="inline-settings__table-wrap">
+          <table class="inline-settings__table" id="inline-categories-table">
+            <thead>
+              <tr>
+                <th>CATEGORY</th>
+                <th>DESCRIPTION</th>
+                <th>ASSETS</th>
+                {% if can_manage_categories %}
+                <th class="inline-locations__col-actions">ACTIONS</th>
+                {% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for cat in menu_categories %}
+              <tr data-category-id="{{ cat.id }}"
+                  data-detail-url="{% url 'assets:category_detail_api' cat.id %}"
+                  data-name="{{ cat.name }}"
+                  data-desc="{{ cat.description }}"
+                  data-assets="{{ cat.asset_count }}"
+                  data-search="{{ cat.search }}">
+                <td>
+                  <strong class="inline-locations__title">{{ cat.name }}</strong>
+                </td>
+                <td class="inline-settings__muted">{{ cat.description|default:"—" }}</td>
+                <td>{{ cat.asset_count }} asset{{ cat.asset_count|pluralize }}</td>
+                {% if can_manage_categories %}
+                <td class="inline-locations__col-actions">
+                  <div class="inline-locations__actions">
+                    <button type="button" class="inline-locations__icon-btn" data-inline-edit-category title="Edit category" aria-label="Edit {{ cat.name }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6"/>
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                      </svg>
+                    </button>
+                    <button type="button" class="inline-locations__icon-btn" data-inline-delete-category title="Delete category" aria-label="Delete {{ cat.name }}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 7h16"/>
+                        <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>
+                        <path d="M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7"/>
+                        <line x1="10" y1="11" x2="10" y2="17"/>
+                        <line x1="14" y1="11" x2="14" y2="17"/>
+                      </svg>
+                    </button>
+                  </div>
+                </td>
+                {% endif %}
+              </tr>
+              {% empty %}
+              <tr data-inline-categories-empty>
+                <td colspan="{% if can_manage_categories %}4{% else %}3{% endif %}" class="inline-settings__muted">No categories recorded yet.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+

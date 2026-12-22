@@ -1,8 +1,8 @@
 /* SnapBox Service Worker: offline app shell, @zxing/browser precache, and safe read-only page caching.
    NEVER caches Admin Mode pages, auth endpoints, CSV/PDF exports, or non-GET mutations. */
 
-const SHELL_CACHE = "snapbox-shell-v12";
-const PAGE_CACHE = "snapbox-pages-v12";
+const SHELL_CACHE = "snapbox-shell-v13";
+const PAGE_CACHE = "snapbox-pages-v13";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE = [

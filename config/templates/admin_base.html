@@ -41,6 +41,8 @@
 </header>
 {% endblock %}
 
+{% block menu_drawer %}{% endblock %}
+
 {% block sidebar %}{% if not is_mobile_shell %}{% include "components/admin_sidebar.html" %}{% endif %}{% endblock %}
 
 {% block shell_notice %}{% if is_mobile_shell %}
@@ -56,5 +58,12 @@
 {% endblock %}
 
 {% block footer %}
+  {% if not is_mobile_shell and user.is_authenticated %}
+    <div id="inline-settings-root" data-user-initials="{{ user.initials }}">
+      {% include "components/work_tools_modals.html" %}
+      {% include "components/work_tools_panels.html" with work_tools_pill="ADMIN WORK TOOLS" %}
+    </div>
+    <script src="{% static 'js/inline_settings.js' %}?v=5" defer></script>
+  {% endif %}
   <script src="{% static 'js/admin_session.js' %}" defer></script>
 {% endblock %}

@@ -1,27 +1,176 @@
-<aside class="sidebar sidebar--admin" aria-label="Admin sidebar">
-  <a class="sidebar__brand" href="{% url 'core:admin_dashboard' %}">Admin</a>
-  <nav class="menu" aria-label="Admin menu">
-    <ul class="menu__list">
-      <li><a class="menu__link{% if active_nav == 'admin_dashboard' %} is-active{% endif %}" href="{% url 'core:admin_dashboard' %}">
-        {% include "core/partials/icon.html" with name="dashboard" size=22 %}<span>Dashboard</span>
-        {% if nav_badges.admin_dashboard %}<span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_dashboard }} new updates">{{ nav_badge_labels.admin_dashboard }}</span>{% endif %}</a></li>
-      <li><a class="menu__link{% if active_nav == 'admin_users' %} is-active{% endif %}" href="{% url 'accounts:admin_users' %}"{% if active_nav == 'admin_users' %} aria-current="page"{% endif %}>
-        {% include "core/partials/icon.html" with name="users" size=22 %}<span>User control</span>
-        {% if nav_badges.admin_users %}<span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_users }} pending approvals">{{ nav_badge_labels.admin_users }}</span>{% endif %}</a></li>
-      <li><a class="menu__link{% if active_nav == 'admin_activity' %} is-active{% endif %}" href="{% url 'integrity:admin_system_activity' %}"{% if active_nav == 'admin_activity' %} aria-current="page"{% endif %}>
-        {% include "core/partials/icon.html" with name="activity" size=22 %}<span>System activities</span>
-        {% if nav_badges.admin_activity %}<span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_activity }} open anomalies">{{ nav_badge_labels.admin_activity }}</span>{% endif %}</a></li>
-      <li><button
-        type="button"
-        class="menu__link"
-        data-open-scanner
-        data-scanner-mode="view"
-        data-scanner-workflow="single"
-        data-scanner-readonly="true"
-        aria-haspopup="dialog"
-        aria-controls="scanner-overlay"
-        aria-expanded="false"
-      >{% include "core/partials/icon.html" with name="qr" size=22 %}<span>Scan asset</span></button></li>
-    </ul>
+<aside class="sidebar sidebar--admin admin-sidebar" aria-label="Admin sidebar">
+  <div class="admin-sidebar__top">
+    <p class="admin-sidebar__eyebrow">Admin console</p>
+    <a class="admin-sidebar__brand" href="{% url 'core:admin_dashboard' %}">
+      <span class="admin-sidebar__brand-title">SnapBox Admin</span>
+      {% if menu_primary_role %}
+        <span class="admin-sidebar__role">{{ menu_primary_role }}</span>
+      {% endif %}
+    </a>
+  </div>
+
+  <nav class="admin-sidebar__scroll" aria-label="Admin navigation">
+    <section class="admin-sidebar__group" aria-labelledby="admin-nav-core">
+      <h2 class="admin-sidebar__heading" id="admin-nav-core">Administration</h2>
+      <ul class="admin-sidebar__list">
+        <li>
+          <a class="admin-sidebar__link{% if active_nav == 'admin_dashboard' %} is-active{% endif %}"
+             href="{% url 'core:admin_dashboard' %}"
+             {% if active_nav == 'admin_dashboard' %}aria-current="page"{% endif %}>
+            <span class="admin-sidebar__icon" aria-hidden="true">
+              {% include "core/partials/icon.html" with name="dashboard" size=20 %}
+            </span>
+            <span class="admin-sidebar__copy">
+              <span class="admin-sidebar__label">Dashboard</span>
+              <span class="admin-sidebar__desc">Overview, KPIs &amp; sessions</span>
+            </span>
+            {% if nav_badges.admin_dashboard %}
+              <span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_dashboard }} new updates">{{ nav_badge_labels.admin_dashboard }}</span>
+            {% endif %}
+          </a>
+        </li>
+        <li>
+          <a class="admin-sidebar__link{% if active_nav == 'admin_users' %} is-active{% endif %}"
+             href="{% url 'accounts:admin_users' %}"
+             {% if active_nav == 'admin_users' %}aria-current="page"{% endif %}>
+            <span class="admin-sidebar__icon" aria-hidden="true">
+              {% include "core/partials/icon.html" with name="users" size=20 %}
+            </span>
+            <span class="admin-sidebar__copy">
+              <span class="admin-sidebar__label">User Control</span>
+              <span class="admin-sidebar__desc">Approvals, roles &amp; access</span>
+            </span>
+            {% if nav_badges.admin_users %}
+              <span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_users }} pending approvals">{{ nav_badge_labels.admin_users }}</span>
+            {% endif %}
+          </a>
+        </li>
+        <li>
+          <a class="admin-sidebar__link{% if active_nav == 'admin_activity' %} is-active{% endif %}"
+             href="{% url 'integrity:admin_system_activity' %}"
+             {% if active_nav == 'admin_activity' %}aria-current="page"{% endif %}>
+            <span class="admin-sidebar__icon" aria-hidden="true">
+              {% include "core/partials/icon.html" with name="activity" size=20 %}
+            </span>
+            <span class="admin-sidebar__copy">
+              <span class="admin-sidebar__label">System Activities</span>
+              <span class="admin-sidebar__desc">Audit trail &amp; anomalies</span>
+            </span>
+            {% if nav_badges.admin_activity %}
+              <span class="nav-badge nav-badge--sidebar" aria-label="{{ nav_badges.admin_activity }} open anomalies">{{ nav_badge_labels.admin_activity }}</span>
+            {% endif %}
+          </a>
+        </li>
+        <li>
+          <button type="button"
+                  class="admin-sidebar__link"
+                  data-open-scanner
+                  data-scanner-mode="view"
+                  data-scanner-workflow="single"
+                  data-scanner-readonly="true"
+                  aria-haspopup="dialog"
+                  aria-controls="scanner-overlay"
+                  aria-expanded="false">
+            <span class="admin-sidebar__icon" aria-hidden="true">
+              {% include "core/partials/icon.html" with name="qr" size=20 %}
+            </span>
+            <span class="admin-sidebar__copy">
+              <span class="admin-sidebar__label">Scan Asset</span>
+              <span class="admin-sidebar__desc">Read-only QR lookup</span>
+            </span>
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <section class="admin-sidebar__group" aria-labelledby="admin-nav-tools">
+      <h2 class="admin-sidebar__heading" id="admin-nav-tools">Work tools</h2>
+      <ul class="admin-sidebar__list">
+        <li>
+          <a class="admin-sidebar__link"
+             href="#manage-labels"
+             data-inline-panel-target="inline-labels-panel">
+            <span class="admin-sidebar__icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+              </svg>
+            </span>
+            <span class="admin-sidebar__copy">
+              <span class="admin-sidebar__label">Manage Labels</span>
+              <span class="admin-sidebar__desc">Filter &amp; export A4 QR PDFs</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a class="admin-sidebar__link"
+             href="#export-reports"
+             data-inline-panel-target="inline-reports-panel">
+            <span class="admin-sidebar__icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <path d="M9 15h6"/>
+                <path d="M13 13l2 2-2 2"/>
+              </svg>
+            </span>
+            <span class="admin-sidebar__copy">
+              <span class="admin-sidebar__label">Export Reports</span>
+              <span class="admin-sidebar__desc">Dashboard &amp; asset exports</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a class="admin-sidebar__link"
+             href="#manage-locations"
+             data-inline-panel-target="inline-locations-panel">
+            <span class="admin-sidebar__icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+            </span>
+            <span class="admin-sidebar__copy">
+              <span class="admin-sidebar__label">Manage Locations</span>
+              <span class="admin-sidebar__desc">Rooms &amp; storage areas</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a class="admin-sidebar__link"
+             href="#manage-categories"
+             data-inline-panel-target="inline-categories-panel">
+            <span class="admin-sidebar__icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+            </span>
+            <span class="admin-sidebar__copy">
+              <span class="admin-sidebar__label">Manage Categories</span>
+              <span class="admin-sidebar__desc">Organize asset types</span>
+            </span>
+          </a>
+        </li>
+      </ul>
+    </section>
   </nav>
+
+  {% if user.is_authenticated %}
+  <div class="admin-sidebar__footer">
+    <div class="admin-sidebar__avatar" aria-hidden="true">
+      {% if user.avatar_url %}
+        <img src="{{ user.avatar_url }}" alt="">
+      {% else %}
+        {{ user.initials }}
+      {% endif %}
+    </div>
+    <div class="admin-sidebar__who">
+      <strong>{{ user.full_name|default:user.email }}</strong>
+      <span>{{ user.email }}</span>
+    </div>
+  </div>
+  {% endif %}
 </aside>

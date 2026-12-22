@@ -1,4 +1,4 @@
-﻿/* SnapBox - Desktop-only inline Account, Work Tools & Support panels.
+/* SnapBox - Desktop-only inline Account, Work Tools & Support panels.
    Split from nav.css so the lean mobile field shell never downloads label PDF tooling,
    master-data tables, report exports, or Admin Mode modal styles. Loaded only by the
    desktop shell in base.html alongside components/menu_items.html. */
@@ -1876,4 +1876,309 @@ html.menu-sidebar-expanded .inline-settings-panel {
 @media (max-width: 640px) {
   .inline-profile__fields,
   .inline-about__pillars { grid-template-columns: 1fr; }
+}
+
+/* ---------- Panel Header Actions (Pill + Close) ---------- */
+.inline-settings__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.inline-settings__head-actions .inline-settings__pill {
+  margin-top: 0;
+}
+.inline-settings__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(52, 55, 75, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 248, 243, 0.72);
+  color: #34374b;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.inline-settings__close:hover {
+  background: #34374b;
+  border-color: #34374b;
+  color: #fff8f3;
+}
+.inline-settings__close:focus-visible {
+  outline: 2px solid var(--accent, #ff8800);
+  outline-offset: 2px;
+}
+
+/* ---------- Admin Mode Theme for the 4 Work Tools Panels & Modals ---------- */
+[data-theme="admin"] .inline-settings-panel {
+  top: 72px;
+  left: 268px;
+  background: #161826;
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-settings__eyebrow {
+  color: #ffad4d;
+}
+[data-theme="admin"] .inline-settings__title {
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-settings__subtitle,
+[data-theme="admin"] .inline-settings__card-sub,
+[data-theme="admin"] .inline-settings__muted,
+[data-theme="admin"] .inline-labels__kpi-label,
+[data-theme="admin"] .inline-labels__control-label,
+[data-theme="admin"] .inline-reports__radio-desc,
+[data-theme="admin"] .inline-reports__format-sub,
+[data-theme="admin"] .inline-reports__columns-label,
+[data-theme="admin"] .inline-reports__mini-label {
+  color: #a9aecb;
+}
+[data-theme="admin"] .inline-settings__pill {
+  background: rgba(255, 136, 0, 0.14);
+  border-color: rgba(255, 136, 0, 0.45);
+  color: #ffad4d;
+}
+[data-theme="admin"] .inline-settings__close {
+  background: #26293d;
+  border-color: rgba(184, 188, 214, 0.3);
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-settings__close:hover {
+  background: #ff8800;
+  border-color: #ff8800;
+  color: #1c1e2e;
+}
+[data-theme="admin"] .inline-settings__divider,
+[data-theme="admin"] .inline-settings__card-hr {
+  border-top-color: rgba(184, 188, 214, 0.16);
+}
+
+/* Cards & KPI boxes */
+[data-theme="admin"] .inline-settings__card,
+[data-theme="admin"] .inline-labels__kpi-card {
+  background: #26293d;
+  border: 1px solid rgba(184, 188, 214, 0.18);
+  box-shadow: 0 10px 28px rgba(8, 10, 20, 0.35);
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-settings__card-title,
+[data-theme="admin"] .inline-labels__kpi-val,
+[data-theme="admin"] .inline-reports__radio-title,
+[data-theme="admin"] .inline-reports__format-title,
+[data-theme="admin"] .inline-locations__title {
+  color: #fff8f3;
+}
+
+/* Inputs, Search bars, Selects & Date Pickers */
+[data-theme="admin"] .inline-settings__search,
+[data-theme="admin"] .inline-labels__range-input,
+[data-theme="admin"] .inline-reports__select,
+[data-theme="admin"] .inline-reports__native-date,
+[data-theme="admin"] .inline-profile__input {
+  background: #1b1e2e;
+  border-color: rgba(184, 188, 214, 0.28);
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-settings__search input {
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-settings__search input::placeholder,
+[data-theme="admin"] .inline-profile__input::placeholder,
+[data-theme="admin"] .inline-labels__range-input::placeholder {
+  color: #7f85a8;
+}
+[data-theme="admin"] .inline-settings__search:focus-within,
+[data-theme="admin"] .inline-labels__range-input:focus,
+[data-theme="admin"] .inline-reports__select:focus,
+[data-theme="admin"] .inline-reports__native-date:focus,
+[data-theme="admin"] .inline-profile__input:focus {
+  border-color: #ff8800;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 136, 0, 0.18);
+}
+[data-theme="admin"] .inline-reports__select option {
+  background: #1b1e2e;
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-reports__select-arrow,
+[data-theme="admin"] .inline-reports__date-btn,
+[data-theme="admin"] .inline-settings__search svg {
+  color: #b8bcd6;
+}
+[data-theme="admin"] .inline-reports__date-btn:hover {
+  background: rgba(255, 136, 0, 0.16);
+  color: #ffad4d;
+}
+[data-theme="admin"] .inline-reports__date-popover {
+  background: #24273a;
+  border-color: rgba(184, 188, 214, 0.28);
+  box-shadow: 0 18px 40px rgba(6, 8, 16, 0.55);
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-reports__preset-btn {
+  background: #1b1e2e;
+  border-color: rgba(184, 188, 214, 0.24);
+  color: #d7daf0;
+}
+[data-theme="admin"] .inline-reports__preset-btn:hover,
+[data-theme="admin"] .inline-reports__preset-btn.is-active {
+  background: #ff8800;
+  border-color: #ff8800;
+  color: #1c1e2e;
+}
+[data-theme="admin"] .inline-reports__text-btn {
+  color: #b8bcd6;
+}
+[data-theme="admin"] .inline-reports__text-btn:hover {
+  color: #ffad4d;
+}
+
+/* Segmented Controls, Pills, Chips & Radio Cards */
+[data-theme="admin"] .inline-labels__segmented {
+  background: #1b1e2e;
+  border-color: rgba(184, 188, 214, 0.24);
+}
+[data-theme="admin"] .inline-labels__seg-btn {
+  color: #b8bcd6;
+}
+[data-theme="admin"] .inline-labels__seg-btn.is-active {
+  background: #ff8800;
+  color: #1c1e2e;
+}
+[data-theme="admin"] .inline-labels__filter-pill,
+[data-theme="admin"] .inline-reports__chip {
+  background: #1b1e2e;
+  border-color: rgba(184, 188, 214, 0.26);
+  color: #d7daf0;
+}
+[data-theme="admin"] .inline-labels__filter-pill.is-active,
+[data-theme="admin"] .inline-reports__chip.is-active {
+  background: #ff8800;
+  border-color: #ff8800;
+  color: #1c1e2e;
+}
+[data-theme="admin"] .inline-reports__radio-card,
+[data-theme="admin"] .inline-reports__format-box {
+  background: #1b1e2e;
+  border-color: rgba(184, 188, 214, 0.22);
+}
+[data-theme="admin"] .inline-reports__radio-dot {
+  border-color: rgba(184, 188, 214, 0.45);
+}
+[data-theme="admin"] .inline-reports__radio-card input:checked + .inline-reports__radio-dot {
+  border-color: #ff8800;
+}
+[data-theme="admin"] .inline-reports__radio-card input:checked + .inline-reports__radio-dot::after {
+  background: #ff8800;
+}
+[data-theme="admin"] .inline-reports__format-icon {
+  background: rgba(255, 136, 0, 0.16);
+  color: #ffad4d;
+}
+
+/* Tables, Rows, Badges, Pins & Action Buttons */
+[data-theme="admin"] .inline-settings__table th {
+  color: #9ea3c2;
+  border-bottom-color: rgba(184, 188, 214, 0.2);
+}
+[data-theme="admin"] .inline-settings__table td {
+  color: #eef0fa;
+  border-bottom-color: rgba(184, 188, 214, 0.12);
+}
+[data-theme="admin"] .inline-settings__table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.03);
+}
+[data-theme="admin"] .inline-labels__qr-icon,
+[data-theme="admin"] .inline-locations__pin {
+  background: rgba(255, 136, 0, 0.14);
+  color: #ffad4d;
+}
+[data-theme="admin"] .inline-labels__badge--unused {
+  background: rgba(143, 214, 90, 0.16);
+  border-color: rgba(143, 214, 90, 0.4);
+  color: #a8e47a;
+}
+[data-theme="admin"] .inline-labels__badge--used {
+  background: rgba(255, 195, 0, 0.14);
+  border-color: rgba(255, 195, 0, 0.4);
+  color: #ffd659;
+}
+[data-theme="admin"] .inline-locations__icon-btn {
+  background: #1b1e2e;
+  border-color: rgba(184, 188, 214, 0.24);
+  color: #c7cbe3;
+}
+[data-theme="admin"] .inline-locations__icon-btn:hover {
+  background: rgba(255, 136, 0, 0.18);
+  border-color: rgba(255, 136, 0, 0.5);
+  color: #ffad4d;
+}
+[data-theme="admin"] .inline-profile__btn--outline {
+  background: transparent;
+  border-color: rgba(184, 188, 214, 0.32);
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-profile__btn--outline:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: #ff8800;
+  color: #ffad4d;
+}
+[data-theme="admin"] .inline-profile__btn--primary {
+  background: #ff8800;
+  border-color: #ff8800;
+  color: #1c1e2e;
+}
+[data-theme="admin"] .inline-profile__btn--primary:hover {
+  background: #ffa033;
+  border-color: #ffa033;
+}
+
+/* Shared Add/Edit/Delete & PDF Preview Modals in Admin Mode */
+[data-theme="admin"] .inline-loc-modal__backdrop,
+[data-theme="admin"] .inline-pdf-modal__backdrop {
+  background: rgba(8, 10, 20, 0.72);
+}
+[data-theme="admin"] .inline-loc-modal__dialog,
+[data-theme="admin"] .inline-pdf-modal__dialog {
+  background: #24273a;
+  border: 1px solid rgba(184, 188, 214, 0.22);
+  color: #fff8f3;
+  box-shadow: 0 24px 60px rgba(4, 6, 14, 0.6);
+}
+[data-theme="admin"] .inline-loc-modal__eyebrow {
+  color: #ffad4d;
+}
+[data-theme="admin"] .inline-loc-modal__title,
+[data-theme="admin"] .inline-loc-modal__delete-title,
+[data-theme="admin"] .inline-pdf-modal__title {
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-loc-modal__delete-desc,
+[data-theme="admin"] .inline-pdf-modal__meta {
+  color: #a9aecb;
+}
+[data-theme="admin"] .inline-loc-modal__close {
+  background: #1b1e2e;
+  border-color: rgba(184, 188, 214, 0.24);
+  color: #fff8f3;
+}
+[data-theme="admin"] .inline-loc-modal__close:hover {
+  background: #ff8800;
+  border-color: #ff8800;
+  color: #1c1e2e;
+}
+[data-theme="admin"] .inline-pdf-modal__head {
+  border-bottom-color: rgba(184, 188, 214, 0.16);
+}
+[data-theme="admin"] .inline-pdf-modal__viewport {
+  background: #161826;
+}
+/* Keep .inline-pdf-sheet white so the A4 print preview remains true to paper */
+[data-theme="admin"] .inline-pdf-sheet {
+  color: #34374b;
 }

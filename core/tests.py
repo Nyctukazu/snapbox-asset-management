@@ -57,7 +57,7 @@ class RoleBadgeTests(TestCase):
         response = self.client.get(reverse("core:menu"))
         self.assertContains(response, 'aria-label="Manage Categories"')
         self.assertContains(response, 'id="categorySearchInput"')
-        self.assertContains(response, 'id="inline-categories-panel"')
+        self.assertNotContains(response, 'id="inline-categories-panel"')
         self.assertContains(response, "CATEGORIES (2)")
         self.assertContains(response, "DB Audio")
         self.assertContains(response, "Microphones and mixers from database.")
@@ -767,9 +767,7 @@ class LocationManagementTests(TestCase):
         self.assertContains(menu_resp, "1 asset")
 
         home_resp = self.client.get(reverse("core:home"))
-        self.assertContains(home_resp, 'id="inline-locations-panel"')
-        self.assertContains(home_resp, "Yadah Room")
-        self.assertContains(home_resp, "Second floor studio")
+        self.assertNotContains(home_resp, 'id="inline-locations-panel"')
 
         # Update / rename propagates to existing Asset.location
         patch_resp = self.client.patch(
@@ -923,10 +921,16 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertNotContains(home_resp, 'class="desktop-nav"')
         self.assertNotContains(home_resp, 'class="heatmap"')
 
-        # Mobile menu skips Work Tools master-data/PDF panels and shows desktop notice
+        # Mobile menu skips Work Tools master-data/PDF panels and links completely
         menu_resp = self.client.get(reverse("core:menu"), **self.MOBILE_HEADERS)
         self.assertEqual(menu_resp.status_code, 200)
-        self.assertContains(menu_resp, "Desktop recommended for full management.")
+        for label in (
+            "Manage Labels",
+            "Export Reports",
+            "Manage Locations",
+            "Manage Categories",
+        ):
+            self.assertNotContains(menu_resp, label)
         self.assertNotContains(menu_resp, 'id="manageLabelsView"')
         self.assertNotContains(menu_resp, 'id="manageLocationsView"')
         self.assertNotContains(menu_resp, 'id="manageCategoriesView"')
@@ -1054,9 +1058,12 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertContains(home_resp, 'class="desktop-nav"')
         self.assertContains(home_resp, "nav_panels.css")
         self.assertContains(home_resp, "inline_settings.js")
-        self.assertContains(home_resp, 'id="inline-labels-panel"')
-        self.assertContains(home_resp, 'id="inline-categories-panel"')
-        self.assertContains(home_resp, 'id="inline-locations-panel"')
+        # User-mode desktop sidebar does NOT include the 4 Work Tools (Admin Mode only)
+        self.assertNotContains(home_resp, "WORK TOOLS")
+        self.assertNotContains(home_resp, 'id="inline-labels-panel"')
+        self.assertNotContains(home_resp, 'id="inline-reports-panel"')
+        self.assertNotContains(home_resp, 'id="inline-locations-panel"')
+        self.assertNotContains(home_resp, 'id="inline-categories-panel"')
 
         inv_resp = self.client.get(reverse("assets:inventory"), **self.DESKTOP_HEADERS)
         self.assertContains(inv_resp, "desktop_panel.css")
@@ -1065,13 +1072,30 @@ class AsymmetricCompanionShellTests(TestCase):
         self._enter_admin_mode()
         dash_resp = self.client.get(reverse("core:admin_dashboard"), **self.DESKTOP_HEADERS)
         self.assertEqual(dash_resp.status_code, 200)
-        self.assertContains(dash_resp, "sidebar--admin")
+        self.assertContains(dash_resp, 'data-theme="admin"')
+        self.assertContains(dash_resp, "admin-sidebar")
+        self.assertContains(dash_resp, "ADMIN WORK TOOLS")
+        for panel_id in (
+            'id="inline-labels-panel"',
+            'id="inline-reports-panel"',
+            'id="inline-locations-panel"',
+            'id="inline-categories-panel"',
+            'id="inline-loc-form-modal"',
+            'id="inline-loc-delete-modal"',
+        ):
+            self.assertContains(dash_resp, panel_id)
+        self.assertContains(dash_resp, "inline_settings.js")
         self.assertNotContains(dash_resp, "mobile-desktop-notice--admin")
 
-        # Mobile Admin Mode hides desktop sidebar and shows emergency notice
+        # Mobile Admin Mode hides desktop sidebar & all 4 Work Tools panels/links
         mob_dash = self.client.get(reverse("core:admin_dashboard"), **self.MOBILE_HEADERS)
         self.assertEqual(mob_dash.status_code, 200)
-        self.assertNotContains(mob_dash, "sidebar--admin")
+        self.assertNotContains(mob_dash, "admin-sidebar")
+        self.assertNotContains(mob_dash, 'id="inline-labels-panel"')
+        self.assertNotContains(mob_dash, 'id="inline-reports-panel"')
+        self.assertNotContains(mob_dash, 'id="inline-locations-panel"')
+        self.assertNotContains(mob_dash, 'id="inline-categories-panel"')
+        self.assertNotContains(mob_dash, "inline_settings.js")
         self.assertContains(mob_dash, "mobile-desktop-notice--admin")
         self.assertContains(mob_dash, "Desktop recommended for full management.")
 
@@ -1084,7 +1108,7 @@ class AsymmetricCompanionShellTests(TestCase):
         sw_src = (base / "config" / "static" / "js" / "serviceworker.js").read_text(encoding="utf-8")
         self.assertIn('"/integrity/alerts/"', sw_src)
         self.assertIn('"/static/css/mobile_field.css"', sw_src)
-        self.assertIn("snapbox-shell-v12", sw_src)
+        self.assertIn("snapbox-shell-v13", sw_src)
 
         for rel in ("core/shell.py", "core/middleware.py", "integrity/views/alerts.py"):
             tree = ast.parse((base / rel).read_text(encoding="utf-8"))

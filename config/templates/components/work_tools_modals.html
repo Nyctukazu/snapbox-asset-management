@@ -1,0 +1,58 @@
+  <!-- ==================== LOCATION ADD / EDIT MODAL ==================== -->
+  <div class="inline-loc-modal" id="inline-loc-form-modal" role="dialog" aria-modal="true" aria-labelledby="inline-loc-modal-title" hidden>
+    <div class="inline-loc-modal__backdrop" data-close-loc-modal></div>
+    <div class="inline-loc-modal__dialog">
+      <div class="inline-loc-modal__head">
+        <div>
+          <p class="inline-loc-modal__eyebrow">INVENTORY LOCATION</p>
+          <h2 class="inline-loc-modal__title" id="inline-loc-modal-title">Add location</h2>
+        </div>
+        <button type="button" class="inline-loc-modal__close" data-close-loc-modal aria-label="Close modal">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <form class="inline-loc-modal__form" id="inline-loc-modal-form">
+        <div class="inline-profile__field">
+          <label class="inline-profile__label" for="inline_loc_name_input">Location name</label>
+          <input type="text" id="inline_loc_name_input" class="inline-profile__input" required>
+        </div>
+
+        <div class="inline-profile__field">
+          <label class="inline-profile__label" for="inline_loc_desc_input">Description (optional)</label>
+          <input type="text" id="inline_loc_desc_input" class="inline-profile__input">
+        </div>
+
+        <div class="inline-loc-modal__actions">
+          <button type="button" class="inline-profile__btn inline-profile__btn--outline" data-close-loc-modal>Cancel</button>
+          <button type="submit" class="inline-profile__btn inline-profile__btn--primary">Save location</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== LOCATION DELETE CONFIRMATION MODAL ==================== -->
+  <div class="inline-loc-modal" id="inline-loc-delete-modal" role="dialog" aria-modal="true" aria-labelledby="inline-loc-delete-title" hidden>
+    <div class="inline-loc-modal__backdrop" data-close-loc-modal></div>
+    <div class="inline-loc-modal__dialog inline-loc-modal__dialog--delete">
+      <span class="inline-loc-modal__warn-badge" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+      </span>
+
+      <h2 class="inline-loc-modal__delete-title" id="inline-loc-delete-title">Delete location?</h2>
+      <p class="inline-loc-modal__delete-desc" id="inline-loc-delete-desc">This removes the location. Any assets assigned to it will need a new location.</p>
+
+      <div class="inline-loc-modal__delete-actions">
+        <button type="button" class="inline-profile__btn inline-profile__btn--outline" data-close-loc-modal>Cancel</button>
+        <button type="button" class="inline-loc-modal__delete-btn" id="inline-loc-confirm-delete">Delete</button>
+      </div>
+    </div>
+  </div>
+

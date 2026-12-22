@@ -12,11 +12,13 @@
       panel.hidden = !match;
       if (match) panel.scrollTop = 0;
     });
-    document.querySelectorAll(".user-menu__link").forEach((link) => {
-      link.classList.toggle(
-        "is-active",
-        link.getAttribute("data-inline-panel-target") === targetId
-      );
+    document.querySelectorAll(".user-menu__link, .admin-sidebar__link").forEach((link) => {
+      const linkTarget = link.getAttribute("data-inline-panel-target");
+      if (linkTarget) {
+        link.classList.toggle("is-active", linkTarget === targetId);
+      } else if (link.classList.contains("admin-sidebar__link")) {
+        link.classList.remove("is-active");
+      }
     });
     if (targetId === "inline-labels-panel") {
       document.dispatchEvent(new CustomEvent("snapbox:inline-labels-open"));
@@ -28,8 +30,11 @@
     panels.forEach((panel) => {
       panel.hidden = true;
     });
-    document.querySelectorAll(".user-menu__link.is-active").forEach((el) => {
+    document.querySelectorAll(".user-menu__link.is-active, .admin-sidebar__link[data-inline-panel-target].is-active").forEach((el) => {
       el.classList.remove("is-active");
+    });
+    document.querySelectorAll('.admin-sidebar__link[aria-current="page"]').forEach((el) => {
+      el.classList.add("is-active");
     });
   };
 
@@ -62,7 +67,7 @@
       return;
     }
 
-    const otherNav = e.target.closest(".user-menu__link:not([data-inline-panel-target]), .desktop-nav__tab");
+    const otherNav = e.target.closest(".user-menu__link:not([data-inline-panel-target]), .admin-sidebar__link:not([data-inline-panel-target]), .desktop-nav__tab, .app-header__brand");
     if (otherNav) {
       hideAllPanels();
     }
