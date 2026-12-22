@@ -104,6 +104,87 @@
     if (syncBtn) {
       syncBtn.hidden = isOffline || pending === 0 || syncing;
     }
+
+    // Mirror state into mobile field companion sync pills & cards (never color-only).
+    const fieldTone = isOffline
+      ? "offline"
+      : syncing
+      ? "syncing"
+      : conflicts > 0 || rejected > 0 || pending > 0
+      ? "pending"
+      : isDegraded
+      ? "degraded"
+      : "online";
+    const fieldLabel = isOffline
+      ? "Offline"
+      : syncing
+      ? "Syncing"
+      : conflicts > 0
+      ? `${conflicts} conflict`
+      : rejected > 0
+      ? `${rejected} rejected`
+      : pending > 0
+      ? "Pending sync"
+      : isDegraded
+      ? "Slow signal"
+      : "Online";
+    const fieldMsg = isOffline
+      ? "Read-only mode. Scans queue locally until you reconnect."
+      : syncing
+      ? "Replaying queued scanner actions sequentially…"
+      : conflicts > 0
+      ? `${conflicts} conflict(s) (409) need manual review in the scanner.`
+      : rejected > 0
+      ? `${rejected} queued item(s) rejected by server checks.`
+      : pending > 0
+      ? `${pending} scan${pending === 1 ? "" : "s"} waiting to sync.`
+      : isDegraded
+      ? "Weak signal. Scans queue safely if requests time out."
+      : "All queued actions are synced.";
+
+    document.querySelectorAll("[data-field-sync-status]").forEach((el) => {
+      el.dataset.fieldSyncStatus = fieldTone;
+      el.classList.remove(
+        "is-online",
+        "is-offline",
+        "is-degraded",
+        "is-pending",
+        "is-syncing",
+        "field-badge--ok",
+        "field-badge--warn",
+        "field-badge--danger"
+      );
+      if (el.classList.contains("field-badge")) {
+        el.classList.add(
+          fieldTone === "offline" || conflicts > 0 || rejected > 0
+            ? "field-badge--danger"
+            : fieldTone === "pending" || fieldTone === "degraded"
+            ? "field-badge--warn"
+            : "field-badge--ok"
+        );
+      } else {
+        el.classList.add(`is-${fieldTone}`);
+      }
+      if (el.hasAttribute("aria-label")) {
+        el.setAttribute("aria-label", `Sync status: ${fieldLabel}`);
+      }
+    });
+    document.querySelectorAll("[data-field-sync-label]").forEach((el) => {
+      el.textContent = fieldLabel;
+    });
+    document.querySelectorAll("[data-field-sync-message]").forEach((el) => {
+      el.textContent = fieldMsg;
+    });
+    document.querySelectorAll("[data-field-sync-count]").forEach((el) => {
+      const totalAttention = pending + conflicts + rejected;
+      el.textContent = String(totalAttention);
+      if (el.closest(".field-sync-pill")) {
+        el.hidden = totalAttention === 0;
+      }
+    });
+    document.querySelectorAll("button[data-field-sync-btn].field-btn").forEach((btn) => {
+      btn.hidden = isOffline || pending === 0 || syncing;
+    });
   }
 
   function flagTransientDegraded() {
@@ -123,6 +204,16 @@
       }
     });
   }
+
+  document.addEventListener("click", (event) => {
+    const fieldSyncBtn = event.target.closest("[data-field-sync-btn]");
+    if (!fieldSyncBtn) return;
+    if (lastQueueStats.pending > 0 && navigator.onLine !== false) {
+      if (window.SnapBoxOfflineQueue && typeof window.SnapBoxOfflineQueue.replayAll === "function") {
+        window.SnapBoxOfflineQueue.replayAll({ force: true });
+      }
+    }
+  });
 
   window.addEventListener("online", () => {
     transientDegraded = false;

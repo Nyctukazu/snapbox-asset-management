@@ -1,11 +1,13 @@
 from django.db.models import Count, Q
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
+from django.utils.functional import SimpleLazyObject
 
 from accounts.models import Role, User
 from assets.models import Asset
 from assets.services import list_categories_with_counts, list_locations_with_counts
 from core.models import NavSeenCursor
+from core.shell import SHELL_DESKTOP, SHELL_MOBILE, is_mobile_shell
 from integrity.services import (
     can_view_activity,
     count_activity_updates_since,
@@ -81,6 +83,7 @@ def nav_badges_context(request):
         "admin_dashboard": 0,
         "admin_users": 0,
         "admin_activity": 0,
+        "field_alerts": 0,
     }
     user = getattr(request, "user", None)
     if not user or not getattr(user, "is_authenticated", False):
@@ -145,6 +148,16 @@ def nav_badges_context(request):
         ).count()
         admin_activity_count = count_unreviewed_system_anomalies()
 
+    # Mobile field shell: admin roles get a read-only alerts badge (presentation only;
+    # the alerts view re-checks the admin role server-side).
+    field_alerts_count = 0
+    if user.can_enter_admin_mode and is_mobile_shell(request):
+        field_alerts_count = (
+            admin_activity_count
+            if admin_activity_count
+            else count_unreviewed_system_anomalies()
+        )
+
     badges = {
         "home": home_count,
         "inventory": inventory_count,
@@ -155,6 +168,7 @@ def nav_badges_context(request):
         "admin_dashboard": admin_dashboard_count,
         "admin_users": admin_users_count,
         "admin_activity": admin_activity_count,
+        "field_alerts": field_alerts_count,
     }
     return {
         "nav_badges": badges,
@@ -234,6 +248,17 @@ def menu_context(request):
         "menu_primary_role": primary_role,
         "can_manage_locations": can_manage_locations,
         "can_manage_categories": can_manage_locations,
-        "menu_locations": list_locations_with_counts(),
-        "menu_categories": list_categories_with_counts(),
+        # Lazy: only queried when a template actually renders master-data tables
+        # (desktop sidebar panels / full menu). The lean mobile shell never pays for them.
+        "menu_locations": SimpleLazyObject(list_locations_with_counts),
+        "menu_categories": SimpleLazyObject(list_categories_with_counts),
+    }
+
+
+def client_shell_context(request):
+    """Expose the presentation shell to templates. NEVER use it for authorization."""
+    shell = getattr(request, "client_shell", SHELL_DESKTOP)
+    return {
+        "client_shell": shell,
+        "is_mobile_shell": shell == SHELL_MOBILE,
     }

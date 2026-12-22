@@ -32,6 +32,7 @@ from assets.services import (
     edit_asset_details,
     link_label_to_asset,
     list_categories,
+    list_locations,
     parse_label_code,
     resolve_asset_by_code,
     search_linkable_assets,
@@ -1638,10 +1639,11 @@ def execute_batch_scan_action(
 
 
 def get_encode_options(*, user, query: str = "") -> dict:
-    """Return categories and linkable assets for Inventory Manager encode flows."""
+    """Return categories, locations, and linkable assets for Inventory Manager encode/verify flows."""
     check_mode_permission(user, "encode")
     return {
         "ok": True,
         "categories": list_categories(),
+        "locations": [loc.location_name for loc in list_locations()],
         "assets": search_linkable_assets(query=query),
     }

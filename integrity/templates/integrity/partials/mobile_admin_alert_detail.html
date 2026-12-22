@@ -1,0 +1,26 @@
+<article class="field-card field-card--admin" aria-label="Alert detail (read-only)">
+  <div class="field-card__head">
+    <div>
+      <h2 class="field-card__title">{{ alert.title }}</h2>
+      <p class="field-card__sub">{{ alert.local_time }} · Read-only summary</p>
+    </div>
+    <span class="field-badge field-badge--{{ alert.severity_tone }}">{{ alert.severity_label }}</span>
+  </div>
+  <p class="field-asset-card__meta">
+    <strong>Actor:</strong> {{ alert.actor_name }} ({{ alert.role_name }})<br>
+    <strong>Action:</strong> {{ alert.action }}<br>
+    <strong>Target:</strong> {{ alert.entity_label }}<br>
+    <strong>Status:</strong> {% if alert.is_reviewed %}Reviewed{% else %}Open anomaly{% endif %}
+  </p>
+  {% if details %}
+  <p class="field-asset-card__meta">
+    {% for row in details %}
+      <strong>{{ row.label }}:</strong> {{ row.value }}{% if not forloop.last %}<br>{% endif %}
+    {% endfor %}
+  </p>
+  {% endif %}
+  <div class="mobile-desktop-notice" role="note">
+    <span><strong>Desktop recommended for full management.</strong> Resolving anomalies or banning accounts requires elevated Admin Mode.</span>
+    <a class="mobile-desktop-notice__link" href="{{ alert.admin_detail_url }}">Open in Emergency Admin Mode →</a>
+  </div>
+</article>

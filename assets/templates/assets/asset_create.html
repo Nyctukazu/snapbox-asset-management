@@ -3,8 +3,11 @@
 {% block title %}Add Asset{% endblock %}
 {% block body_class %}has-shell has-topnav custodian-page asset-info-page{% endblock %}
 {% block header %}
-{% include "components/desktop_nav.html" with active_nav="inventory" %}
+{% if is_mobile_shell %}{% include "components/mobile_field_bar.html" %}{% else %}{% include "components/desktop_nav.html" with active_nav="inventory" %}{% endif %}
 {% endblock %}
+{% block photo_picker_css %}<link rel="stylesheet" href="{% static 'css/photo_picker.css' %}?v=3">{% endblock %}
+{% block photo_picker_modal %}{% include "components/photo_capture_modal.html" %}{% endblock %}
+{% block photo_picker_js %}<script src="{% static 'js/photo_picker.js' %}?v=3" defer></script>{% endblock %}
 {% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'assets/css/asset_detail.css' %}"><link rel="stylesheet" href="{% static 'assets/css/asset_edit.css' %}?v=2"><link rel="stylesheet" href="{% static 'assets/css/asset_create.css' %}">{% endblock %}
 {% block content %}
 <section class="ae ae-create">

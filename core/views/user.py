@@ -8,8 +8,10 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from accounts.models import Role
 from assets.models import Asset
 from core.context_processors import build_user_notifications
+from core.shell import is_mobile_shell
 from core.views.admin import _sparkline_points
 from custody.models import Holder
 from custody.services import can_view_holder_contact
@@ -252,11 +254,37 @@ def home(request):
     total = active_assets.count()
     available = active_assets.filter(status="available").count()
     checked_out = active_assets.filter(status="checked_out").count()
-    stored = active_assets.filter(status="stored").count()
     attention_qs = active_assets.filter(
         Q(status="unusable") | Q(condition__in=("damaged", "needs_repair"))
     )
     attention = attention_qs.count()
+
+    # Lean mobile field companion: skip heavy heatmap/utilization/sparkline/activity queries.
+    if is_mobile_shell(request):
+        can_act = user.is_active and not user.is_viewer_only
+        return render(
+            request,
+            "core/home_mobile.html",
+            {
+                "active_nav": "home",
+                "greeting": _greeting(now),
+                "display_name": user.first_name or user.email,
+                "roles": _role_chips(user),
+                "can_use_admin_mode": user.can_enter_admin_mode,
+                "can_checkout_checkin_ui": can_act
+                and (user.is_superadmin or user.has_role(Role.ASSIGNMENT_OFFICER)),
+                "can_verify_ui": can_act
+                and (user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER)),
+                "kpis": {
+                    "total": total,
+                    "available": available,
+                    "checked_out": checked_out,
+                    "attention": attention,
+                },
+            },
+        )
+
+    stored = active_assets.filter(status="stored").count()
     damaged_count = active_assets.filter(condition="damaged").count()
     repair_count = active_assets.filter(condition="needs_repair").count()
     new_assets_7d = active_assets.filter(created_at__gte=now - timedelta(days=7)).count()

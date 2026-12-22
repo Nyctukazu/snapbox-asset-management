@@ -217,6 +217,7 @@
     activePicker = picker;
     activeFacing = facing === "user" ? "user" : "environment";
     openerEl = triggerEl || document.activeElement;
+    window.dispatchEvent(new CustomEvent("snapbox:modal:open", { detail: { source: "photo-picker" } }));
     modal.hidden = false;
     document.body.style.overflow = "hidden";
     startCamera(activeFacing);

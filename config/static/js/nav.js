@@ -59,6 +59,7 @@
       return;
     }
     if (open) {
+      window.dispatchEvent(new CustomEvent("snapbox:modal:open", { detail: { source: "notifications" } }));
       setUserMenu(false);
       closeAllNotifs(wrap);
       pop.hidden = false;
@@ -75,6 +76,7 @@
     const pop = $("#user-popover");
     if (!btn || !pop) return;
     if (open) {
+      window.dispatchEvent(new CustomEvent("snapbox:modal:open", { detail: { source: "user-menu" } }));
       closeAllNotifs();
     }
     pop.hidden = !open;
@@ -113,6 +115,7 @@
     }
 
     if (open) {
+      window.dispatchEvent(new CustomEvent("snapbox:modal:open", { detail: { source: "menu-drawer" } }));
       drawerOpener = document.activeElement;
       previousOverflow = document.body.style.overflow;
     }

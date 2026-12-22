@@ -4,6 +4,10 @@
 {% block title %}Menu{% endblock %}
 {% block header %}{% endblock %}
 
+{% block photo_picker_css %}<link rel="stylesheet" href="{% static 'css/photo_picker.css' %}?v=3">{% endblock %}
+{% block photo_picker_modal %}{% include "components/photo_capture_modal.html" %}{% endblock %}
+{% block photo_picker_js %}<script src="{% static 'js/photo_picker.js' %}?v=3" defer></script>{% endblock %}
+
 {% block page_css %}
 <link rel="stylesheet" href="{% static 'core/css/menu.css' %}">
 {% endblock %}
@@ -14,17 +18,21 @@
   {% include "core/partials/menu/profile_view.html" %}
   {% include "core/partials/menu/security_view.html" %}
   {% include "core/partials/menu/notifications_view.html" %}
-  {% include "core/partials/menu/locations_view.html" %}
-  {% include "core/partials/menu/categories_view.html" %}
-  {% include "core/partials/menu/export_reports_view.html" %}
-  {% include "core/partials/menu/labels_view.html" %}
+  {% if not is_mobile_shell %}
+    {% include "core/partials/menu/locations_view.html" %}
+    {% include "core/partials/menu/categories_view.html" %}
+    {% include "core/partials/menu/export_reports_view.html" %}
+    {% include "core/partials/menu/labels_view.html" %}
+  {% endif %}
   {% include "core/partials/menu/help_center_view.html" %}
   {% include "core/partials/menu/privacy_policy_view.html" %}
   {% include "core/partials/menu/about_view.html" %}
 
-  {% include "core/partials/menu/sheets.html" %}
+  {% if not is_mobile_shell %}
+    {% include "core/partials/menu/sheets.html" %}
+  {% endif %}
 {% endblock %}
 
 {% block page_js %}
-<script src="{% static 'core/js/menu.js' %}?v=4"></script>
+<script src="{% static 'core/js/menu.js' %}?v=5"></script>
 {% endblock %}

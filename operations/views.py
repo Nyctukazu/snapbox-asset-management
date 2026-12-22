@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -17,12 +17,19 @@ from assets.services import (
     AssetAlreadyExistsError,
     list_categories,
     list_locations,
+    resolve_asset_by_code,
     search_linkable_assets,
     sync_asset_status,
     verify_asset,
 )
 from custody.models import Assignment, Holder
-from custody.services import CustodyStateError, checkin_asset, checkout_asset
+from custody.services import (
+    CustodyStateError,
+    can_view_holder_contact,
+    checkin_asset,
+    checkout_asset,
+    get_active_assignment,
+)
 from integrity.services import log_activity
 
 from .forms import (
@@ -607,3 +614,167 @@ def asset_label_replace(request, code):
             "active_nav": "inventory",
         },
     )
+
+
+def _serialize_field_asset(asset, *, active_assignment=None, show_contact=False):
+    holder_name = ""
+    holder_meta = ""
+    holder_contact = ""
+    if active_assignment is not None and active_assignment.holder_id:
+        holder = active_assignment.holder
+        holder_name = f"{holder.first_name} {holder.last_name}".strip()
+        holder_meta = holder.ministry or ""
+        if show_contact:
+            holder_contact = " · ".join(
+                p for p in (holder.contact_number, holder.email) if p
+            )
+    status = asset.status or "stored"
+    if status == "checked_out":
+        badge_tone, status_label = "warn", "Checked out"
+    elif status == "available":
+        badge_tone, status_label = "ok", "Available"
+    elif status == "unusable":
+        badge_tone, status_label = "danger", "Unusable"
+    else:
+        badge_tone, status_label = "muted", status.replace("_", " ").capitalize()
+
+    return {
+        "unit_number": asset.unit_number,
+        "name": asset.name or asset.model or asset.unit_number,
+        "model": asset.model or "",
+        "location": asset.location or "",
+        "condition": (asset.condition or "").replace("_", " ").title(),
+        "status": status,
+        "status_label": status_label,
+        "badge_tone": badge_tone,
+        "is_checked_out": status == "checked_out",
+        "holder_name": holder_name,
+        "holder_meta": holder_meta,
+        "holder_contact": holder_contact,
+        "detail_url": reverse("assets:asset_detail", args=[asset.unit_number]),
+    }
+
+
+@login_required
+@require_GET
+def field_lookup(request):
+    """Lean HTMX manual asset ID lookup card for the mobile field companion."""
+    q = (request.GET.get("q") or "").strip()
+    show_contact = can_view_holder_contact(request.user)
+    ctx = {
+        "query": q,
+        "item": None,
+        "matches": [],
+        "can_checkout_checkin": can_checkout_checkin(request.user),
+        "can_verify": can_verify_asset(request.user),
+    }
+    if not q:
+        return render(request, "operations/partials/field_asset_card.html", ctx)
+
+    asset = resolve_asset_by_code(q)
+    if asset is None:
+        partial_qs = list(
+            Asset.objects.select_related("category")
+            .filter(is_archived=False)
+            .filter(Q(unit_number__icontains=q) | Q(old_tag_number__icontains=q))
+            .order_by("unit_number")[:5]
+        )
+        if len(partial_qs) == 1:
+            asset = partial_qs[0]
+        elif partial_qs:
+            ctx["matches"] = [
+                {
+                    "unit_number": row.unit_number,
+                    "name": row.name or row.model or row.unit_number,
+                    "status_label": (row.status or "stored").replace("_", " ").title(),
+                }
+                for row in partial_qs
+            ]
+
+    if asset is not None:
+        active_assignment = get_active_assignment(asset)
+        ctx["item"] = _serialize_field_asset(
+            asset,
+            active_assignment=active_assignment,
+            show_contact=show_contact,
+        )
+
+    return render(request, "operations/partials/field_asset_card.html", ctx)
+
+
+@login_required
+@require_GET
+def field_custody(request):
+    """Lean mobile custody status & quick view (no desktop split-pane/table payload)."""
+    tab = (request.GET.get("tab") or "checked_out").strip().lower()
+    if tab not in ("checked_out", "available", "attention", "all"):
+        tab = "checked_out"
+    q = (request.GET.get("q") or "").strip()
+
+    base_qs = Asset.objects.filter(is_archived=False)
+    checked_out_count = base_qs.filter(status="checked_out").count()
+    available_count = base_qs.filter(status="available").count()
+    attention_count = base_qs.filter(
+        Q(status="unusable") | Q(condition__in=("damaged", "needs_repair"))
+    ).count()
+
+    qs = base_qs.select_related("category").prefetch_related(
+        Prefetch(
+            "assignments",
+            queryset=Assignment.objects.select_related("holder").filter(
+                returned_at__isnull=True
+            ),
+            to_attr="active_assignments",
+        )
+    )
+    if tab == "checked_out":
+        qs = qs.filter(status="checked_out")
+    elif tab == "available":
+        qs = qs.filter(status="available")
+    elif tab == "attention":
+        qs = qs.filter(
+            Q(status="unusable") | Q(condition__in=("damaged", "needs_repair"))
+        )
+
+    if q:
+        qs = qs.filter(
+            Q(unit_number__icontains=q)
+            | Q(name__icontains=q)
+            | Q(model__icontains=q)
+            | Q(location__icontains=q)
+            | Q(
+                assignments__returned_at__isnull=True,
+                assignments__holder__first_name__icontains=q,
+            )
+            | Q(
+                assignments__returned_at__isnull=True,
+                assignments__holder__last_name__icontains=q,
+            )
+        ).distinct()
+
+    show_contact = can_view_holder_contact(request.user)
+    items = []
+    for asset in qs.order_by("unit_number")[:30]:
+        active = asset.active_assignments[0] if asset.active_assignments else None
+        items.append(
+            _serialize_field_asset(
+                asset,
+                active_assignment=active,
+                show_contact=show_contact,
+            )
+        )
+
+    ctx = {
+        "active_nav": "field_custody",
+        "tab": tab,
+        "query": q,
+        "items": items,
+        "checked_out_count": checked_out_count,
+        "available_count": available_count,
+        "attention_count": attention_count,
+        "can_checkout_checkin": can_checkout_checkin(request.user),
+        "can_verify": can_verify_asset(request.user),
+    }
+    if request.headers.get("HX-Request") == "true":
+        return render(request, "operations/partials/field_custody_list.html", ctx)
+    return render(request, "operations/field_custody.html", ctx)

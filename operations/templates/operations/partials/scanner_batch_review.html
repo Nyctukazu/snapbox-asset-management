@@ -18,6 +18,9 @@ Check in, Check out, and Verify/Audit.
     <button type="button" class="scanner-batch__clear" id="scanner-batch-clear" disabled>
       Clear all
     </button>
+    <button type="button" class="scanner-control-btn" id="scanner-batch-review-pause">
+      Review batch (pause camera)
+    </button>
   </header>
 
   <div class="scanner-batch__params" id="scanner-batch-params">
@@ -41,9 +44,11 @@ Check in, Check out, and Verify/Audit.
         <span>Shared location (optional)</span>
         <select id="scanner-batch-encode-location" name="location">
           <option value="">No location</option>
-          {% for loc in menu_locations %}
-            <option value="{{ loc.name }}">{{ loc.name }}</option>
-          {% endfor %}
+          {% if not is_mobile_shell %}
+            {% for loc in menu_locations %}
+              <option value="{{ loc.name }}">{{ loc.name }}</option>
+            {% endfor %}
+          {% endif %}
         </select>
       </label>
     </div>
@@ -80,9 +85,11 @@ Check in, Check out, and Verify/Audit.
         <span>Audit location (optional)</span>
         <select id="scanner-batch-location" name="location">
           <option value="">Keep current location</option>
-          {% for loc in menu_locations %}
-            <option value="{{ loc.name }}">{{ loc.name }}</option>
-          {% endfor %}
+          {% if not is_mobile_shell %}
+            {% for loc in menu_locations %}
+              <option value="{{ loc.name }}">{{ loc.name }}</option>
+            {% endfor %}
+          {% endif %}
         </select>
       </label>
     </div>

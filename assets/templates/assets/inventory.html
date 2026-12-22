@@ -9,7 +9,9 @@
 <link rel="stylesheet" href="{% static 'assets/css/asset_repairs.css' %}">
 <link rel="stylesheet" href="{% static 'assets/css/asset_activity.css' %}">
 <link rel="stylesheet" href="{% static 'assets/css/asset_label.css' %}">
+{% if not is_mobile_shell %}
 <link rel="stylesheet" href="{% static 'css/desktop_panel.css' %}?v=2">
+{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -252,5 +254,7 @@
 <script src="{% static 'assets/js/inventory.js' %}" defer></script>
 <script src="{% static 'assets/js/record-controls.js' %}" defer></script>
 <script src="{% static 'assets/js/asset-create.js' %}?v=3" defer></script>
+{% if not is_mobile_shell %}
 <script src="{% static 'js/desktop_panel.js' %}?v=2" defer></script>
+{% endif %}
 {% endblock %}

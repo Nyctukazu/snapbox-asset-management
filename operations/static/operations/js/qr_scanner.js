@@ -106,6 +106,7 @@
   let holdersCache = [];
   let categoriesLoaded = false;
   let categoriesCache = [];
+  let locationsCache = [];
 
   // Map<code, { raw_payload, unit_number, name, version, status_display, is_unlinked, conflictMessage? }>
   const batchQueue = new Map();
@@ -655,24 +656,34 @@
     }
   }
 
-  function togglePause() {
-    if (!cameraStream) return;
-    isPaused = !isPaused;
+  function releaseCameraAndPause(statusMessage) {
+    teardownCamera();
+    isPaused = true;
     updatePauseUi();
-    if (isPaused) {
-      try {
-        video.pause();
-      } catch (_) {
-        // Ignore
-      }
-      if (viewfinder) viewfinder.dataset.cameraState = "paused";
-      setStatus("Scanning paused. Tap Resume scan to continue.", "info");
-    } else {
-      video.play().catch(() => {});
-      if (viewfinder) viewfinder.dataset.cameraState = "live";
-      setStatus("", "info");
-      scheduleNextDecode(sessionGen);
+    if (pauseBtn) pauseBtn.disabled = false;
+    if (viewfinder) viewfinder.dataset.cameraState = "paused";
+    setStatus(
+      statusMessage || "Camera paused and released. Tap Resume scan to continue.",
+      "info"
+    );
+  }
+
+  function togglePause() {
+    if (!isOpen) return;
+    if (!isPaused) {
+      releaseCameraAndPause("Scanning paused and camera released. Tap Resume scan to continue.");
+      return;
     }
+    isPaused = false;
+    updatePauseUi();
+    if (!cameraStream) {
+      startCamera(selectedDeviceId);
+      return;
+    }
+    video.play().catch(() => {});
+    if (viewfinder) viewfinder.dataset.cameraState = "live";
+    setStatus("", "info");
+    scheduleNextDecode(sessionGen);
   }
 
   /* ---------- Debounce & Decode Routing ---------- */
@@ -743,28 +754,53 @@
     });
   }
 
+  async function loadEncodeOptions() {
+    if (categoriesLoaded) return true;
+    try {
+      const resp = await timedFetch(ENCODE_OPTIONS_URL, {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        categoriesCache = data.categories || [];
+        locationsCache = data.locations || [];
+        categoriesLoaded = true;
+        writeOfflineMeta({ categories: categoriesCache, locations: locationsCache });
+        return true;
+      }
+    } catch (_) {
+      const meta = readOfflineMeta();
+      if (Array.isArray(meta.categories) && meta.categories.length) {
+        categoriesCache = meta.categories;
+      }
+      if (Array.isArray(meta.locations) && meta.locations.length) {
+        locationsCache = meta.locations;
+      }
+      return categoriesCache.length > 0 || locationsCache.length > 0;
+    }
+    return false;
+  }
+
+  function populateLocationsSelect(selectEl, placeholderLabel) {
+    if (!selectEl || !locationsCache.length) return;
+    if (selectEl.options.length > 1) return; // Already server-rendered on desktop shell.
+    const previous = selectEl.value;
+    selectEl.innerHTML = `<option value="">${placeholderLabel}</option>`;
+    locationsCache.forEach((locName) => {
+      const opt = document.createElement("option");
+      opt.value = locName;
+      opt.textContent = locName;
+      if (opt.value === previous) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+
   async function loadEncodeCategoriesInto(selectEl) {
     if (!selectEl) return;
     if (!categoriesLoaded) {
-      try {
-        const resp = await timedFetch(ENCODE_OPTIONS_URL, {
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          categoriesCache = data.categories || [];
-          categoriesLoaded = true;
-          writeOfflineMeta({ categories: categoriesCache });
-        }
-      } catch (_) {
-        const cached = readOfflineMeta().categories;
-        if (Array.isArray(cached) && cached.length) {
-          categoriesCache = cached;
-        } else {
-          return;
-        }
-      }
+      const ok = await loadEncodeOptions();
+      if (!ok) return;
     }
     const previous = selectEl.value;
     selectEl.innerHTML = '<option value="">Select category</option>';
@@ -775,6 +811,14 @@
       if (opt.value === previous) opt.selected = true;
       selectEl.appendChild(opt);
     });
+  }
+
+  async function loadBatchLocationsInto(selectEl, placeholderLabel) {
+    if (!selectEl || selectEl.options.length > 1) return;
+    if (!categoriesLoaded) {
+      await loadEncodeOptions();
+    }
+    populateLocationsSelect(selectEl, placeholderLabel);
   }
 
   async function refreshLinkableAssetOptions(query, selectEl, versionInput) {
@@ -960,6 +1004,9 @@
     const mode = currentMode();
     if (navigator.onLine === false) {
       pausedForSingleReview = true;
+      teardownCamera();
+      if (pauseBtn) pauseBtn.disabled = false;
+      if (viewfinder) viewfinder.dataset.cameraState = "paused";
       showOfflineSingleCaptureForm(rawPayload, mode);
       setStatus("Offline — ready to queue scan locally.", "warning", 3200);
       return;
@@ -1032,6 +1079,12 @@
       setStatus("Weak signal / timeout — scan ready to queue offline.", "warning", 3600);
     } finally {
       inFlightScan = false;
+      // Release camera hardware while the user reviews or fills the single-scan card.
+      if (pausedForSingleReview && cameraStream) {
+        teardownCamera();
+        if (pauseBtn) pauseBtn.disabled = false;
+        if (viewfinder) viewfinder.dataset.cameraState = "paused";
+      }
     }
   }
 
@@ -1146,6 +1199,10 @@
     pausedForSingleReview = false;
     recentScans.clear();
     if (resultSlot) resultSlot.innerHTML = "";
+    if (!isPaused && isOpen && !cameraStream) {
+      startCamera(selectedDeviceId);
+      return;
+    }
     if (!isPaused && cameraStream && viewfinder) {
       viewfinder.dataset.cameraState = "live";
     }
@@ -1190,6 +1247,12 @@
       }
       if (mode === "encode" && els.encodeCategorySelect) {
         loadEncodeCategoriesInto(els.encodeCategorySelect);
+      }
+      if (mode === "encode" && els.encodeLocationInput) {
+        loadBatchLocationsInto(els.encodeLocationInput, "No location");
+      }
+      if (mode === "verify" && els.locationInput) {
+        loadBatchLocationsInto(els.locationInput, "Keep current location");
       }
     }
   }
@@ -1415,6 +1478,9 @@
       return;
     }
     if (batchQueue.size === 0) return;
+    if (cameraStream) {
+      releaseCameraAndPause("Camera paused while submitting batch. Tap Resume scan to scan more.");
+    }
     const mode = currentMode();
     const els = getBatchElements();
 
@@ -1854,6 +1920,11 @@
       return;
     }
 
+    if (target.closest("#scanner-batch-review-pause")) {
+      releaseCameraAndPause("Camera paused for batch review. Tap Resume scan to scan more.");
+      return;
+    }
+
     if (target.closest("#scanner-batch-submit")) {
       submitBatch();
       return;
@@ -1936,6 +2007,23 @@
   });
 
   window.addEventListener("pagehide", teardownCamera);
+
+  overlay.addEventListener("focusin", function (event) {
+    if (!isOpen || isPaused || !cameraStream) return;
+    if (event.target && event.target.closest && event.target.closest("#scanner-batch-params")) {
+      releaseCameraAndPause("Camera paused for batch review. Tap Resume scan to scan more.");
+    }
+  });
+
+  window.addEventListener("snapbox:modal:open", function () {
+    if (!isOpen || !cameraStream) return;
+    releaseCameraAndPause("Camera paused while another modal is open. Tap Resume scan to continue.");
+  });
+
+  window.addEventListener("snapbox:scanner:pause", function () {
+    if (!isOpen) return;
+    releaseCameraAndPause();
+  });
 
   document.body.addEventListener("htmx:beforeSwap", function (event) {
     if (!isOpen) return;

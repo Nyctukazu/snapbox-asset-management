@@ -6,7 +6,9 @@
 
 {% block page_css %}
   {{ block.super }}
+  {% if not is_mobile_shell %}
   <link rel="stylesheet" href="{% static 'css/desktop_panel.css' %}?v=2">
+  {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -247,5 +249,7 @@
 
 {% block page_js %}
   {{ block.super }}
+  {% if not is_mobile_shell %}
   <script src="{% static 'js/desktop_panel.js' %}?v=2" defer></script>
+  {% endif %}
 {% endblock %}

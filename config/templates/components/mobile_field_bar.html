@@ -1,0 +1,52 @@
+{% load static %}
+<header class="mobile-field-bar" aria-label="Field navigation">
+  <a href="{% url 'core:home' %}" class="mobile-field-bar__brand">
+    <img src="{% static 'integrity/assets/snapbox-logo.png' %}" alt="" width="28" height="28" decoding="async">
+    <span>SnapBOX</span>
+  </a>
+
+  <div class="mobile-field-bar__actions">
+    <button type="button"
+            class="field-sync-pill is-online"
+            data-field-sync-status="online"
+            data-field-sync-btn
+            aria-label="Sync status: Online">
+      <span class="field-sync-pill__dot" aria-hidden="true"></span>
+      <span class="field-sync-pill__label" data-field-sync-label>Online</span>
+      <span class="field-sync-pill__count" data-field-sync-count hidden>0</span>
+    </button>
+
+    {% if user.is_authenticated %}
+    <div class="nav-notif-wrap nav-notif-wrap--mobile">
+      <button type="button" class="mobile-field-bar__icon-btn" id="mobile-notif-toggle-btn"
+              data-notif-toggle
+              data-seen-url="{% url 'core:notifications_seen' %}"
+              data-has-unread="{% if unread_notifications %}true{% else %}false{% endif %}"
+              aria-label="Notifications{% if unread_notifications %} ({{ unread_notifications }} unread){% endif %}"
+              aria-haspopup="true" aria-expanded="false" aria-controls="mobile-notif-popover">
+        {% include "core/partials/icon.html" with name="bell" size=22 %}
+        {% if unread_notifications %}<span class="nav-notif-badge" id="mobile-notif-badge" data-notif-badge>{{ unread_notifications }}</span>{% endif %}
+      </button>
+
+      <div class="notif-popover notif-popover--mobile" id="mobile-notif-popover" data-notif-popover hidden>
+        <div class="notif-popover__head">
+          <strong>Notifications</strong>
+          <button type="button" class="notif-popover__clear" data-notif-clear data-clear-url="{% url 'core:notifications_clear' %}">Clear all</button>
+        </div>
+        <ul class="notif-popover__list">
+          {% for n in notifications %}
+          <li>
+            <a href="{{ n.url }}" class="notif-popover__item{% if n.is_read %} is-read{% endif %}" data-notif-id="{{ n.id }}">
+              <span class="notif-popover__title">{{ n.title }}</span>
+              <span class="notif-popover__time">{{ n.time }}</span>
+            </a>
+          </li>
+          {% empty %}
+          <li><p class="notif-popover__empty">You're all caught up.</p></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</header>

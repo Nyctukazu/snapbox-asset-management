@@ -1,0 +1,49 @@
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block title %}Admin Activity Alerts{% endblock %}
+
+{% block page_css %}
+  {% if not is_mobile_shell %}
+    <link rel="stylesheet" href="{% static 'css/mobile_field.css' %}?v=2">
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="field-shell" data-admin-alerts-mobile>
+  <header class="field-header">
+    <p class="field-header__eyebrow">Read-Only Admin Summary</p>
+    <div class="field-header__row">
+      <h1 class="field-header__title">Activity Alerts</h1>
+      <span class="field-badge {% if open_count %}field-badge--danger{% else %}field-badge--ok{% endif %}">
+        {{ open_count }} open
+      </span>
+    </div>
+  </header>
+
+  <div class="mobile-desktop-notice" role="note">
+    <strong>Desktop recommended for full management.</strong>
+    <span>This feed is read-only. For urgent containment, enter elevated Admin Mode (15-minute session timeout and email verification enforced).</span>
+    <a class="mobile-desktop-notice__link" href="{% url 'accounts:admin_enter' %}">Emergency Admin Mode →</a>
+  </div>
+
+  <nav class="field-tabs" aria-label="Alert filter">
+    <a class="field-tab{% if state == 'open' %} is-active{% endif %}"
+       href="{% url 'integrity:admin_alerts_mobile' %}?state=open"
+       hx-get="{% url 'integrity:admin_alerts_mobile' %}?state=open"
+       hx-target="#mobile-admin-alert-list"
+       hx-swap="outerHTML"
+       hx-push-url="true">Open ({{ open_count }})</a>
+    <a class="field-tab{% if state == 'all' %} is-active{% endif %}"
+       href="{% url 'integrity:admin_alerts_mobile' %}?state=all"
+       hx-get="{% url 'integrity:admin_alerts_mobile' %}?state=all"
+       hx-target="#mobile-admin-alert-list"
+       hx-swap="outerHTML"
+       hx-push-url="true">All ({{ total_count }})</a>
+  </nav>
+
+  <div id="mobile-admin-alert-detail" aria-live="polite"></div>
+
+  {% include "integrity/partials/mobile_admin_alert_list.html" %}
+</div>
+{% endblock %}

@@ -2,6 +2,9 @@
 {% load static %}
 {% block title %}Add Custodian{% endblock %}
 {% block body_class %}has-shell custodian-page custodian-edit-page custodian-add-page{% endblock %}
+{% block photo_picker_css %}<link rel="stylesheet" href="{% static 'css/photo_picker.css' %}?v=3">{% endblock %}
+{% block photo_picker_modal %}{% include "components/photo_capture_modal.html" %}{% endblock %}
+{% block photo_picker_js %}<script src="{% static 'js/photo_picker.js' %}?v=3" defer></script>{% endblock %}
 {% block page_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'custody/css/custodian_add.css' %}">{% endblock %}
 {% block content %}
 <section class="ce-page">

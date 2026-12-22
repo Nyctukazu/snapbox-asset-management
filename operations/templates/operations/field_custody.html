@@ -1,0 +1,94 @@
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block title %}Custody Quick View{% endblock %}
+
+{% block page_css %}
+  {% if not is_mobile_shell %}
+    <link rel="stylesheet" href="{% static 'css/mobile_field.css' %}?v=2">
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="field-shell" data-field-custody>
+  <header class="field-header">
+    <p class="field-header__eyebrow">Field Companion</p>
+    <div class="field-header__row">
+      <h1 class="field-header__title">Custody Status</h1>
+      <button type="button" class="field-btn field-btn--primary field-btn--compact"
+              data-open-scanner data-scanner-mode="view" data-scanner-workflow="single">
+        Scan QR
+      </button>
+    </div>
+  </header>
+
+  <section class="field-card" aria-label="Custody summary">
+    <div class="field-stats">
+      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=checked_out">
+        <strong>{{ checked_out_count }}</strong>
+        <span>Checked out</span>
+      </a>
+      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=available">
+        <strong>{{ available_count }}</strong>
+        <span>Available</span>
+      </a>
+      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=attention">
+        <strong>{{ attention_count }}</strong>
+        <span>Attention</span>
+      </a>
+    </div>
+
+    <form class="field-lookup-form"
+          method="get"
+          action="{% url 'operations:field_custody' %}"
+          hx-get="{% url 'operations:field_custody' %}"
+          hx-target="#field-custody-list"
+          hx-swap="outerHTML"
+          hx-push-url="true"
+          role="search">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <label class="sr-only" for="field-custody-search">Search asset ID, model, or custodian</label>
+      <input id="field-custody-search"
+             type="search"
+             name="q"
+             value="{{ query }}"
+             placeholder="MNL-00001, model, or custodian"
+             autocomplete="off">
+      <button type="submit" class="field-btn field-btn--dark">Filter</button>
+    </form>
+  </section>
+
+  <nav class="field-tabs" aria-label="Custody status filter">
+    <a class="field-tab{% if tab == 'checked_out' %} is-active{% endif %}"
+       href="{% url 'operations:field_custody' %}?tab=checked_out"
+       hx-get="{% url 'operations:field_custody' %}?tab=checked_out"
+       hx-target="#field-custody-list"
+       hx-swap="outerHTML"
+       hx-push-url="true">Checked out</a>
+    <a class="field-tab{% if tab == 'available' %} is-active{% endif %}"
+       href="{% url 'operations:field_custody' %}?tab=available"
+       hx-get="{% url 'operations:field_custody' %}?tab=available"
+       hx-target="#field-custody-list"
+       hx-swap="outerHTML"
+       hx-push-url="true">Available</a>
+    <a class="field-tab{% if tab == 'attention' %} is-active{% endif %}"
+       href="{% url 'operations:field_custody' %}?tab=attention"
+       hx-get="{% url 'operations:field_custody' %}?tab=attention"
+       hx-target="#field-custody-list"
+       hx-swap="outerHTML"
+       hx-push-url="true">Attention</a>
+    <a class="field-tab{% if tab == 'all' %} is-active{% endif %}"
+       href="{% url 'operations:field_custody' %}?tab=all"
+       hx-get="{% url 'operations:field_custody' %}?tab=all"
+       hx-target="#field-custody-list"
+       hx-swap="outerHTML"
+       hx-push-url="true">All</a>
+  </nav>
+
+  {% include "operations/partials/field_custody_list.html" %}
+
+  <footer class="field-shell__footer">
+    <a class="field-shell__switch" href="{% url 'assets:inventory' %}">Open full inventory table →</a>
+  </footer>
+</div>
+{% endblock %}

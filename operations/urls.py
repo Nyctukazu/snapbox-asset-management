@@ -4,6 +4,8 @@ from . import views
 app_name = "operations"
 
 urlpatterns = [
+    path("field/lookup/", views.field_lookup, name="field_lookup"),
+    path("field/custody/", views.field_custody, name="field_custody"),
     path("scanner/resolve/", views.scanner_resolve, name="scanner_resolve"),
     path("scanner/action/", views.scanner_action, name="scanner_action"),
     path("scanner/batch/", views.scanner_batch, name="scanner_batch"),

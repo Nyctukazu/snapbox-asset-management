@@ -41,7 +41,15 @@
 </header>
 {% endblock %}
 
-{% block sidebar %}{% include "components/admin_sidebar.html" %}{% endblock %}
+{% block sidebar %}{% if not is_mobile_shell %}{% include "components/admin_sidebar.html" %}{% endif %}{% endblock %}
+
+{% block shell_notice %}{% if is_mobile_shell %}
+  <div class="mobile-desktop-notice mobile-desktop-notice--admin" role="note">
+    <strong>Desktop recommended for full management.</strong>
+    <span>Emergency containment remains available on mobile (15-minute session timeout enforced).</span>
+    <a class="mobile-desktop-notice__link" href="?shell=desktop">Switch to desktop view</a>
+  </div>
+{% endif %}{% endblock %}
 
 {% block bottom_nav %}
   {% include "components/admin_bottom_nav.html" %}

@@ -1,5 +1,9 @@
 {% extends "custody/custodian_base.html" %}
+{% load static %}
 {% block title %}Edit Custodian{% endblock %}
+{% block photo_picker_css %}<link rel="stylesheet" href="{% static 'css/photo_picker.css' %}?v=3">{% endblock %}
+{% block photo_picker_modal %}{% include "components/photo_capture_modal.html" %}{% endblock %}
+{% block photo_picker_js %}<script src="{% static 'js/photo_picker.js' %}?v=3" defer></script>{% endblock %}
 {% block body_class %}has-shell has-topnav custodian-page custodian-edit-page{% endblock %}
 {% block content %}
 <section class="ce-page">

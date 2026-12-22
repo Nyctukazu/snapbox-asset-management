@@ -816,3 +816,326 @@ class LocationManagementTests(TestCase):
         for action in ("location.create", "location.update", "location.delete"):
             self.assertTrue(ActivityLog.objects.filter(action=action).exists())
         self.assertIsNone(ActivityLog.verify_chain())
+
+
+class AsymmetricCompanionShellTests(TestCase):
+    MOBILE_HEADERS = {"HTTP_SEC_CH_UA_MOBILE": "?1"}
+    DESKTOP_HEADERS = {"HTTP_SEC_CH_UA_MOBILE": "?0"}
+
+    def setUp(self):
+        self.viewer = User.objects.create_user(
+            email="field-viewer@example.com",
+            password="test-password",
+            first_name="Field",
+            last_name="Viewer",
+        )
+        self.im_user = User.objects.create_user(
+            email="field-im@example.com",
+            password="test-password",
+            first_name="Inv",
+            last_name="Mgr",
+        )
+        im_role, _ = Role.objects.get_or_create(
+            name=Role.INVENTORY_MANAGER, defaults={"is_admin": False}
+        )
+        self.im_user.roles.add(im_role)
+
+        self.ao_user = User.objects.create_user(
+            email="field-ao@example.com",
+            password="test-password",
+            first_name="Assign",
+            last_name="Officer",
+        )
+        ao_role, _ = Role.objects.get_or_create(
+            name=Role.ASSIGNMENT_OFFICER, defaults={"is_admin": False}
+        )
+        self.ao_user.roles.add(ao_role)
+
+        self.admin_user = User.objects.create_user(
+            email="field-admin@example.com",
+            password="test-password",
+            first_name="Super",
+            last_name="Admin",
+        )
+        super_role, _ = Role.objects.get_or_create(
+            name=Role.SUPER_ADMIN, defaults={"is_admin": True}
+        )
+        super_role.is_admin = True
+        super_role.save(update_fields=["is_admin"])
+        self.admin_user.roles.add(super_role)
+
+        self.category = Category.objects.create(name="Audio")
+        self.holder = Holder.objects.create(
+            first_name="Maria",
+            last_name="Santos",
+            ministry="Worship",
+            contact_number="09175551234",
+            email="maria.santos@example.com",
+        )
+        self.asset = Asset.objects.create(
+            unit_number="MNL-00001",
+            name="Wireless Mic",
+            category=self.category,
+            model="Shure SLXD",
+            status="checked_out",
+            condition="good",
+            location="Main Sanctuary",
+        )
+        from custody.models import Assignment
+
+        Assignment.objects.create(
+            asset=self.asset,
+            holder=self.holder,
+            assigned_by=self.ao_user,
+            assigned_at=timezone.now(),
+        )
+        self.anomaly_log = log_activity(
+            user=self.viewer,
+            action="auth.lockout",
+            entity="account",
+            entity_id=self.viewer.pk,
+            details={"critical": True, "reason": "Repeated failures", "token": "secret-tok"},
+        )
+
+    def _enter_admin_mode(self):
+        session = self.client.session
+        now = timezone.now()
+        session[ADMIN_LAST_ACTIVITY] = now.timestamp()
+        session[ADMIN_MODE_EXPIRES] = (now + ADMIN_MODE_TTL).timestamp()
+        session.save()
+
+    def test_mobile_home_and_menu_are_lean_and_omit_desktop_payload(self):
+        self.client.force_login(self.ao_user)
+        home_resp = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertTemplateUsed(home_resp, "core/home_mobile.html")
+        self.assertContains(home_resp, 'data-client-shell="mobile"')
+        self.assertContains(home_resp, "mobile-field-bar")
+        self.assertContains(home_resp, 'id="field-lookup-input"')
+        self.assertContains(home_resp, 'data-field-sync-status=')
+        self.assertContains(home_resp, reverse("operations:field_custody"))
+        # Heavy desktop-only payload must NOT appear on mobile shell
+        self.assertNotContains(home_resp, "inline_settings.js")
+        self.assertNotContains(home_resp, "nav_panels.css")
+        self.assertNotContains(home_resp, "photo_picker.js")
+        self.assertNotContains(home_resp, 'id="inline-labels-panel"')
+        self.assertNotContains(home_resp, 'id="inline-categories-panel"')
+        self.assertNotContains(home_resp, 'class="desktop-nav"')
+        self.assertNotContains(home_resp, 'class="heatmap"')
+
+        # Mobile menu skips Work Tools master-data/PDF panels and shows desktop notice
+        menu_resp = self.client.get(reverse("core:menu"), **self.MOBILE_HEADERS)
+        self.assertEqual(menu_resp.status_code, 200)
+        self.assertContains(menu_resp, "Desktop recommended for full management.")
+        self.assertNotContains(menu_resp, 'id="manageLabelsView"')
+        self.assertNotContains(menu_resp, 'id="manageLocationsView"')
+        self.assertNotContains(menu_resp, 'id="manageCategoriesView"')
+        self.assertNotContains(menu_resp, 'id="exportReportsView"')
+        self.assertNotContains(menu_resp, "inline_settings.js")
+        # Mobile Inventory & Custodian skip split-pane desktop_panel assets
+        inv_resp = self.client.get(reverse("assets:inventory"), **self.MOBILE_HEADERS)
+        self.assertNotContains(inv_resp, "desktop_panel.js")
+        self.assertNotContains(inv_resp, "desktop_panel.css")
+        cust_resp = self.client.get(reverse("custody:custodian"), **self.MOBILE_HEADERS)
+        self.assertNotContains(cust_resp, "desktop_panel.js")
+        self.assertNotContains(cust_resp, "desktop_panel.css")
+
+    def test_mobile_admin_alerts_badge_only_for_admin_roles(self):
+        # Non-admin roles must NOT see the Admin Alerts nav link or badge
+        for non_admin in (self.viewer, self.im_user, self.ao_user):
+            self.client.force_login(non_admin)
+            resp = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+            self.assertNotContains(resp, "data-admin-alerts-badge")
+            self.assertNotContains(resp, reverse("integrity:admin_alerts_mobile"))
+            self.assertNotContains(resp, "Emergency Admin Mode")
+
+        # Admin role DOES see Alerts link, numeric badge, and secondary emergency path
+        self.client.force_login(self.admin_user)
+        admin_home = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+        self.assertEqual(admin_home.status_code, 200)
+        self.assertContains(admin_home, reverse("integrity:admin_alerts_mobile"))
+        self.assertContains(admin_home, "data-admin-alerts-badge")
+        self.assertContains(admin_home, "Desktop recommended for full management.")
+        self.assertContains(admin_home, "Emergency Admin Mode")
+        self.assertGreaterEqual(admin_home.context["nav_badges"]["field_alerts"], 1)
+
+    def test_rbac_and_admin_mode_guards_remain_enforced_regardless_of_shell(self):
+        # Non-admin users get 403 on mobile alerts endpoints regardless of shell header
+        for non_admin in (self.viewer, self.im_user, self.ao_user):
+            self.client.force_login(non_admin)
+            for headers in (self.MOBILE_HEADERS, self.DESKTOP_HEADERS):
+                self.assertEqual(
+                    self.client.get(reverse("integrity:admin_alerts_mobile"), **headers).status_code,
+                    403,
+                )
+                self.assertEqual(
+                    self.client.get(
+                        reverse("integrity:admin_alert_detail_mobile", args=[self.anomaly_log.pk]),
+                        **headers,
+                    ).status_code,
+                    403,
+                )
+                self.assertEqual(
+                    self.client.get(reverse("core:admin_dashboard"), **headers).status_code,
+                    302,
+                )
+
+        # Viewer gets 403 on master-data writes even with ?shell=desktop
+        import json
+
+        self.client.force_login(self.viewer)
+        self.assertEqual(
+            self.client.post(
+                reverse("assets:locations_api") + "?shell=desktop",
+                data=json.dumps({"location_name": "Hack Room", "description": ""}),
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+
+        # Admin without elevated Admin Mode session is still redirected to admin_enter on both shells
+        self.client.force_login(self.admin_user)
+        for headers in (self.MOBILE_HEADERS, self.DESKTOP_HEADERS):
+            resp = self.client.get(reverse("core:admin_dashboard"), **headers)
+            self.assertRedirects(resp, reverse("accounts:admin_enter"), fetch_redirect_response=False)
+            sys_resp = self.client.get(reverse("integrity:admin_system_activity"), **headers)
+            self.assertRedirects(sys_resp, reverse("accounts:admin_enter"), fetch_redirect_response=False)
+
+        # Read-only alert summary/detail work for admin with Cache-Control: no-store & omit secrets
+        alerts_resp = self.client.get(reverse("integrity:admin_alerts_mobile"), **self.MOBILE_HEADERS)
+        self.assertEqual(alerts_resp.status_code, 200)
+        self.assertEqual(alerts_resp["Cache-Control"], "no-store")
+        self.assertContains(alerts_resp, "Account lockout triggered")
+        detail_resp = self.client.get(
+            reverse("integrity:admin_alert_detail_mobile", args=[self.anomaly_log.pk]),
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertEqual(detail_resp["Cache-Control"], "no-store")
+        self.assertContains(detail_resp, "Repeated failures")
+        self.assertNotContains(detail_resp, "secret-tok")
+
+    def test_field_lookup_and_custody_htmx_fragments_mask_pii_by_role(self):
+        # Viewer sees asset & holder name/ministry, NOT phone/email
+        self.client.force_login(self.viewer)
+        resp = self.client.get(
+            reverse("operations:field_lookup"),
+            {"q": "MNL-00001"},
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Wireless Mic")
+        self.assertContains(resp, "Maria Santos")
+        self.assertNotContains(resp, "09175551234")
+        self.assertNotContains(resp, "maria.santos@example.com")
+        self.assertNotContains(resp, "Scan to check in")
+
+        # Assignment Officer sees contact PII and check-in action button
+        self.client.force_login(self.ao_user)
+        ao_resp = self.client.get(
+            reverse("operations:field_custody"),
+            {"tab": "checked_out"},
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(ao_resp.status_code, 200)
+        self.assertContains(ao_resp, "09175551234")
+        self.assertContains(ao_resp, "Scan to check in")
+        self.assertNotContains(ao_resp, "<table")
+
+    def test_desktop_shell_retains_full_management_labels_and_admin_mode(self):
+        self.client.force_login(self.admin_user)
+        home_resp = self.client.get(reverse("core:home"), **self.DESKTOP_HEADERS)
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertTemplateUsed(home_resp, "core/home.html")
+        self.assertContains(home_resp, 'data-client-shell="desktop"')
+        self.assertContains(home_resp, 'class="desktop-nav"')
+        self.assertContains(home_resp, "nav_panels.css")
+        self.assertContains(home_resp, "inline_settings.js")
+        self.assertContains(home_resp, 'id="inline-labels-panel"')
+        self.assertContains(home_resp, 'id="inline-categories-panel"')
+        self.assertContains(home_resp, 'id="inline-locations-panel"')
+
+        inv_resp = self.client.get(reverse("assets:inventory"), **self.DESKTOP_HEADERS)
+        self.assertContains(inv_resp, "desktop_panel.css")
+        self.assertContains(inv_resp, "desktop_panel.js")
+
+        self._enter_admin_mode()
+        dash_resp = self.client.get(reverse("core:admin_dashboard"), **self.DESKTOP_HEADERS)
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, "sidebar--admin")
+        self.assertNotContains(dash_resp, "mobile-desktop-notice--admin")
+
+        # Mobile Admin Mode hides desktop sidebar and shows emergency notice
+        mob_dash = self.client.get(reverse("core:admin_dashboard"), **self.MOBILE_HEADERS)
+        self.assertEqual(mob_dash.status_code, 200)
+        self.assertNotContains(mob_dash, "sidebar--admin")
+        self.assertContains(mob_dash, "mobile-desktop-notice--admin")
+        self.assertContains(mob_dash, "Desktop recommended for full management.")
+
+    def test_service_worker_and_companion_module_boundaries(self):
+        import ast
+        from pathlib import Path
+        from django.conf import settings
+
+        base = Path(settings.BASE_DIR)
+        sw_src = (base / "config" / "static" / "js" / "serviceworker.js").read_text(encoding="utf-8")
+        self.assertIn('"/integrity/alerts/"', sw_src)
+        self.assertIn('"/static/css/mobile_field.css"', sw_src)
+        self.assertIn("snapbox-shell-v12", sw_src)
+
+        for rel in ("core/shell.py", "core/middleware.py", "integrity/views/alerts.py"):
+            tree = ast.parse((base / rel).read_text(encoding="utf-8"))
+            roots = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    roots.update(a.name.split(".")[0] for a in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    roots.add(node.module.split(".")[0])
+            for forbidden in ("assets", "custody", "operations"):
+                self.assertNotIn(forbidden, roots, f"{rel} must not import {forbidden}")
+
+    def test_shell_precedence_child_headers_and_lazy_master_data_queries(self):
+        from unittest.mock import patch
+        from core.shell import SHELL_COOKIE, SHELL_DESKTOP, SHELL_MOBILE
+
+        # Sec-CH-UA-Mobile overrides a stale sb_shell cookie
+        self.client.force_login(self.ao_user)
+        self.client.cookies[SHELL_COOKIE] = SHELL_DESKTOP
+        with patch("core.context_processors.list_locations_with_counts") as loc_spy, patch(
+            "core.context_processors.list_categories_with_counts"
+        ) as cat_spy:
+            mob_home = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+            self.assertEqual(mob_home.status_code, 200)
+            self.assertTemplateUsed(mob_home, "core/home_mobile.html")
+            self.assertEqual(loc_spy.call_count, 0)
+            self.assertEqual(cat_spy.call_count, 0)
+
+            # Child pages that previously hardcoded desktop_nav.html now render mobile_field_bar
+            detail_resp = self.client.get(
+                reverse("assets:asset_detail", args=[self.asset.unit_number]),
+                **self.MOBILE_HEADERS,
+            )
+            self.assertEqual(detail_resp.status_code, 200)
+            self.assertContains(detail_resp, "mobile-field-bar")
+            self.assertNotContains(detail_resp, 'class="desktop-nav"')
+
+            cust_resp = self.client.get(reverse("custody:custodian"), **self.MOBILE_HEADERS)
+            self.assertEqual(cust_resp.status_code, 200)
+            self.assertContains(cust_resp, "mobile-field-bar")
+            self.assertNotContains(cust_resp, 'class="desktop-nav"')
+            self.assertEqual(loc_spy.call_count, 0)
+            self.assertEqual(cat_spy.call_count, 0)
+
+        # Explicit ?shell=desktop overrides Sec-CH-UA-Mobile: ?1
+        override_resp = self.client.get(
+            reverse("core:home") + "?shell=desktop", **self.MOBILE_HEADERS
+        )
+        self.assertEqual(override_resp.status_code, 200)
+        self.assertTemplateUsed(override_resp, "core/home.html")
+        self.assertContains(override_resp, 'data-client-shell="desktop"')
+        self.assertEqual(override_resp.cookies["sb_shell_pref"].value, SHELL_DESKTOP)
+        # Clear override so it doesn't leak
+        self.assertEqual(SHELL_MOBILE, "mobile")

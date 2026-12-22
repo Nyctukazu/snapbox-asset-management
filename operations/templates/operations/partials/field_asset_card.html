@@ -1,0 +1,60 @@
+{% if item %}
+<article class="field-asset-card" data-field-asset-code="{{ item.unit_number }}">
+  <div class="field-asset-card__top">
+    <div>
+      <h3 class="field-asset-card__title">{{ item.name }}</h3>
+      <p class="field-asset-card__code">{{ item.unit_number }}</p>
+    </div>
+    <span class="field-badge field-badge--{{ item.badge_tone }}">{{ item.status_label }}</span>
+  </div>
+  {% if item.location or item.condition %}
+  <p class="field-asset-card__meta">
+    {% if item.location %}{{ item.location }}{% endif %}
+    {% if item.location and item.condition %} · {% endif %}
+    {% if item.condition %}Condition: {{ item.condition }}{% endif %}
+  </p>
+  {% endif %}
+  {% if item.holder_name %}
+  <p class="field-asset-card__meta">
+    <strong>Custodian:</strong> {{ item.holder_name }}{% if item.holder_meta %} ({{ item.holder_meta }}){% endif %}{% if item.holder_contact %} · {{ item.holder_contact }}{% endif %}
+  </p>
+  {% endif %}
+  <div class="field-asset-card__actions">
+    <a class="field-btn field-btn--compact" href="{{ item.detail_url }}">Open details</a>
+    {% if can_checkout_checkin %}
+      {% if item.is_checked_out %}
+      <button type="button" class="field-btn field-btn--primary field-btn--compact"
+              data-open-scanner data-scanner-mode="check-in" data-scanner-workflow="single">
+        Scan to check in
+      </button>
+      {% elif item.status == "available" %}
+      <button type="button" class="field-btn field-btn--primary field-btn--compact"
+              data-open-scanner data-scanner-mode="check-out" data-scanner-workflow="single">
+        Scan to check out
+      </button>
+      {% endif %}
+    {% endif %}
+    {% if can_verify %}
+    <button type="button" class="field-btn field-btn--compact"
+            data-open-scanner data-scanner-mode="verify" data-scanner-workflow="single">
+      Scan to verify
+    </button>
+    {% endif %}
+  </div>
+</article>
+{% elif matches %}
+<div class="field-match-list" role="list" aria-label="Matching assets">
+  {% for m in matches %}
+  <button type="button"
+          class="field-match-btn"
+          hx-get="{% url 'operations:field_lookup' %}?q={{ m.unit_number|urlencode }}"
+          hx-target="#field-lookup-result"
+          hx-swap="innerHTML">
+    <span><strong>{{ m.unit_number }}</strong> · {{ m.name }}</span>
+    <span class="field-badge field-badge--muted">{{ m.status_label }}</span>
+  </button>
+  {% endfor %}
+</div>
+{% elif query %}
+<p class="field-empty" role="status">No active asset found matching <strong>{{ query }}</strong>.</p>
+{% endif %}

@@ -1397,7 +1397,7 @@ class OperationsScannerTests(TestCase):
         self.assertContains(home_resp, 'id="scanner-offline-queue"')
         self.assertContains(home_resp, 'id="scanner-offline-sync-btn"')
         self.assertContains(home_resp, "operations/js/offline_queue.js")
-        self.assertContains(home_resp, "operations/js/qr_scanner.js?v=6")
+        self.assertContains(home_resp, "operations/js/qr_scanner.js")
 
         signed = build_qr_payload("MNL-00001", label_kind="asset")
         tampered = signed[:-2] + ("00" if signed[-2:] != "00" else "FF")

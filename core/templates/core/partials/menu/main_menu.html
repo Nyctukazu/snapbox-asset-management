@@ -44,18 +44,38 @@
   {% endif %}
 
   {% for section in menu_sections %}
-    <h2 class="menu-page__section">{{ section.title }}</h2>
-    <ul class="menu-page__card">
-      {% for item in section.items %}
-        {% include "core/partials/menu_row.html" with href=item.href icon=item.icon title=item.title desc=item.desc %}
-      {% endfor %}
-    </ul>
+    {% if is_mobile_shell and section.title == "Work tools" %}
+      <h2 class="menu-page__section">Management tools</h2>
+      <div class="mobile-desktop-notice" role="note">
+        <strong>Desktop recommended for full management.</strong>
+        <span>A4 6&times;6 QR label PDFs, categories, locations, report exports, and bulk asset registration are available in the desktop shell.</span>
+        <a class="mobile-desktop-notice__link" href="?shell=desktop">Switch to desktop view</a>
+      </div>
+    {% else %}
+      <h2 class="menu-page__section">{{ section.title }}</h2>
+      <ul class="menu-page__card">
+        {% for item in section.items %}
+          {% include "core/partials/menu_row.html" with href=item.href icon=item.icon title=item.title desc=item.desc %}
+        {% endfor %}
+      </ul>
+    {% endif %}
   {% endfor %}
 
   {% if user.can_enter_admin_mode %}
     <h2 class="menu-page__section">Admin-only section</h2>
+    {% if is_mobile_shell %}
+      <div class="mobile-desktop-notice" role="note">
+        <span><strong>Desktop recommended for full management.</strong> Use Emergency Admin Mode on mobile only for urgent containment.</span>
+      </div>
+    {% endif %}
     <ul class="menu-page__card menu-page__card--admin">
-      {% include "core/partials/menu_row.html" with href=u_admin icon="admin" title="Enter Admin Mode" desc="Requires your password and an email verification code" %}
+      {% if is_mobile_shell %}
+        {% url 'integrity:admin_alerts_mobile' as u_admin_alerts %}
+        {% include "core/partials/menu_row.html" with href=u_admin_alerts icon="bell" title="Admin Activity Alerts" desc="Read-only anomaly summary for admin roles" %}
+        {% include "core/partials/menu_row.html" with href=u_admin icon="admin" title="Emergency Admin Mode" desc="Desktop recommended · Requires password and email code" %}
+      {% else %}
+        {% include "core/partials/menu_row.html" with href=u_admin icon="admin" title="Enter Admin Mode" desc="Requires your password and an email verification code" %}
+      {% endif %}
     </ul>
   {% endif %}
 

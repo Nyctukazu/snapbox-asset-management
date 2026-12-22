@@ -1,0 +1,142 @@
+{% extends "app_base.html" %}
+{% load static %}
+
+{% block title %}Field Home{% endblock %}
+
+{% block content %}
+<div class="field-shell" data-field-home>
+  <header class="field-header">
+    <p class="field-header__eyebrow">Field Companion</p>
+    <h1 class="field-header__title">{{ greeting }}, {{ display_name }}</h1>
+    <div class="field-roles">
+      {% for r in roles %}{% include "components/role_tag.html" with role=r %}{% endfor %}
+    </div>
+  </header>
+
+  <section class="field-card" aria-labelledby="field-scanner-heading">
+    <div class="field-card__head">
+      <div>
+        <h2 class="field-card__title" id="field-scanner-heading">QR Scanner</h2>
+        <p class="field-card__sub">Scan signed SnapBox labels in single or batch mode.</p>
+      </div>
+    </div>
+    <button type="button"
+            class="field-btn field-btn--primary"
+            data-open-scanner
+            data-scanner-mode="view"
+            data-scanner-workflow="single"
+            aria-haspopup="dialog"
+            aria-controls="scanner-overlay"
+            aria-expanded="false">
+      {% include "core/partials/icon.html" with name="qr" size=22 %}
+      <span>Open QR Scanner</span>
+    </button>
+    <div class="field-mode-grid" role="group" aria-label="Quick scan modes">
+      <button type="button" class="field-btn field-btn--compact"
+              data-open-scanner data-scanner-mode="view" data-scanner-workflow="single">View</button>
+      {% if can_checkout_checkin_ui %}
+      <button type="button" class="field-btn field-btn--compact"
+              data-open-scanner data-scanner-mode="check-in" data-scanner-workflow="single">Check in</button>
+      <button type="button" class="field-btn field-btn--compact"
+              data-open-scanner data-scanner-mode="check-out" data-scanner-workflow="single">Check out</button>
+      {% endif %}
+      {% if can_verify_ui %}
+      <button type="button" class="field-btn field-btn--compact"
+              data-open-scanner data-scanner-mode="verify" data-scanner-workflow="single">Verify</button>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="field-card" aria-labelledby="field-lookup-heading">
+    <div class="field-card__head">
+      <div>
+        <h2 class="field-card__title" id="field-lookup-heading">Manual Asset ID Lookup</h2>
+        <p class="field-card__sub">Enter a tag ID such as MNL-00001 if a sticker is damaged.</p>
+      </div>
+      <span class="field-lookup-spinner" id="field-lookup-spinner" aria-live="polite">Searching…</span>
+    </div>
+    <form class="field-lookup-form"
+          method="get"
+          action="{% url 'operations:field_custody' %}"
+          hx-get="{% url 'operations:field_lookup' %}"
+          hx-target="#field-lookup-result"
+          hx-swap="innerHTML"
+          hx-indicator="#field-lookup-spinner"
+          role="search">
+      <label class="sr-only" for="field-lookup-input">Asset ID</label>
+      <input id="field-lookup-input"
+             type="search"
+             name="q"
+             placeholder="MNL-00001"
+             autocomplete="off"
+             autocapitalize="characters">
+      <button type="submit" class="field-btn field-btn--dark">Look up</button>
+    </form>
+    <div id="field-lookup-result" aria-live="polite"></div>
+  </section>
+
+  <section class="field-card" aria-labelledby="field-custody-heading">
+    <div class="field-card__head">
+      <h2 class="field-card__title" id="field-custody-heading">Custody Status</h2>
+      <a class="field-card__link" href="{% url 'operations:field_custody' %}">Quick view →</a>
+    </div>
+    <div class="field-stats">
+      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=checked_out">
+        <strong>{{ kpis.checked_out }}</strong>
+        <span>Checked out</span>
+      </a>
+      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=available">
+        <strong>{{ kpis.available }}</strong>
+        <span>Available</span>
+      </a>
+      <a class="field-stat" href="{% url 'operations:field_custody' %}?tab=attention">
+        <strong>{{ kpis.attention }}</strong>
+        <span>Attention</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="field-card" data-field-sync-card aria-labelledby="field-sync-heading">
+    <div class="field-sync-card__row">
+      <div>
+        <h2 class="field-card__title" id="field-sync-heading">Offline Queue &amp; Sync</h2>
+        <p class="field-card__sub" data-field-sync-message>All queued actions are synced.</p>
+      </div>
+      <span class="field-badge field-badge--ok" data-field-sync-status="online" data-field-sync-label>Online</span>
+    </div>
+    <div class="field-sync-card__row">
+      <span class="field-card__sub">
+        Queued scans: <strong data-field-sync-count>0</strong>
+      </span>
+      <button type="button" class="field-btn field-btn--compact" data-field-sync-btn hidden>Sync now</button>
+    </div>
+  </section>
+
+  {% if can_use_admin_mode %}
+  <section class="field-card field-card--admin" aria-labelledby="field-admin-alerts-heading">
+    <div class="field-card__head">
+      <div>
+        <h2 class="field-card__title" id="field-admin-alerts-heading">Admin Activity Alerts</h2>
+        <p class="field-card__sub">Read-only anomaly summaries for admin roles.</p>
+      </div>
+      {% if nav_badges.field_alerts %}
+        <span class="field-badge field-badge--danger" data-admin-alerts-badge>{{ nav_badge_labels.field_alerts }} open</span>
+      {% else %}
+        <span class="field-badge field-badge--ok">Clear</span>
+      {% endif %}
+    </div>
+    <a class="field-btn field-btn--dark" href="{% url 'integrity:admin_alerts_mobile' %}">
+      Review alerts (read-only)
+    </a>
+    <div class="mobile-desktop-notice" role="note">
+      <span><strong>Desktop recommended for full management.</strong> Emergency containment remains available below.</span>
+      <a class="mobile-desktop-notice__link" href="{% url 'accounts:admin_enter' %}">Emergency Admin Mode →</a>
+    </div>
+  </section>
+  {% endif %}
+
+  <footer class="field-shell__footer">
+    <a class="field-shell__switch" href="?shell=desktop">Switch to desktop management view</a>
+  </footer>
+</div>
+{% endblock %}

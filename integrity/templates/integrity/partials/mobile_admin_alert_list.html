@@ -1,0 +1,24 @@
+<div class="field-list" id="mobile-admin-alert-list" aria-live="polite">
+  {% for alert in alerts %}
+    <button type="button"
+            class="field-alert-item"
+            hx-get="{{ alert.detail_url }}"
+            hx-target="#mobile-admin-alert-detail"
+            hx-swap="innerHTML">
+      <div class="field-alert-item__head">
+        <strong>{{ alert.title }}</strong>
+        <span class="field-badge field-badge--{{ alert.severity_tone }}">{{ alert.severity_label }}</span>
+      </div>
+      <span class="field-alert-item__meta">
+        {{ alert.actor_name }} · {{ alert.entity_label }} · {{ alert.local_time }}
+      </span>
+      <span class="field-alert-item__meta">
+        {% if alert.is_reviewed %}Reviewed (read-only){% else %}Open — review in Admin Mode{% endif %}
+      </span>
+    </button>
+  {% empty %}
+    <p class="field-empty">
+      {% if state == "open" %}No open anomalies right now.{% else %}No anomaly alerts recorded.{% endif %}
+    </p>
+  {% endfor %}
+</div>

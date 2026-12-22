@@ -60,7 +60,12 @@
     if (event.key === "Escape") closeAllSheets();
   });
 
-  if (menuView && menuView.dataset.desktopRedirect && window.location.hash !== "#manage-labels") {
+  if (
+    menuView &&
+    menuView.dataset.desktopRedirect &&
+    window.location.hash !== "#manage-labels" &&
+    document.documentElement.dataset.clientShell !== "mobile"
+  ) {
     var targetUrl = menuView.dataset.desktopRedirect;
     var isDesktopPointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     if (targetUrl && isDesktopPointer && window.location.pathname !== targetUrl) {
