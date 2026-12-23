@@ -28,7 +28,9 @@ _SENSITIVE_DETAIL_KEYS = frozenset(
 _ACTION_TITLES = {
     "auth.login_failed": "Failed sign-in burst",
     "auth.lockout": "Account lockout triggered",
+    "auth.admin_login_lockout": "Admin login lockout triggered",
     "admin_mode.failed": "Failed Admin Mode verification",
+    "admin_mode.auth_failed": "Failed Admin Mode verification",
     "admin_mode.lockout": "Admin Mode lockout triggered",
     "custody.checkout": "Flagged check-out activity",
     "asset.audit": "Rapid bulk audit change",
@@ -50,8 +52,10 @@ def _severity_for(log):
     details = log.details or {}
     if details.get("critical") or log.action in (
         "auth.lockout",
+        "auth.admin_login_lockout",
         "admin_mode.lockout",
         "admin_mode.failed",
+        "admin_mode.auth_failed",
         "label.invalid_hmac",
     ):
         return ("High", "danger")
@@ -160,6 +164,7 @@ def admin_alerts_mobile(request):
     is_inner_htmx = (
         request.headers.get("HX-Request") == "true"
         and request.headers.get("HX-Target") != "sb-page-content"
+        and request.headers.get("HX-History-Restore-Request") != "true"
     )
     template = (
         "integrity/partials/mobile_admin_alert_list.html"

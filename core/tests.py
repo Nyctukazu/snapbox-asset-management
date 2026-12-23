@@ -1116,7 +1116,7 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertIn('"/static/js/fragment_cache.js"', sw_src)
         self.assertIn('"/static/js/mobile_nav.js"', sw_src)
         self.assertIn("event.waitUntil(networkUpdate);", sw_src)
-        self.assertIn("snapbox-shell-v17", sw_src)
+        self.assertIn("snapbox-shell-v19", sw_src)
         self.assertIn('if (url.pathname === "/serviceworker.js") return;', sw_src)
         self.assertIn("!isHtmx &&", sw_src)
 
@@ -1490,3 +1490,420 @@ class AsymmetricCompanionShellTests(TestCase):
         )
         self.assertEqual(loc_resp.status_code, 201)
         self.assertEqual(loc_resp.get("X-SnapBox-Mutated"), "1")
+
+    def test_admin_exit_and_logout_clear_desktop_shell_override_on_mobile(self):
+        from core.shell import SHELL_DESKTOP, SHELL_PREF_COOKIE
+
+        self.client.force_login(self.admin_user)
+        self._enter_admin_mode()
+
+        # Mobile admin clicks "Switch to desktop view" (?shell=desktop) while in Admin Mode
+        desk_admin = self.client.get(
+            reverse("core:admin_dashboard") + "?shell=desktop",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(desk_admin.status_code, 200)
+        self.assertEqual(desk_admin.cookies[SHELL_PREF_COOKIE].value, SHELL_DESKTOP)
+        self.assertContains(desk_admin, "sb-return-mobile-bar")
+        self.assertContains(desk_admin, 'href="?shell=auto"')
+        self.assertContains(desk_admin, 'data-no-loader')
+
+        # Exiting Admin Mode on mobile clears sb_shell_pref=desktop and returns to the
+        # lean mobile field shell + HTMX transitions instead of the old desktop layout
+        exit_resp = self.client.post(
+            reverse("accounts:admin_exit"),
+            follow=True,
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(exit_resp.status_code, 200)
+        self.assertTemplateUsed(exit_resp, "core/home_mobile.html")
+        self.assertContains(exit_resp, 'data-client-shell="mobile"')
+        self.assertContains(exit_resp, "js/mobile_nav.js")
+        self.assertContains(exit_resp, "js/fragment_cache.js")
+        self.assertContains(exit_resp, "css/skeleton.css")
+        self.assertEqual(self.client.cookies[SHELL_PREF_COOKIE].value, "")
+
+        # On a real desktop client, exiting Admin Mode still returns to desktop home
+        self._enter_admin_mode()
+        desk_exit = self.client.post(
+            reverse("accounts:admin_exit"),
+            follow=True,
+            **self.DESKTOP_HEADERS,
+        )
+        self.assertEqual(desk_exit.status_code, 200)
+        self.assertTemplateUsed(desk_exit, "core/home.html")
+        self.assertContains(desk_exit, 'data-client-shell="desktop"')
+
+        # Full logout also clears any sticky sb_shell_pref override
+        self.client.cookies[SHELL_PREF_COOKIE] = SHELL_DESKTOP
+        logout_resp = self.client.post(
+            reverse("accounts:logout"),
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(logout_resp.status_code, 302)
+        self.assertEqual(logout_resp.cookies[SHELL_PREF_COOKIE].value, "")
+
+    def test_admin_mode_and_auth_routes_emit_no_store_and_sw_excludes_them(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        # 1. Public auth routes emit Cache-Control: no-store
+        self.client.logout()
+        for url in (
+            reverse("accounts:login"),
+            reverse("accounts:password_reset"),
+            reverse("accounts:register"),
+        ):
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn("no-store", (resp.get("Cache-Control") or "").lower(), url)
+
+        # 2. Admin Mode routes (including /admin-mode/) emit Cache-Control: no-store
+        self.client.force_login(self.admin_user)
+        self._enter_admin_mode()
+        for url in (
+            reverse("core:admin_dashboard"),
+            reverse("accounts:admin_users"),
+            reverse("integrity:admin_system_activity"),
+            reverse("integrity:admin_alerts_mobile"),
+        ):
+            resp = self.client.get(url, **self.DESKTOP_HEADERS)
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn("no-store", (resp.get("Cache-Control") or "").lower(), url)
+
+        # 3. SW NO_CACHE_PREFIXES covers /admin-mode/, /accounts/reset-password/, and auth routes
+        base = Path(settings.BASE_DIR)
+        sw_src = (base / "config" / "static" / "js" / "serviceworker.js").read_text(encoding="utf-8")
+        for prefix in (
+            '"/admin-mode/"',
+            '"/accounts/reset-password/"',
+            '"/accounts/pending/"',
+            '"/accounts/profile/"',
+            '"/accounts/success/"',
+            '"/accounts/accept-terms/"',
+        ):
+            self.assertIn(prefix, sw_src)
+        self.assertIn("path === prefix.slice(0, -1)", sw_src)
+
+        fc_src = (base / "config" / "static" / "js" / "fragment_cache.js").read_text(encoding="utf-8")
+        self.assertIn('"/admin-mode/"', fc_src)
+
+    def test_mobile_htmx_history_restore_preserves_shell_and_avoids_body_wipe(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        self.client.force_login(self.admin_user)
+
+        # 1. Mobile full shell marks #sb-page-content with hx-history-elt (desktop does not)
+        mob_home = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+        self.assertContains(mob_home, 'id="sb-page-content" class="sb-skeleton-host" hx-history-elt')
+        desk_home = self.client.get(reverse("core:home"), **self.DESKTOP_HEADERS)
+        self.assertNotContains(desk_home, "hx-history-elt")
+
+        # 2. HX-History-Restore-Request (no HX-Target) returns lean page fragments — never
+        # full base.html (duplicate shell scripts) and never bare inner partials (body wipe)
+        hx_restore = {
+            **self.MOBILE_HEADERS,
+            "HTTP_HX_REQUEST": "true",
+            "HTTP_HX_HISTORY_RESTORE_REQUEST": "true",
+        }
+        for url, must_contain in (
+            (reverse("core:home"), "field-shell"),
+            (reverse("core:menu"), 'id="mainMenuView"'),
+            (reverse("operations:field_custody"), 'id="field-custody-list"'),
+            (reverse("integrity:admin_alerts_mobile"), 'data-admin-alerts-mobile hx-history="false"'),
+            (reverse("integrity:activity"), 'id="activity-date-and-feed"'),
+        ):
+            resp = self.client.get(url, **hx_restore)
+            self.assertEqual(resp.status_code, 200, url)
+            self.assertNotContains(resp, "<!DOCTYPE html>")
+            self.assertNotContains(resp, 'class="bottom-nav"')
+            self.assertNotContains(resp, 'id="scanner-overlay"')
+            self.assertContains(resp, must_contain)
+            self.assertIn("HX-History-Restore-Request", resp.get("Vary", ""))
+
+        # 3. mobile_nav.js does not tag cached pushState entries with htmx:true and yields on HTMX states
+        base = Path(settings.BASE_DIR)
+        nav_src = (base / "config" / "static" / "js" / "mobile_nav.js").read_text(encoding="utf-8")
+        self.assertNotIn("{ htmx: true, sbCached: true }", nav_src)
+        self.assertIn("{ sbCached: true, url: fullTarget }", nav_src)
+        self.assertIn("if (event && event.state && event.state.htmx) return;", nav_src)
+        self.assertIn('window.htmx.ajax("GET", url, { target: "#sb-page-content", swap: "innerHTML" })', nav_src)
+
+    def test_wave_a_high_severity_security_admin_rbac_and_encode_options_fixes(self):
+        import json
+        from pathlib import Path
+        from django.conf import settings
+        from django.core.cache import cache
+        from accounts.admin_mode import end_admin_session, get_active_admin_session
+        from accounts.models import AdminSession
+        from accounts.rate_limit import LOGIN_LOCKOUT_SECONDS, LOGIN_MAX_ATTEMPTS, record_attempt
+        from assets.models import Location
+        from integrity.services import count_unreviewed_system_anomalies, log_activity
+
+        # 1. GET /operations/scanner/encode-options/ works when DB Locations exist
+        Location.objects.create(location_name="Main Sanctuary", description="Auditorium")
+        self.client.force_login(self.im_user)
+        enc_resp = self.client.get(reverse("operations:scanner_encode_options"))
+        self.assertEqual(enc_resp.status_code, 200)
+        enc_data = enc_resp.json()
+        self.assertTrue(enc_data["ok"])
+        self.assertIn("Main Sanctuary", enc_data["locations"])
+
+        # 2. Super Admin (without Inventory Manager role) can manage Locations & Categories
+        self.client.force_login(self.admin_user)
+        self.assertFalse(self.admin_user.has_role(Role.INVENTORY_MANAGER))
+        loc_resp = self.client.post(
+            reverse("assets:locations_api"),
+            data=json.dumps({"location_name": "SuperAdmin Vault", "description": "Lockup"}),
+            content_type="application/json",
+        )
+        self.assertEqual(loc_resp.status_code, 201)
+        cat_resp = self.client.post(
+            reverse("assets:categories_api"),
+            data=json.dumps({"name": "SuperAdmin Gear", "description": "Backstage"}),
+            content_type="application/json",
+        )
+        self.assertEqual(cat_resp.status_code, 201)
+
+        # 3. Revoked AdminSession is NEVER resurrected from request.session
+        self._enter_admin_mode()
+        dash_before_revoke = self.client.get(reverse("core:admin_dashboard"), **self.DESKTOP_HEADERS)
+        self.assertEqual(dash_before_revoke.status_code, 200)
+        self.assertTrue(
+            AdminSession.objects.filter(user=self.admin_user, is_active=True).exists()
+        )
+        # Revoke only in DB (leaving request.session[ADMIN_MODE_EXPIRES] untouched)
+        end_admin_session(user=self.admin_user)
+        dash_after_revoke = self.client.get(reverse("core:admin_dashboard"), **self.DESKTOP_HEADERS)
+        self.assertEqual(dash_after_revoke.status_code, 302)
+        self.assertIn(reverse("accounts:admin_enter"), dash_after_revoke["Location"])
+        self.assertFalse(
+            AdminSession.objects.filter(user=self.admin_user, is_active=True).exists()
+        )
+
+        # 4. Rate-limited Django Admin login returns 429 and does NOT execute login_view / auth_login
+        from unittest.mock import patch
+
+        cache.clear()
+        self.admin_user.set_password("Strong!AdminPass2026")
+        self.admin_user.save(update_fields=["password"])
+        self.client.force_login(self.admin_user)
+        self._enter_admin_mode()
+        for _ in range(LOGIN_MAX_ATTEMPTS):
+            record_attempt("login:email", self.admin_user.email, window_seconds=LOGIN_LOCKOUT_SECONDS)
+        with patch("django.contrib.auth.login") as login_spy:
+            locked_resp = self.client.post(
+                reverse("admin:login"),
+                {"username": self.admin_user.email, "password": "Strong!AdminPass2026"},
+            )
+            self.assertEqual(locked_resp.status_code, 429)
+            self.assertContains(locked_resp, "Too many sign-in attempts", status_code=429)
+            self.assertEqual(login_spy.call_count, 0)
+        cache.clear()
+
+        # 5. admin_mode.auth_failed bursts & admin_mode.lockout trigger anomalies, alerts, and Failed UI
+        for _ in range(3):
+            log_activity(
+                action="admin_mode.auth_failed",
+                entity="account",
+                entity_id=self.admin_user.pk,
+                user=self.admin_user,
+                role=None,
+                details={"reason": "bad_password"},
+            )
+        log_activity(
+            action="admin_mode.lockout",
+            entity="account",
+            entity_id=self.admin_user.pk,
+            user=self.admin_user,
+            role=None,
+            details={"reason": "rate_limited"},
+        )
+        self.assertGreaterEqual(count_unreviewed_system_anomalies(), 2)
+        self.client.force_login(self.admin_user)
+        alerts_resp = self.client.get(reverse("integrity:admin_alerts_mobile"), **self.MOBILE_HEADERS)
+        self.assertEqual(alerts_resp.status_code, 200)
+        self.assertContains(alerts_resp, "Failed Admin Mode verification")
+        self.assertContains(alerts_resp, "Admin Mode lockout triggered")
+
+        # 6. admin_session.js handles redirects/non-JSON and throttles zero-second retries
+        base = Path(settings.BASE_DIR)
+        as_src = (base / "config" / "static" / "js" / "admin_session.js").read_text(encoding="utf-8")
+        self.assertIn('redirect: "manual"', as_src)
+        self.assertIn('resp.type === "opaqueredirect"', as_src)
+        self.assertIn("lastZeroSyncAt", as_src)
+
+    def test_wave_b_high_severity_pwa_scanner_labels_badges_and_export_fixes(self):
+        from pathlib import Path
+        from django.apps import apps
+        from django.conf import settings
+        from django.utils import timezone
+        from assets.label_services import (
+            LabelValidationError,
+            list_label_pool,
+            resolve_labels_for_export,
+        )
+        from core.models import NavSeenCursor
+        from integrity.models import ActivityLog
+        from integrity.services import log_activity
+
+        LabelBatch = apps.get_model("operations", "LabelBatch")
+        QRLabel = apps.get_model("operations", "QRLabel")
+
+        base = Path(settings.BASE_DIR)
+
+        # 1. Manage Profile subview includes .subview-page so mobile & /menu/ can open it
+        self.client.force_login(self.ao_user)
+        prof_resp = self.client.get(
+            reverse("core:menu_subview", args=["profile"]),
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(prof_resp.status_code, 200)
+        self.assertContains(prof_resp, 'class="subview-page profile-page" id="manageProfileView"')
+
+        # 2. mobile_nav.js preserves doc.head CSS, avoids double script execution, and emits mount event
+        mnav_src = (base / "config" / "static" / "js" / "mobile_nav.js").read_text(encoding="utf-8")
+        self.assertIn("function serializeHeadAssets(doc)", mnav_src)
+        self.assertIn("hoistStylesheetsFromRoot(doc.head)", mnav_src)
+        self.assertIn("hoistAndDedupeFragmentAssets(target, { executeScripts: false })", mnav_src)
+        self.assertIn("hoistAndDedupeFragmentAssets(target, { executeScripts: true })", mnav_src)
+        self.assertIn("snapbox:fragment-mounted", mnav_src)
+
+        act_src = (base / "integrity" / "static" / "integrity" / "js" / "activity.js").read_text(encoding="utf-8")
+        self.assertIn("__snapboxActivityInit", act_src)
+        self.assertIn("getModalRoot()", act_src)
+        self.assertIn('target.id === "sb-page-content"', act_src)
+
+        menu_src = (base / "core" / "static" / "core" / "js" / "menu.js").read_text(encoding="utf-8")
+        self.assertIn("__snapboxMenuInitialized", menu_src)
+        self.assertIn('closest("#helpSearchInput")', menu_src)
+        self.assertIn('closest("#helpTopicsList [data-help-topic]")', menu_src)
+
+        # 3. qr_scanner.js handles 204/HX-Redirect/redirected; offline_queue.js runs startup replay under defer
+        qr_src = (base / "operations" / "static" / "operations" / "js" / "qr_scanner.js").read_text(encoding="utf-8")
+        self.assertIn("response.status === 204 || response.redirected", qr_src)
+        self.assertIn("Session expired", qr_src)
+        oq_src = (base / "operations" / "static" / "operations" / "js" / "offline_queue.js").read_text(encoding="utf-8")
+        self.assertIn("function initStartupReplay()", oq_src)
+        self.assertIn("} else {\n    initStartupReplay();", oq_src.replace("\r\n", "\n"))
+
+        # 4. Label pool excludes AUTO-* stored assets, revoked QRLabels, and archived asset codes
+        Asset.objects.create(
+            unit_number="AUTO-99999999",
+            name="Stored Untagged Mic",
+            category=self.category,
+            model="SM58",
+            status="stored",
+            condition="good",
+        )
+        Asset.objects.create(
+            unit_number="MNL-00002",
+            name="Archived Speaker",
+            category=self.category,
+            model="JBL",
+            status="unusable",
+            condition="damaged",
+            is_archived=True,
+        )
+        batch = LabelBatch.objects.create(
+            created_by=self.im_user,
+            first_code="MNL-00001",
+            last_code="MNL-00010",
+        )
+        QRLabel.objects.create(
+            label_code="MNL-00003",
+            batch=batch,
+            asset=None,
+            revoked_at=timezone.now(),
+        )
+        pool = list_label_pool(branch="MNL", status_filter="all")
+        codes = [item["code"] for item in pool["items"]]
+        self.assertNotIn("AUTO-99999999", codes)
+        self.assertNotIn("MNL-00002", codes)
+        self.assertNotIn("MNL-00003", codes)
+        # MNL-00001 is active, MNL-00002 is archived, MNL-00003 is revoked -> first unused must be MNL-00004
+        self.assertEqual(pool["default_from"], "MNL-00004")
+
+        with self.assertRaises(LabelValidationError):
+            resolve_labels_for_export(mode="selected", selected_codes=["MNL-00002"])
+        with self.assertRaises(LabelValidationError):
+            resolve_labels_for_export(mode="selected", selected_codes=["MNL-00003"])
+        with self.assertRaises(LabelValidationError):
+            resolve_labels_for_export(mode="selected", selected_codes=["AUTO-99999999"])
+        range_labels = resolve_labels_for_export(
+            mode="range", from_code="MNL-00001", to_code="MNL-00005", include_unused=True, include_used=False
+        )
+        self.assertEqual([lbl.code for lbl in range_labels], ["MNL-00004", "MNL-00005"])
+
+        # 5. Mobile Custody clears inventory_mobile badge & Field Home HTMX swap keeps Admin Alerts count
+        log_activity(
+            action="asset.create",
+            entity="asset",
+            entity_id=self.asset.pk,
+            user=self.im_user,
+            role=None,
+            details={},
+        )
+        self.client.force_login(self.admin_user)
+        cust_hx = self.client.get(
+            reverse("operations:field_custody"),
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_TARGET="sb-page-content",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(cust_hx.status_code, 200)
+        self.assertTrue(
+            NavSeenCursor.objects.filter(user=self.admin_user, nav_key="inventory").exists()
+        )
+        self.assertTrue(
+            NavSeenCursor.objects.filter(user=self.admin_user, nav_key="custodians").exists()
+        )
+        home_after_cust = self.client.get(reverse("core:home"), **self.MOBILE_HEADERS)
+        self.assertEqual(home_after_cust.context["nav_badges"]["inventory_mobile"], 0)
+
+        log_activity(
+            action="admin_mode.lockout",
+            entity="account",
+            entity_id=self.admin_user.pk,
+            user=self.admin_user,
+            role=None,
+            details={"reason": "rate_limited"},
+        )
+        home_hx = self.client.get(
+            reverse("core:home"),
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_TARGET="sb-page-content",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(home_hx.status_code, 200)
+        self.assertContains(home_hx, "field-badge--danger")
+        self.assertContains(home_hx, "open</span>")
+        self.assertNotContains(home_hx, ">Clear<")
+
+        # 6. Real backend Export Reports CSV endpoint (assets + dashboard) & RBAC + no hardcoded dummy CSV
+        export_url = reverse("assets:export_report")
+        csv_resp = self.client.get(
+            export_url,
+            {"source": "assets", "cols": "Asset name,Unit code,Status"},
+        )
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertIn("text/csv", csv_resp["Content-Type"])
+        self.assertIn("no-store", (csv_resp.get("Cache-Control") or "").lower())
+        csv_body = csv_resp.content.decode("utf-8-sig")
+        self.assertIn("Asset name,Unit code,Status", csv_body)
+        self.assertIn("MNL-00001", csv_body)
+        self.assertNotIn("SN-2026-001", csv_body)
+
+        dash_csv = self.client.get(export_url, {"source": "dashboard"})
+        self.assertEqual(dash_csv.status_code, 200)
+        self.assertIn("Total active assets", dash_csv.content.decode("utf-8-sig"))
+        self.assertTrue(ActivityLog.objects.filter(action="report.export").exists())
+
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(export_url).status_code, 403)
+
+        inline_src = (base / "config" / "static" / "js" / "inline_settings.js").read_text(encoding="utf-8")
+        self.assertNotIn("SN-2026-001", inline_src)
+        self.assertIn("/assets/reports/export/", inline_src)

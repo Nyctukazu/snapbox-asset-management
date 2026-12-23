@@ -397,3 +397,27 @@ body {
 .sb-offline-card__note {
   font-size: 12px;
 }
+
+/* Touch-only escape bar when a phone temporarily opted into ?shell=desktop */
+.sb-return-mobile-bar {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .sb-return-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 16px;
+    background: #34374b;
+    color: #fff8f3;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .sb-return-mobile-bar a {
+    color: var(--accent, #ff8800);
+    font-weight: 700;
+    text-decoration: underline;
+    white-space: nowrap;
+  }
+}

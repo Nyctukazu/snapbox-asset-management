@@ -30,6 +30,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST, require_http_methods, require_safe
 from django.views.generic import CreateView
 
+from core.shell import SHELL_DESKTOP, SHELL_PREF_COOKIE, is_native_mobile_device
 from integrity.services import log_activity
 
 from .admin_mode import (
@@ -325,6 +326,7 @@ class SnapBoxLogoutView(LogoutView):
                     role=None,
                     details={},
                 )
+        response.delete_cookie(SHELL_PREF_COOKIE, samesite="Lax")
         return response
 
 
@@ -1055,7 +1057,13 @@ def admin_exit(request):
                 details={},
             )
         _clear_admin_auth(request)
-    return redirect("core:home")
+    response = redirect("core:home")
+    if (
+        request.COOKIES.get(SHELL_PREF_COOKIE) == SHELL_DESKTOP
+        and is_native_mobile_device(request)
+    ):
+        response.delete_cookie(SHELL_PREF_COOKIE, samesite="Lax")
+    return response
 
 
 @login_required
@@ -1528,6 +1536,19 @@ def security_view(request):
                 UserSession.objects.filter(user=request.user).exclude(
                     session_version=request.user.session_version
                 ).delete()
+                current_sk = getattr(request.session, "session_key", None)
+                other_admin_qs = AdminSession.objects.filter(
+                    user=request.user, is_active=True
+                )
+                if current_sk:
+                    other_admin_qs = other_admin_qs.exclude(session_key=current_sk)
+                    AdminSession.objects.filter(
+                        user=request.user,
+                        session_key=current_sk,
+                        is_active=True,
+                        ended_at__isnull=True,
+                    ).update(session_version=request.user.session_version)
+                other_admin_qs.update(is_active=False, ended_at=timezone.now())
                 update_session_auth_hash(request, request.user)
                 track_user_session(request, request.user)
                 log_activity(
@@ -1548,6 +1569,7 @@ def security_view(request):
                 UserSession.objects.filter(user=user).exclude(
                     session_version=user.session_version
                 ).delete()
+                end_admin_session(request, user=user)
                 update_session_auth_hash(request, user)
                 track_user_session(request, user)
                 log_activity(

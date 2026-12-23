@@ -63,7 +63,10 @@ class ClientShellMiddleware:
                     response["HX-Trigger"] = f"{existing_trigger}, snapbox:data-mutated"
 
         # Rendered HTML differs per shell and HTMX partial target, so caches must vary on them.
-        patch_vary_headers(response, ("Cookie", "Sec-CH-UA-Mobile", "HX-Request", "HX-Target"))
+        patch_vary_headers(
+            response,
+            ("Cookie", "Sec-CH-UA-Mobile", "HX-Request", "HX-Target", "HX-History-Restore-Request"),
+        )
         if "Accept-CH" not in response:
             response["Accept-CH"] = "Sec-CH-UA-Mobile"
         return response

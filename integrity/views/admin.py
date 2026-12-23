@@ -20,9 +20,13 @@ _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 ACTION_OPTIONS = (
     ("auth.login", "Signed in"),
     ("auth.login_failed", "Failed sign-in"),
+    ("auth.lockout", "Account lockout"),
+    ("auth.admin_login_lockout", "Admin login lockout"),
     ("auth.logout", "Signed out"),
     ("admin_mode.enter", "Entered admin mode"),
     ("admin_mode.failed", "Failed admin sign-in"),
+    ("admin_mode.auth_failed", "Failed admin sign-in"),
+    ("admin_mode.lockout", "Admin mode lockout"),
     ("admin_mode.exit", "Exited admin mode"),
     ("account.approve", "Approved account"),
     ("account.reject", "Rejected account"),
@@ -207,7 +211,9 @@ def _detect_system_anomalies(logs, assets_by_id):
 
     # 1. Failed logins / admin logins: 3+ in 10 minutes for same user or target email
     failed_logs = [
-        log for log in logs if log.action in ("auth.login_failed", "admin_mode.failed")
+        log
+        for log in logs
+        if log.action in ("auth.login_failed", "admin_mode.failed", "admin_mode.auth_failed")
     ]
     failed_buckets = {}
     for log in failed_logs:
@@ -224,7 +230,10 @@ def _detect_system_anomalies(logs, assets_by_id):
             if len(cluster) >= 3:
                 for item in cluster:
                     flagged_pks.add(item.pk)
-                is_admin_fail = any(item.action == "admin_mode.failed" for item in cluster)
+                is_admin_fail = any(
+                    item.action in ("admin_mode.failed", "admin_mode.auth_failed")
+                    for item in cluster
+                )
                 count = len(cluster)
                 steps = [
                     {
@@ -377,21 +386,31 @@ def _detect_system_anomalies(logs, assets_by_id):
                     ],
                 }
 
-    # 5. Explicit critical flags in details
+    # 5. Explicit critical flags and lockout triggers
+    lockout_actions = ("auth.lockout", "auth.admin_login_lockout", "admin_mode.lockout")
     for log in logs:
         details = log.details or {}
-        if details.get("critical"):
+        if details.get("critical") or log.action in lockout_actions:
             flagged_pks.add(log.pk)
             if log.pk not in anomalies_by_pk:
+                is_lockout = log.action in lockout_actions
                 anomalies_by_pk[log.pk] = {
                     "severity": "high",
                     "severity_label": "High",
                     "title": details.get("alert_title") or _ACTION_LABELS.get(log.action, log.action),
-                    "description": details.get("alert_description") or details.get("description") or "Flagged critical activity.",
-                    "detail_summary": details.get("alert_description") or details.get("description") or "Flagged critical activity.",
-                    "rule": details.get("rule") or "Critical event rule",
-                    "result": details.get("result") or "Flagged for review",
-                    "tags": details.get("alert_tags") or [log.entity.title()],
+                    "description": details.get("alert_description") or details.get("description") or (
+                        "Repeated failed attempts triggered a security lockout."
+                        if is_lockout
+                        else "Flagged critical activity."
+                    ),
+                    "detail_summary": details.get("alert_description") or details.get("description") or (
+                        "Repeated failed attempts triggered a security lockout."
+                        if is_lockout
+                        else "Flagged critical activity."
+                    ),
+                    "rule": details.get("rule") or ("Rate-limit lockout" if is_lockout else "Critical event rule"),
+                    "result": details.get("result") or ("Access temporarily locked" if is_lockout else "Flagged for review"),
+                    "tags": details.get("alert_tags") or (["Security", "Lockout"] if is_lockout else [log.entity.title()]),
                     "timeline_steps": [
                         {
                             "title": details.get("title") or _ACTION_LABELS.get(log.action, log.action),
@@ -453,9 +472,15 @@ def _build_event_presentation(log, *, today, assets_by_id, holders_by_id, users_
     elif action == "asset.update":
         title = f"Updated asset {unit_code}".strip()
         description = details.get("description") or "Asset details were updated."
-    elif action == "admin_mode.failed":
+    elif action in ("admin_mode.failed", "admin_mode.auth_failed"):
         title = "Failed admin sign-in"
         description = details.get("description") or "Wrong admin password. Admin mode was not entered."
+    elif action == "admin_mode.lockout":
+        title = "Admin mode lockout"
+        description = details.get("description") or "Repeated failed admin sign-ins triggered a temporary lockout."
+    elif action in ("auth.lockout", "auth.admin_login_lockout"):
+        title = _ACTION_LABELS.get(action, "Account lockout")
+        description = details.get("description") or "Repeated failed sign-in attempts triggered a temporary lockout."
     elif action == "admin_mode.enter":
         title = "Entered admin mode"
         description = details.get("description") or "Admin mode was unlocked for this session."
@@ -516,7 +541,14 @@ def _build_event_presentation(log, *, today, assets_by_id, holders_by_id, users_
         title = details.get("title") or _ACTION_LABELS.get(action, action.replace(".", " ").title())
         description = details.get("description") or f"{actor_short} performed {title.lower()}."
 
-    is_failed = action in ("auth.login_failed", "admin_mode.failed")
+    is_failed = action in (
+        "auth.login_failed",
+        "auth.lockout",
+        "auth.admin_login_lockout",
+        "admin_mode.failed",
+        "admin_mode.auth_failed",
+        "admin_mode.lockout",
+    )
     is_flagged = log.pk in flagged_pks and not is_failed
     anomaly_meta = anomalies_by_pk.get(log.pk)
 

@@ -10,10 +10,17 @@
 <link rel="icon" sizes="192x192" href="{% static 'img/icon-192.png' %}">
 <script>
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.getRegistration("/").then(function (reg) {
-      if (!reg) {
-        navigator.serviceWorker.register("/serviceworker.js", { scope: "/", updateViaCache: "imports" }).catch(function () {});
+    try {
+      if (!sessionStorage.getItem("sb.sw.checked")) {
+        sessionStorage.setItem("sb.sw.checked", "1");
+        navigator.serviceWorker
+          .register("/serviceworker.js", { scope: "/", updateViaCache: "none" })
+          .catch(function () {});
       }
-    }).catch(function () {});
+    } catch (_) {
+      navigator.serviceWorker
+        .register("/serviceworker.js", { scope: "/", updateViaCache: "none" })
+        .catch(function () {});
+    }
   }
 </script>

@@ -33,7 +33,7 @@
       <span class="admin-session__label">Admin mode</span>
       <span class="admin-session__timer" aria-live="polite">{{ admin_remaining_formatted|default:"15:00" }}</span>
     </div>
-    <form method="post" action="{% url 'accounts:admin_exit' %}">
+    <form method="post" action="{% url 'accounts:admin_exit' %}" data-no-loader>
       {% csrf_token %}
       <button class="admin-session__exit" type="submit">Exit admin mode</button>
     </form>
@@ -63,7 +63,7 @@
       {% include "components/work_tools_modals.html" %}
       {% include "components/work_tools_panels.html" with work_tools_pill="ADMIN WORK TOOLS" %}
     </div>
-    <script src="{% static 'js/inline_settings.js' %}?v=5" defer></script>
+    <script src="{% static 'js/inline_settings.js' %}?v=6" defer></script>
   {% endif %}
-  <script src="{% static 'js/admin_session.js' %}" defer></script>
+  <script src="{% static 'js/admin_session.js' %}?v=2" defer></script>
 {% endblock %}

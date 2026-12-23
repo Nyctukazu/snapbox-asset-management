@@ -1,6 +1,11 @@
 (function () {
   "use strict";
 
+  if (typeof window.__snapboxActivityInit === "function") {
+    window.__snapboxActivityInit();
+    return;
+  }
+
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MONTHS_LONG = [
     "January", "February", "March", "April", "May", "June",
@@ -13,10 +18,12 @@
 
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  const searchInput = document.getElementById("activity-search-input");
-  const modalRoot = document.getElementById("activity-modal-root");
+  const getSearchInput = () => document.getElementById("activity-search-input");
+  const getModalRoot = () => document.getElementById("activity-modal-root");
+  const getScannerModal = () => document.getElementById("scanner-modal");
+  const searchInput = getSearchInput();
   const scannerBtn = document.getElementById("scanner-fab-btn");
-  const scannerModal = document.getElementById("scanner-modal");
+  const scannerModal = getScannerModal();
   const scannerForm = document.getElementById("scanner-lookup-form");
   const scannerCodeInput = document.getElementById("scanner-code-input");
 
@@ -560,8 +567,10 @@
 
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
-      if (modalRoot) modalRoot.innerHTML = "";
-      if (scannerModal) scannerModal.hidden = true;
+      const currentModalRoot = getModalRoot();
+      const currentScannerModal = getScannerModal();
+      if (currentModalRoot) currentModalRoot.innerHTML = "";
+      if (currentScannerModal) currentScannerModal.hidden = true;
     }
   });
 
@@ -583,7 +592,8 @@
       e.target.hasAttribute("data-close-modal") ||
       e.target === document.getElementById("activity-review-modal")
     ) {
-      if (modalRoot) modalRoot.innerHTML = "";
+      const currentModalRoot = getModalRoot();
+      if (currentModalRoot) currentModalRoot.innerHTML = "";
     }
   });
 
@@ -592,8 +602,10 @@
     const target = e.detail && e.detail.target;
     if (!target) return;
 
-    if (target.id === "activity-date-and-feed") {
-      initDateWheel();
+    if (target.id === "activity-date-and-feed" || target.id === "sb-page-content") {
+      if (document.getElementById("activity-date-and-feed")) {
+        initDateWheel();
+      }
     }
 
     const feed = document.getElementById("activity-feed");
@@ -613,9 +625,22 @@
 
   document.body.addEventListener("htmx:afterRequest", function (e) {
     if (e.detail && e.detail.elt && e.detail.elt.hasAttribute("data-close-on-submit")) {
-      if (modalRoot) modalRoot.innerHTML = "";
+      const currentModalRoot = getModalRoot();
+      if (currentModalRoot) currentModalRoot.innerHTML = "";
     }
   });
+
+  window.addEventListener("snapbox:fragment-mounted", function () {
+    if (document.getElementById("activity-date-and-feed")) {
+      initDateWheel();
+    }
+  });
+
+  window.__snapboxActivityInit = function () {
+    if (document.getElementById("activity-date-and-feed")) {
+      initDateWheel();
+    }
+  };
 
   initDateWheel();
 })();

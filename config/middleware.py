@@ -3,8 +3,19 @@ from django.contrib.auth.middleware import LoginRequiredMiddleware
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
 
 from accounts.models import User
+
+SENSITIVE_NO_STORE_PREFIXES = (
+    "/admin/",
+    "/admin-mode/",
+    "/core/admin/",
+    "/integrity/admin/",
+    "/integrity/alerts/",
+    "/operations/scanner/",
+)
+SENSITIVE_ACCOUNTS_CACHEABLE_PREFIXES = ("/accounts/avatar/",)
 
 PENDING_ALLOWED_VIEW_NAMES = frozenset(
     {
@@ -61,3 +72,18 @@ class SnapBoxLoginRequiredMiddleware(LoginRequiredMiddleware):
                     request, redirect(reverse("accounts:pending_approval"))
                 )
         return None
+
+    def process_response(self, request, response):
+        path = request.path or ""
+        is_sensitive = any(
+            path == prefix.rstrip("/") or path.startswith(prefix)
+            for prefix in SENSITIVE_NO_STORE_PREFIXES
+        )
+        if not is_sensitive and (path == "/accounts" or path.startswith("/accounts/")):
+            is_sensitive = not any(
+                path.startswith(allowed)
+                for allowed in SENSITIVE_ACCOUNTS_CACHEABLE_PREFIXES
+            )
+        if is_sensitive and "no-store" not in (response.get("Cache-Control") or "").lower():
+            add_never_cache_headers(response)
+        return response

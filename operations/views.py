@@ -793,6 +793,7 @@ def field_custody(request):
     if (
         request.headers.get("HX-Request") == "true"
         and request.headers.get("HX-Target") != "sb-page-content"
+        and request.headers.get("HX-History-Restore-Request") != "true"
     ):
         return render(request, "operations/partials/field_custody_list.html", ctx)
     return render(request, "operations/field_custody.html", ctx)

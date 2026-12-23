@@ -1644,6 +1644,6 @@ def get_encode_options(*, user, query: str = "") -> dict:
     return {
         "ok": True,
         "categories": list_categories(),
-        "locations": [loc.location_name for loc in list_locations()],
+        "locations": list_locations(),
         "assets": search_linkable_assets(query=query),
     }

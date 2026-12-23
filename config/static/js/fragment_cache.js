@@ -23,6 +23,7 @@
 
   const DENIED_PREFIXES = [
     "/admin/",
+    "/admin-mode/",
     "/accounts/",
     "/core/admin/",
     "/integrity/admin/",

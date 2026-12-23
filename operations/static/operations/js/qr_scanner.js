@@ -1048,6 +1048,15 @@
         credentials: "same-origin",
       });
 
+      const hxRedirect = response.headers.get("HX-Redirect");
+      if (hxRedirect || response.status === 204 || response.redirected) {
+        const dest = hxRedirect || (response.redirected ? response.url : "") || "/accounts/login/";
+        setStatus("Session expired — redirecting to sign in...", "warning");
+        teardownCamera();
+        window.location.assign(dest);
+        return;
+      }
+
       const html = await response.text();
       if (window.SnapBoxSkeleton && typeof window.SnapBoxSkeleton.clear === "function") {
         window.SnapBoxSkeleton.clear(resultSlot);
@@ -1171,6 +1180,15 @@
         body: payload.toString(),
         credentials: "same-origin",
       });
+
+      const hxRedirect = response.headers.get("HX-Redirect");
+      if (hxRedirect || response.status === 204 || response.redirected) {
+        const dest = hxRedirect || (response.redirected ? response.url : "") || "/accounts/login/";
+        setStatus("Session expired — redirecting to sign in...", "warning");
+        teardownCamera();
+        window.location.assign(dest);
+        return;
+      }
 
       if (response.status >= 500) {
         await queueSingleOffline(
@@ -1404,6 +1422,22 @@
         }),
         credentials: "same-origin",
       });
+      const batchResolveCt = (response.headers.get("Content-Type") || "").toLowerCase();
+      if (
+        response.headers.get("HX-Redirect") ||
+        response.status === 204 ||
+        response.redirected ||
+        !batchResolveCt.includes("application/json")
+      ) {
+        const dest =
+          response.headers.get("HX-Redirect") ||
+          (response.redirected ? response.url : "") ||
+          "/accounts/login/";
+        setStatus("Session expired — redirecting to sign in...", "warning");
+        teardownCamera();
+        window.location.assign(dest);
+        return;
+      }
       const data = await response.json();
 
       if (!response.ok) {
@@ -1582,6 +1616,22 @@
         await queueBatchOffline(
           `Server temporarily unavailable (${response.status}). Batch saved locally (key ${idemKey.slice(0, 8)}…) for safe replay.`
         );
+        return;
+      }
+      const batchSubmitCt = (response.headers.get("Content-Type") || "").toLowerCase();
+      if (
+        response.headers.get("HX-Redirect") ||
+        response.status === 204 ||
+        response.redirected ||
+        !batchSubmitCt.includes("application/json")
+      ) {
+        const dest =
+          response.headers.get("HX-Redirect") ||
+          (response.redirected ? response.url : "") ||
+          "/accounts/login/";
+        setStatus("Session expired — redirecting to sign in...", "warning");
+        teardownCamera();
+        window.location.assign(dest);
         return;
       }
       const data = await response.json();
@@ -1792,6 +1842,10 @@
     if (resultSlot) resultSlot.innerHTML = "";
     setWorkflow(requestedWorkflow || overlay.dataset.scanWorkflow || "single");
     updatePauseUi();
+    const q = offlineQueue();
+    if (q && typeof q.refresh === "function") {
+      q.refresh();
+    }
     startCamera();
   }
 

@@ -85,3 +85,30 @@ def detect_client_shell(request) -> str:
 def is_mobile_shell(request) -> bool:
     """Presentation-only helper. Do NOT gate permissions on this value."""
     return getattr(request, "client_shell", None) == SHELL_MOBILE
+
+
+def is_native_mobile_device(request) -> bool:
+    """True when the client's own hints/capability indicate a mobile/touch device,
+    ignoring any temporary ``sb_shell_pref`` override."""
+    ch_mobile = (request.headers.get("Sec-CH-UA-Mobile") or "").strip()
+    if ch_mobile == "?1":
+        return True
+    if ch_mobile == "?0":
+        return False
+    capability = _clean(request.COOKIES.get(SHELL_COOKIE))
+    if capability:
+        return capability == SHELL_MOBILE
+    return bool(_MOBILE_UA_RE.search(request.headers.get("User-Agent") or ""))
+
+
+def is_htmx_page_swap(request) -> bool:
+    """True when an HTMX request targets the persistent mobile shell's
+    ``#sb-page-content`` container (direct tab swap or history restore)."""
+    if request.headers.get("HX-Request") != "true":
+        return False
+    if request.headers.get("HX-Target") == "sb-page-content":
+        return True
+    return (
+        request.headers.get("HX-History-Restore-Request") == "true"
+        and is_mobile_shell(request)
+    )

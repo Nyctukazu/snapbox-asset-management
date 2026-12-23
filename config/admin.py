@@ -4,6 +4,8 @@ import hashlib
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.forms.utils import ErrorDict
+from django.template.response import TemplateResponse
 
 from accounts.decorators import admin_mode_required
 from accounts.forms import SnapBoxDjangoAdminLoginForm
@@ -74,9 +76,29 @@ def _wrap_admin_login(login_view):
                             role=None,
                             details={"ip_hash": _ip_hash(ip), "reason": "rate_limited"},
                         )
-                response = login_view(request, extra_context=extra_context)
-                response.status_code = 429
-                return response
+                form = SnapBoxDjangoAdminLoginForm(request)
+                form._errors = ErrorDict(
+                    {
+                        "__all__": form.error_class(
+                            [
+                                "Too many sign-in attempts. Please wait a few minutes and try again."
+                            ]
+                        )
+                    }
+                )
+                context = {
+                    **admin.site.each_context(request),
+                    "title": "Log in",
+                    "app_path": request.get_full_path(),
+                    "form": form,
+                    **(extra_context or {}),
+                }
+                return TemplateResponse(
+                    request,
+                    admin.site.login_template or "admin/login.html",
+                    context,
+                    status=429,
+                )
 
             raw_password = request.POST.get("password", "")
             response = login_view(request, extra_context=extra_context)

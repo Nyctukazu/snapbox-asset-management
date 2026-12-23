@@ -282,8 +282,13 @@ document.addEventListener("click", (event) => {
   }
 
   function scheduleShow() {
-    // Lean mobile shell uses a subtle top progress bar instead of a blocking full-screen loader.
-    if (document.documentElement.dataset.clientShell === "mobile") return;
+    // Lean mobile shell & touch devices use subtle top progress / skeletons instead of the blocking splash loader.
+    if (
+      document.documentElement.dataset.clientShell === "mobile" ||
+      (window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches)
+    ) {
+      return;
+    }
     clearTimers();
     delayTimer = window.setTimeout(() => {
       loader.hidden = false;

@@ -1,4 +1,4 @@
-<section class="profile-page" id="manageProfileView" aria-label="Manage Profile" hidden>
+<section class="subview-page profile-page" id="manageProfileView" aria-label="Manage Profile" hidden>
   {% include "core/partials/menu/subview_topbar.html" with title="Manage Profile" %}
 
   <form method="post" action="{% url 'accounts:profile_update' %}" enctype="multipart/form-data" class="profile-page__form" id="profileForm">

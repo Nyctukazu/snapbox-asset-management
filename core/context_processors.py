@@ -7,7 +7,7 @@ from accounts.models import Role, User
 from assets.models import Asset
 from assets.services import list_categories_with_counts, list_locations_with_counts
 from core.models import NavSeenCursor
-from core.shell import SHELL_DESKTOP, SHELL_MOBILE, is_mobile_shell
+from core.shell import SHELL_DESKTOP, SHELL_MOBILE, is_htmx_page_swap, is_mobile_shell
 from integrity.services import (
     can_view_activity,
     count_activity_updates_since,
@@ -16,14 +16,15 @@ from integrity.services import (
 )
 
 VIEW_TO_SEEN_NAV_KEY = {
-    "core:home": "home",
-    "assets:inventory": "inventory",
-    "assets:asset_detail": "inventory",
-    "assets:asset_create": "inventory",
-    "custody:custodian": "custodians",
-    "custody:custodian_add": "custodians",
-    "core:menu": "menu",
-    "core:admin_dashboard": "admin_dashboard",
+    "core:home": ("home",),
+    "assets:inventory": ("inventory",),
+    "assets:asset_detail": ("inventory",),
+    "assets:asset_create": ("inventory",),
+    "custody:custodian": ("custodians",),
+    "custody:custodian_add": ("custodians",),
+    "operations:field_custody": ("inventory", "custodians"),
+    "core:menu": ("menu",),
+    "core:admin_dashboard": ("admin_dashboard",),
 }
 
 _INVENTORY_BADGE_ACTIONS = (
@@ -94,21 +95,56 @@ def nav_badges_context(request):
 
     resolver_match = getattr(request, "resolver_match", None)
     view_name = getattr(resolver_match, "view_name", "") or ""
-    is_htmx_fragment = (
-        request.headers.get("HX-Request") == "true"
-        and request.headers.get("HX-Boosted") != "true"
-    )
-    if view_name == "accounts:admin_session_status" or is_htmx_fragment:
+    if view_name == "accounts:admin_session_status":
         return {
             "nav_badges": empty_badges,
             "nav_badge_labels": {k: "" for k in empty_badges},
         }
 
+    is_htmx_fragment = (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Boosted") != "true"
+    )
     now_dt = timezone.now()
-    seen_key = VIEW_TO_SEEN_NAV_KEY.get(view_name)
-    if request.method == "GET" and seen_key:
+    seen_keys = VIEW_TO_SEEN_NAV_KEY.get(view_name, ())
+
+    if is_htmx_fragment:
+        # Advance seen cursors on top-level HTMX tab swaps (e.g. mobile Field/Custody/Menu)
+        # so badges clear cleanly without paying for full-nav badge queries.
+        if request.method == "GET" and seen_keys and is_htmx_page_swap(request):
+            NavSeenCursor.objects.bulk_create(
+                [
+                    NavSeenCursor(user=user, nav_key=key, seen_at=now_dt)
+                    for key in seen_keys
+                ],
+                update_conflicts=True,
+                unique_fields=["user", "nav_key"],
+                update_fields=["seen_at"],
+            )
+        # Keep the mobile Field Home "Admin Alerts" status card accurate on HTMX swaps.
+        if (
+            view_name == "core:home"
+            and is_htmx_page_swap(request)
+            and is_mobile_shell(request)
+            and user.can_enter_admin_mode
+        ):
+            badges = dict(empty_badges)
+            badges["field_alerts"] = count_unreviewed_system_anomalies()
+            return {
+                "nav_badges": badges,
+                "nav_badge_labels": {k: _format_badge(v) for k, v in badges.items()},
+            }
+        return {
+            "nav_badges": empty_badges,
+            "nav_badge_labels": {k: "" for k in empty_badges},
+        }
+
+    if request.method == "GET" and seen_keys:
         NavSeenCursor.objects.bulk_create(
-            [NavSeenCursor(user=user, nav_key=seen_key, seen_at=now_dt)],
+            [
+                NavSeenCursor(user=user, nav_key=key, seen_at=now_dt)
+                for key in seen_keys
+            ],
             update_conflicts=True,
             unique_fields=["user", "nav_key"],
             update_fields=["seen_at"],
@@ -283,15 +319,12 @@ def menu_context(request):
 def client_shell_context(request):
     """Expose the presentation shell to templates. NEVER use it for authorization."""
     shell = getattr(request, "client_shell", SHELL_DESKTOP)
-    is_htmx_page_swap = (
-        request.headers.get("HX-Request") == "true"
-        and request.headers.get("HX-Target") == "sb-page-content"
-    )
+    page_swap = is_htmx_page_swap(request)
     return {
         "client_shell": shell,
         "is_mobile_shell": shell == SHELL_MOBILE,
-        "is_htmx_page_swap": is_htmx_page_swap,
+        "is_htmx_page_swap": page_swap,
         "app_base_template": (
-            "htmx_fragment_base.html" if is_htmx_page_swap else "base.html"
+            "htmx_fragment_base.html" if page_swap else "base.html"
         ),
     }

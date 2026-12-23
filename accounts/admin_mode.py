@@ -101,18 +101,17 @@ def get_active_admin_session(request, *, hydrate_from_session=True):
     session_key = getattr(request.session, "session_key", None)
 
     if session_key:
-        admin_session = (
-            AdminSession.objects.filter(
-                session_key=session_key,
-                user=user,
-                session_version=user.session_version,
-                is_active=True,
-                ended_at__isnull=True,
-            )
-            .first()
-        )
+        admin_session = AdminSession.objects.filter(
+            session_key=session_key,
+            user=user,
+        ).first()
         if admin_session is not None:
-            if admin_session.is_expired(now_dt):
+            if (
+                not admin_session.is_active
+                or admin_session.ended_at is not None
+                or admin_session.session_version != user.session_version
+                or admin_session.is_expired(now_dt)
+            ):
                 end_admin_session(request)
                 return None
             return admin_session

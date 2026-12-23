@@ -148,7 +148,7 @@
   </div>
 
   <!-- ==================== 5. EXPORT REPORTS PANEL ==================== -->
-  <section class="inline-settings-panel" id="inline-reports-panel" aria-labelledby="inline-reports-heading" hidden>
+  <section class="inline-settings-panel" id="inline-reports-panel" data-export-url="{% url 'assets:export_report' %}" aria-labelledby="inline-reports-heading" hidden>
     <div class="inline-settings__inner">
       <header class="inline-settings__head">
         <div>
@@ -310,8 +310,8 @@
                 </svg>
               </span>
               <div>
-                <p class="inline-reports__format-title">Excel spreadsheet</p>
-                <p class="inline-reports__format-sub">.xlsx &middot; opens in Excel and Google Sheets</p>
+                <p class="inline-reports__format-title">CSV spreadsheet (Excel-ready)</p>
+                <p class="inline-reports__format-sub">.csv (UTF-8) &middot; opens directly in Excel and Google Sheets</p>
               </div>
             </div>
 

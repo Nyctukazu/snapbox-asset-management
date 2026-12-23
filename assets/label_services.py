@@ -7,6 +7,7 @@ payload signing and never imports ``operations`` or ``custody``.
 from dataclasses import dataclass
 import re
 
+from django.apps import apps
 from django.conf import settings
 
 from integrity.services import build_qr_payload
@@ -72,11 +73,15 @@ def format_label_code(prefix: str, number: int, *, width: int = DEFAULT_CODE_WID
 
 
 def _deployed_assets_by_code() -> dict[str, dict]:
-    """Query non-archived deployed assets keyed by uppercase unit_number."""
+    """Query non-archived, officially tagged assets keyed by uppercase unit_number.
+
+    Excludes internal ``AUTO-*`` codes assigned to untagged stored assets.
+    """
     rows = (
         Asset.objects.filter(is_archived=False)
         .exclude(unit_number__isnull=True)
         .exclude(unit_number="")
+        .exclude(unit_number__istartswith="AUTO-")
         .values("id", "unit_number", "name", "model", "location", "status", "condition")
         .order_by("unit_number")
     )
@@ -97,6 +102,48 @@ def _deployed_assets_by_code() -> dict[str, dict]:
             "status_display": (row["status"] or "").replace("_", " ").title(),
         }
     return deployed
+
+
+def _unavailable_label_codes() -> set[str]:
+    """Return uppercase label codes that are revoked or belong to archived assets
+    and therefore MUST NOT be recycled as unused stickers."""
+    codes: set[str] = set()
+    archived_codes = (
+        Asset.objects.filter(is_archived=True)
+        .exclude(unit_number__isnull=True)
+        .exclude(unit_number="")
+        .exclude(unit_number__istartswith="AUTO-")
+        .values_list("unit_number", flat=True)
+    )
+    for raw in archived_codes:
+        cleaned = (raw or "").strip().upper()
+        if cleaned:
+            codes.add(cleaned)
+
+    try:
+        qr_label_model = apps.get_model("operations", "QRLabel")
+    except LookupError:
+        qr_label_model = None
+    if qr_label_model is not None:
+        revoked_codes = qr_label_model.objects.filter(
+            revoked_at__isnull=False
+        ).values_list("label_code", flat=True)
+        for raw in revoked_codes:
+            cleaned = (raw or "").strip().upper()
+            if cleaned:
+                codes.add(cleaned)
+    return codes
+
+
+def _numbers_for_branch(codes, branch: str) -> set[int]:
+    nums: set[int] = set()
+    prefix_dash = f"{branch}-"
+    for code in codes:
+        if code.startswith(prefix_dash):
+            match = _CODE_RE.match(code)
+            if match:
+                nums.add(int(match.group(2)))
+    return nums
 
 
 def _discover_branches(deployed: dict[str, dict]) -> list[str]:
@@ -169,19 +216,25 @@ def list_label_pool(
 ) -> dict:
     """Query real unused and used QR label pools for the Manage Labels UI."""
     deployed = _deployed_assets_by_code()
+    unavailable = _unavailable_label_codes()
     branches = _discover_branches(deployed)
 
     active_branch = DEFAULT_BRANCH_PREFIX
     if branch and branch.strip():
         active_branch = normalize_branch_prefix(branch)
     elif from_code and _CODE_RE.match(from_code.strip().upper()):
-        active_branch = parse_label_code(from_code).prefix
+        try:
+            active_branch = parse_label_code(from_code).prefix
+        except LabelValidationError:
+            active_branch = DEFAULT_BRANCH_PREFIX
 
     used_nums_in_branch = _used_numbers_for_branch(deployed, active_branch)
+    unavailable_nums_in_branch = _numbers_for_branch(unavailable, active_branch)
+    reserved_nums_in_branch = used_nums_in_branch | unavailable_nums_in_branch
     used_count = len(deployed)
-    unused_count = max(0, DEFAULT_POOL_CAPACITY - len(used_nums_in_branch))
+    unused_count = max(0, DEFAULT_POOL_CAPACITY - len(reserved_nums_in_branch))
 
-    first_unused = _first_unused_number(used_nums_in_branch)
+    first_unused = _first_unused_number(reserved_nums_in_branch)
     default_from = format_label_code(active_branch, first_unused)
     default_to = format_label_code(
         active_branch, min(DEFAULT_POOL_CAPACITY, first_unused + LABELS_PER_PAGE - 1)
@@ -212,6 +265,8 @@ def list_label_pool(
             width = max(start.width, end.width)
             for num in range(start.number, capped_end + 1):
                 code = format_label_code(start.prefix, num, width=width)
+                if code in unavailable and code not in deployed:
+                    continue
                 item = _serialize_label_item(code, deployed.get(code))
                 if norm_filter != "all" and item["status"] != norm_filter:
                     continue
@@ -229,11 +284,15 @@ def list_label_pool(
         range_span = 0
         # 1. If user typed an exact branch-prefixed code in search, surface it even if unused
         if query and _CODE_RE.match(query.upper()):
-            exact = parse_label_code(query.upper()).code
-            exact_item = _serialize_label_item(exact, deployed.get(exact))
-            if norm_filter == "all" or exact_item["status"] == norm_filter:
-                items.append(exact_item)
-                seen_codes.add(exact)
+            try:
+                exact = parse_label_code(query.upper()).code
+            except LabelValidationError:
+                exact = ""
+            if exact and (exact in deployed or exact not in unavailable):
+                exact_item = _serialize_label_item(exact, deployed.get(exact))
+                if norm_filter == "all" or exact_item["status"] == norm_filter:
+                    items.append(exact_item)
+                    seen_codes.add(exact)
 
         # 2. Add unused codes from the active branch sequence
         if norm_filter in ("all", "unused"):
@@ -241,7 +300,7 @@ def list_label_pool(
             num = first_unused
             added_unused = 0
             while added_unused < unused_target and num <= DEFAULT_POOL_CAPACITY:
-                if num not in used_nums_in_branch:
+                if num not in reserved_nums_in_branch:
                     code = format_label_code(active_branch, num)
                     if code not in seen_codes:
                         item = _serialize_label_item(code, None)
@@ -294,6 +353,7 @@ def resolve_labels_for_export(
 ) -> list[PrintableLabel]:
     """Resolve and HMAC-sign the exact ordered list of labels for A4 PDF export."""
     deployed = _deployed_assets_by_code()
+    unavailable = _unavailable_label_codes()
     norm_mode = (mode or "range").strip().lower()
     if norm_mode not in ("range", "selected"):
         raise LabelValidationError(f"Unsupported label export mode '{mode}'.")
@@ -313,9 +373,17 @@ def resolve_labels_for_export(
         for code in unique_codes:
             is_used = code in deployed
             if not is_used:
+                if code.startswith("AUTO-"):
+                    raise LabelValidationError(
+                        f"Internal stored code '{code}' cannot be exported as an official QR label."
+                    )
                 # Validate format for newly printed unused stickers
                 code = parse_label_code(code).code
                 is_used = code in deployed
+            if not is_used and code in unavailable:
+                raise LabelValidationError(
+                    f"Label '{code}' is revoked or archived and cannot be re-exported."
+                )
             label_kind = "asset" if is_used else "batch"
             resolved.append(
                 PrintableLabel(
@@ -344,6 +412,8 @@ def resolve_labels_for_export(
     for num in range(start.number, end.number + 1):
         code = format_label_code(start.prefix, num, width=width)
         is_used = code in deployed
+        if not is_used and code in unavailable:
+            continue
         if is_used and not include_used:
             continue
         if not is_used and not include_unused:

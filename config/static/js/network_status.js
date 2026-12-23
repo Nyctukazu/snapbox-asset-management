@@ -245,16 +245,20 @@
     renderBanner();
   });
 
-  // Clear cached authenticated pages & offline metadata on logout.
+  // Clear cached authenticated pages & offline metadata on logout or Admin Mode exit.
   document.addEventListener("submit", (event) => {
     const form = event.target;
     if (!form || !form.getAttribute) return;
     const action = form.getAttribute("action") || "";
-    if (!action.includes("/logout")) return;
-    try {
-      window.localStorage.removeItem(OFFLINE_META_KEY);
-    } catch (_) {
-      // Ignore storage errors on logout
+    const isLogout = action.includes("/logout");
+    const isAdminExit = action.includes("/admin/exit");
+    if (!isLogout && !isAdminExit) return;
+    if (isLogout) {
+      try {
+        window.localStorage.removeItem(OFFLINE_META_KEY);
+      } catch (_) {
+        // Ignore storage errors on logout
+      }
     }
     if (navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.controller.postMessage({ type: "CLEAR_PAGE_CACHE" });

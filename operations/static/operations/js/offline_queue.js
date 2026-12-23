@@ -464,16 +464,19 @@
     refresh: notifyChange,
   };
 
-  // Emit initial queue state once DOM is ready so banners & scanner badges populate.
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => {
-      notifyChange().then((items) => {
-        if (navigator.onLine !== false && items.some((i) => i.status === "pending")) {
-          replayAll({ force: false });
-        }
-      });
+  function initStartupReplay() {
+    notifyChange().then((items) => {
+      if (navigator.onLine !== false && items.some((i) => i.status === "pending")) {
+        replayAll({ force: false });
+      }
     });
+  }
+
+  // Emit initial queue state and auto-replay pending items once DOM is ready
+  // (works both when loaded synchronously and with <script defer>).
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initStartupReplay);
   } else {
-    notifyChange();
+    initStartupReplay();
   }
 })();

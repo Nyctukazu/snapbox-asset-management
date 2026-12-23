@@ -165,10 +165,9 @@
     });
   }
 
-  function hoistAndDedupeFragmentAssets(container) {
-    if (!container) return;
-
-    container.querySelectorAll('link[rel="stylesheet"][href]').forEach((link) => {
+  function hoistStylesheetsFromRoot(root) {
+    if (!root) return;
+    root.querySelectorAll('link[rel="stylesheet"][href]').forEach((link) => {
       const href = link.getAttribute("href");
       let pathname = "";
       try {
@@ -182,8 +181,19 @@
         return;
       }
       loadedStyles.add(pathname);
-      document.head.appendChild(link);
+      const clone = document.createElement("link");
+      clone.rel = "stylesheet";
+      clone.href = href;
+      link.remove();
+      document.head.appendChild(clone);
     });
+  }
+
+  function hoistAndDedupeFragmentAssets(container, options) {
+    if (!container) return;
+    const executeScripts = Boolean(options && options.executeScripts);
+
+    hoistStylesheetsFromRoot(container);
 
     const fragmentModal = container.querySelector("#photo-capture-modal");
     if (fragmentModal) {
@@ -209,11 +219,13 @@
         return;
       }
       loadedScripts.add(pathname);
-      const fresh = document.createElement("script");
-      fresh.src = src;
-      fresh.defer = true;
       scriptEl.remove();
-      document.body.appendChild(fresh);
+      if (executeScripts) {
+        const fresh = document.createElement("script");
+        fresh.src = src;
+        fresh.defer = true;
+        document.body.appendChild(fresh);
+      }
     });
   }
 
@@ -250,6 +262,18 @@
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable;
   }
 
+  function serializeHeadAssets(doc) {
+    let prefix = "";
+    const titleEl = doc.querySelector("title");
+    if (titleEl) prefix += titleEl.outerHTML;
+    if (doc.head) {
+      doc.head.querySelectorAll('link[rel="stylesheet"][href]').forEach((link) => {
+        prefix += link.outerHTML;
+      });
+    }
+    return prefix;
+  }
+
   function stripLoadedScriptsFromHtml(rawHtml) {
     if (!rawHtml || loadedScripts.size === 0) return rawHtml;
     const parser = new DOMParser();
@@ -267,8 +291,7 @@
       }
     });
     if (!modified) return rawHtml;
-    const titleEl = doc.querySelector("title");
-    return (titleEl ? titleEl.outerHTML : "") + doc.body.innerHTML;
+    return serializeHeadAssets(doc) + doc.body.innerHTML;
   }
 
   function applyCachedFragment(target, rawHtml, { pushUrl = "", scrollTop = false, skipIfTyping = false } = {}) {
@@ -281,22 +304,26 @@
     if (titleEl && titleEl.textContent) {
       document.title = titleEl.textContent.trim();
     }
+    if (doc.head) {
+      hoistStylesheetsFromRoot(doc.head);
+    }
 
     const nextHtml = doc.body.innerHTML;
     if (skipIfTyping && target.innerHTML === nextHtml) return false;
 
     clearSkeleton(target);
     target.innerHTML = nextHtml;
-    hoistAndDedupeFragmentAssets(target);
+    hoistAndDedupeFragmentAssets(target, { executeScripts: true });
 
     if (window.htmx && typeof window.htmx.process === "function") {
       window.htmx.process(target);
     }
+    window.dispatchEvent(new CustomEvent("snapbox:fragment-mounted", { detail: { target } }));
 
     if (pushUrl && window.history && window.history.pushState) {
       const fullTarget = new URL(pushUrl, window.location.origin).toString();
       if (window.location.href !== fullTarget) {
-        window.history.pushState({ htmx: true, sbCached: true }, "", fullTarget);
+        window.history.pushState({ sbCached: true, url: fullTarget }, "", fullTarget);
       }
     }
 
@@ -473,7 +500,8 @@
 
     if (!isPageContentTarget(target)) return;
     hideProgress();
-    hoistAndDedupeFragmentAssets(target);
+    hoistAndDedupeFragmentAssets(target, { executeScripts: false });
+    window.dispatchEvent(new CustomEvent("snapbox:fragment-mounted", { detail: { target } }));
     syncBottomNavActive(window.location.pathname);
     if (window.SnapBoxOfflineQueue && typeof window.SnapBoxOfflineQueue.refresh === "function") {
       window.SnapBoxOfflineQueue.refresh();
@@ -514,9 +542,16 @@
   document.addEventListener("htmx:abort", handleSettledOrError);
 
   document.addEventListener("htmx:historyRestore", () => {
+    const pageContent = document.getElementById("sb-page-content");
     hideProgress();
     inflightGetByTarget.clear();
-    clearSkeleton(document.getElementById("sb-page-content"));
+    clearSkeleton(pageContent);
+    if (pageContent) {
+      hoistAndDedupeFragmentAssets(pageContent, { executeScripts: false });
+      window.dispatchEvent(
+        new CustomEvent("snapbox:fragment-mounted", { detail: { target: pageContent } })
+      );
+    }
     closePopoversAndPauseScanner();
     syncBottomNavActive(window.location.pathname);
     if (window.SnapBoxOfflineQueue && typeof window.SnapBoxOfflineQueue.refresh === "function") {
@@ -524,17 +559,58 @@
     }
   });
 
-  // Handle browser Back/Forward for pushState entries created by cached 0ms swaps.
-  window.addEventListener("popstate", () => {
-    const api = cacheApi();
+  // Tag the initial history entry as non-HTMX so Back to the entry page restores
+  // cleanly into #sb-page-content without racing HTMX's own popstate handler.
+  if (window.history && window.history.replaceState && !window.history.state) {
+    try {
+      window.history.replaceState(
+        { sbCached: true, url: window.location.href },
+        "",
+        window.location.href
+      );
+    } catch (_) {
+      // Ignore History API restrictions
+    }
+  }
+
+  // Handle browser Back/Forward for cached (non-HTMX) pushState entries without
+  // racing HTMX's own history restoration.
+  window.addEventListener("popstate", (event) => {
+    if (event && event.state && event.state.htmx) return;
     const pageContent = document.getElementById("sb-page-content");
-    if (!api || !pageContent) return;
+    if (!pageContent) return;
     const url = window.location.pathname + window.location.search;
-    if (!api.isCacheableUrl(url)) return;
-    const hit = api.get("sb-page-content", url);
-    if (hit.status === "fresh" || hit.status === "stale") {
-      closePopoversAndPauseScanner();
-      applyCachedFragment(pageContent, hit.entry.html, { scrollTop: false });
+    const api = cacheApi();
+    closePopoversAndPauseScanner();
+    if (api && api.isCacheableUrl(url)) {
+      const hit = api.get("sb-page-content", url);
+      if (hit.status === "fresh" || hit.status === "stale") {
+        applyCachedFragment(pageContent, hit.entry.html, { scrollTop: false });
+        if (hit.status === "stale") {
+          const expectedPath = api.normalizeUrl(url);
+          api.fetchFragment("sb-page-content", url).then((res) => {
+            if (!res) return;
+            if (res.hxRedirect) {
+              window.location.assign(res.hxRedirect);
+              return;
+            }
+            if (!res.ok || !res.html) return;
+            if (
+              api.normalizeUrl(window.location.pathname + window.location.search) !==
+              expectedPath
+            ) {
+              return;
+            }
+            applyCachedFragment(pageContent, res.html, { skipIfTyping: true });
+          });
+        }
+        return;
+      }
+    }
+    if (window.htmx && typeof window.htmx.ajax === "function") {
+      window.htmx.ajax("GET", url, { target: "#sb-page-content", swap: "innerHTML" });
+    } else {
+      window.location.reload();
     }
   });
 

@@ -1,4 +1,7 @@
 (function () {
+  if (window.__snapboxMenuInitialized) return;
+  window.__snapboxMenuInitialized = true;
+
   var menuView = document.getElementById("mainMenuView");
   var profileView = document.getElementById("manageProfileView");
   var securityView = document.getElementById("securityView");
@@ -688,20 +691,14 @@
       var status = document.getElementById("exportStatusSelect")?.value || "all";
       var fromDate = exportDateFrom ? exportDateFrom.value : "";
       var toDate = exportDateTo ? exportDateTo.value : "";
-      window.alert(
-        "Exporting " +
-          selectedType +
-          " (" +
-          cols.length +
-          " columns)\nLocation: " +
-          loc +
-          "\nStatus: " +
-          status +
-          "\nDate range: " +
-          fromDate +
-          " to " +
-          toDate
-      );
+      var params = new URLSearchParams();
+      params.set("source", selectedType);
+      if (cols.length) params.set("cols", cols.join(","));
+      if (loc && loc !== "all") params.set("location", loc);
+      if (status && status !== "all") params.set("status", status);
+      if (fromDate) params.set("date_start", fromDate);
+      if (toDate) params.set("date_end", toDate);
+      window.location.assign("/assets/reports/export/?" + params.toString());
     });
   }
 
@@ -1116,38 +1113,35 @@
     }
   }
 
-  /* ---- Help Center interactions ---- */
-  var helpSearchInput = document.getElementById("helpSearchInput");
-  var helpTopicsList = document.getElementById("helpTopicsList");
-  var reportProblemLink = document.getElementById("reportProblemLink");
-
-  if (helpSearchInput && helpTopicsList) {
-    helpSearchInput.addEventListener("input", function () {
-      var q = helpSearchInput.value.trim().toLowerCase();
-      helpTopicsList.querySelectorAll(".help-topic-row").forEach(function (row) {
-        var title = (row.dataset.title || "").toLowerCase();
-        row.hidden = q !== "" && title.indexOf(q) === -1;
-      });
+  /* ---- Help Center interactions (delegated so lazy-loaded mobile subviews work) ---- */
+  document.addEventListener("input", function (event) {
+    var inputEl = event.target && event.target.closest ? event.target.closest("#helpSearchInput") : null;
+    if (!inputEl) return;
+    var topicsList = document.getElementById("helpTopicsList");
+    if (!topicsList) return;
+    var q = inputEl.value.trim().toLowerCase();
+    topicsList.querySelectorAll(".help-topic-row").forEach(function (row) {
+      var title = (row.dataset.title || "").toLowerCase();
+      row.hidden = q !== "" && title.indexOf(q) === -1;
     });
-  }
+  });
 
-  if (helpTopicsList) {
-    helpTopicsList.addEventListener("click", function (event) {
-      var topicLink = event.target.closest("[data-help-topic]");
-      if (!topicLink) return;
+  document.addEventListener("click", function (event) {
+    var topicLink = event.target && event.target.closest ? event.target.closest("#helpTopicsList [data-help-topic]") : null;
+    if (topicLink) {
       event.preventDefault();
       var topic = topicLink.getAttribute("data-help-topic") || "Help Topic";
       window.alert(topic + "\n\nNeed direct assistance? Contact support@snapbox.app.");
-    });
-  }
+      return;
+    }
 
-  if (reportProblemLink) {
-    reportProblemLink.addEventListener("click", function (event) {
+    var reportLink = event.target && event.target.closest ? event.target.closest("#reportProblemLink") : null;
+    if (reportLink) {
       event.preventDefault();
       window.location.href =
         "mailto:support@snapbox.app?subject=" + encodeURIComponent("SnapBox Problem Report");
-    });
-  }
+    }
+  });
 
   /* ---- Admin Mode Step 1 & Step 2 interactions ---- */
   var stepBar1 = document.getElementById("adminStepBar1");

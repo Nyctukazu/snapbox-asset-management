@@ -23,6 +23,7 @@
   var lastTickAt = Date.now();
   var syncing = false;
   var redirected = false;
+  var lastZeroSyncAt = 0;
 
   function formatMMSS(totalSec) {
     var clamped = Math.max(0, Math.floor(totalSec));
@@ -56,11 +57,26 @@
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",
+      redirect: "manual",
       headers: {
         "X-Requested-With": "XMLHttpRequest",
       },
     })
       .then(function (resp) {
+        if (
+          resp.type === "opaqueredirect" ||
+          resp.redirected ||
+          resp.status === 401 ||
+          resp.status === 403
+        ) {
+          handleExpired(enterUrl);
+          return null;
+        }
+        var contentType = (resp.headers.get("Content-Type") || "").toLowerCase();
+        if (!contentType.includes("application/json")) {
+          handleExpired(enterUrl);
+          return null;
+        }
         if (!resp.ok) return null;
         return resp.json();
       })
@@ -98,7 +114,8 @@
     remainingSeconds = Math.max(0, remainingSeconds - elapsedSec);
     renderCountdown();
 
-    if (remainingSeconds <= 0) {
+    if (remainingSeconds <= 0 && nowMs - lastZeroSyncAt >= 10000) {
+      lastZeroSyncAt = nowMs;
       syncWithBackend();
     }
   }, 1000);

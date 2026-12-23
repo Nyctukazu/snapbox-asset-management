@@ -50,7 +50,7 @@
       <a href="{% url 'core:admin_dashboard' %}">Dashboard</a>
       <a href="{% url 'accounts:admin_users' %}">User Control</a>
       <a href="{% url 'integrity:admin_system_activity' %}">System Activities</a>
-      <form method="post" action="{% url 'accounts:admin_exit' %}">
+      <form method="post" action="{% url 'accounts:admin_exit' %}" data-no-loader>
         {% csrf_token %}
         <button type="submit">Exit Admin Mode</button>
       </form>

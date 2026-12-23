@@ -478,7 +478,9 @@ def _detect_anomaly_log_pks(logs, *, system_mode: bool) -> set[int]:
     if system_mode:
         # 1. Failed logins / admin logins: 3+ in 10 minutes for same user or target email
         failed_logs = [
-            log for log in logs if log.action in ("auth.login_failed", "admin_mode.failed")
+            log
+            for log in logs
+            if log.action in ("auth.login_failed", "admin_mode.failed", "admin_mode.auth_failed")
         ]
         failed_buckets = {}
         for log in failed_logs:
@@ -545,9 +547,14 @@ def _detect_anomaly_log_pks(logs, *, system_mode: bool) -> set[int]:
                 for item in window:
                     anomaly_pks.add(item.pk)
 
-    # 5. Explicit critical flags
+    # 5. Explicit critical flags and lockout triggers
+    lockout_actions = (
+        ("auth.lockout", "auth.admin_login_lockout", "admin_mode.lockout")
+        if system_mode
+        else ()
+    )
     for log in logs:
-        if (log.details or {}).get("critical"):
+        if (log.details or {}).get("critical") or log.action in lockout_actions:
             anomaly_pks.add(log.pk)
 
     return anomaly_pks

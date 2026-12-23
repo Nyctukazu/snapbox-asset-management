@@ -407,20 +407,27 @@
 
     if (exportSubmitBtn) {
       exportSubmitBtn.addEventListener("click", () => {
-        const selectedCols = Array.from(reportsPanel.querySelectorAll("[data-report-col].is-active")).map((c) =>
-          c.textContent.trim()
-        );
-        const cols = selectedCols.length ? selectedCols : ["Asset name", "Serial number", "Status"];
-        const csvContent = `${cols.join(",")}\nLaptop,SN-2026-001,Available\nProjector,SN-2026-002,Checked Out`;
-        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `SnapBOX-Report-${new Date().toISOString().slice(0, 10)}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
+        const exportBaseUrl =
+          reportsPanel.getAttribute("data-export-url") || "/assets/reports/export/";
+        const sourceInput = reportsPanel.querySelector('input[name="export_source"]:checked');
+        const source = sourceInput ? sourceInput.value : "assets";
+        const selectedCols = Array.from(
+          reportsPanel.querySelectorAll("[data-report-col].is-active")
+        ).map((c) => c.textContent.trim());
+        const locSelect = document.getElementById("export_location");
+        const statusSelect = document.getElementById("export_status");
+        const params = new URLSearchParams();
+        params.set("source", source);
+        if (selectedCols.length) params.set("cols", selectedCols.join(","));
+        if (locSelect && locSelect.value && locSelect.value !== "all") {
+          params.set("location", locSelect.value);
+        }
+        if (statusSelect && statusSelect.value && statusSelect.value !== "all") {
+          params.set("status", statusSelect.value);
+        }
+        if (startInput && startInput.value) params.set("date_start", startInput.value);
+        if (endInput && endInput.value) params.set("date_end", endInput.value);
+        window.location.assign(`${exportBaseUrl}?${params.toString()}`);
       });
     }
   }

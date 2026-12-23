@@ -161,7 +161,10 @@ class SnapBoxUserAdmin(BaseUserAdmin):
                 with transaction.atomic():
                     form.save()
                     UserSession.objects.filter(user=user).delete()
-                    end_admin_session(user=user)
+                    end_admin_session(
+                        request if request.user.pk == user.pk else None,
+                        user=user,
+                    )
                     log_activity(
                         action="auth.admin_password_reset",
                         entity="account",

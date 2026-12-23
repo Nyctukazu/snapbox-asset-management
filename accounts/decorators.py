@@ -5,8 +5,15 @@ from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import add_never_cache_headers
 
 from .admin_mode import ADMIN_LAST_ACTIVITY, get_active_admin_session
+
+
+def _ensure_no_store(response):
+    if "no-store" not in (response.get("Cache-Control") or "").lower():
+        add_never_cache_headers(response)
+    return response
 
 
 def _redirect_or_hx(request, url_name: str):
@@ -15,8 +22,8 @@ def _redirect_or_hx(request, url_name: str):
         resp = HttpResponse(status=204)
         resp["HX-Redirect"] = target_url
         resp["Location"] = target_url
-        return resp
-    return redirect(target_url)
+        return _ensure_no_store(resp)
+    return _ensure_no_store(redirect(target_url))
 
 
 def admin_mode_required(view):
@@ -35,6 +42,6 @@ def admin_mode_required(view):
         admin_session.last_activity_at = now_dt
         admin_session.save(update_fields=["last_activity_at"])
         request.admin_session = admin_session
-        return view(request, *args, **kwargs)
+        return _ensure_no_store(view(request, *args, **kwargs))
 
     return wrapped

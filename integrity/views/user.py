@@ -785,6 +785,7 @@ def activity(request):
     if (
         request.headers.get("HX-Request") == "true"
         and request.headers.get("HX-Target") != "sb-page-content"
+        and request.headers.get("HX-History-Restore-Request") != "true"
     ):
         if request.GET.get("swap_week") == "1":
             return render(request, "integrity/partials/date_and_feed.html", context)

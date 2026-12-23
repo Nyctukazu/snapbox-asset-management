@@ -8,6 +8,7 @@ urlpatterns = [
     path("labels/data/", label_views.labels_data, name="labels_data"),
     path("labels/pdf/", label_views.labels_pdf, name="labels_pdf"),
     path("labels/", label_views.labels_page, name="labels"),
+    path("reports/export/", views.export_report, name="export_report"),
     path("categories/", views.categories_api, name="categories_api"),
     path("categories/<int:category_id>/", views.category_detail_api, name="category_detail_api"),
     path("locations/", views.locations_api, name="locations_api"),

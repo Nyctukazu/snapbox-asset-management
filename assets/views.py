@@ -18,7 +18,9 @@ from uuid import uuid4
 import mimetypes
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, get_object_or_404
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+import csv
+import io
 import json
 from .services import (
     UNUSABLE_CONDITIONS,
@@ -136,7 +138,12 @@ def samples(request):
 
 def can_edit_asset(request):
     user = request.user
-    return user.is_authenticated and user.is_active and not user.is_viewer_only and (sample_mode() or user.has_role(Role.INVENTORY_MANAGER))
+    return (
+        user.is_authenticated
+        and user.is_active
+        and not user.is_viewer_only
+        and (sample_mode() or user.is_superadmin or user.has_role(Role.INVENTORY_MANAGER))
+    )
 
 
 def _inventory_acting_role(user):
@@ -1080,3 +1087,163 @@ def location_detail_api(request, location_id):
         return JsonResponse({"error": str(exc)}, status=409)
     loc["detail_url"] = reverse("assets:location_detail_api", args=[loc["id"]])
     return JsonResponse({"location": loc})
+
+
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_csv_cell(value) -> str:
+    text = "" if value is None else str(value)
+    if text and text[0] in _CSV_FORMULA_PREFIXES:
+        return f"'{text}"
+    return text
+
+
+def _parse_iso_date(raw: str):
+    from datetime import date
+
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return None
+    try:
+        return date.fromisoformat(cleaned)
+    except ValueError:
+        return None
+
+
+@login_required
+@require_http_methods(["GET"])
+def export_report(request):
+    """Export real Asset Information or Dashboard Summary CSV for Excel / Sheets."""
+    user = request.user
+    allowed = (
+        user.is_active
+        and not user.is_viewer_only
+        and (user.can_enter_admin_mode or user.has_role(Role.INVENTORY_MANAGER))
+    )
+    if not allowed:
+        raise PermissionDenied("You do not have permission to export reports.")
+
+    source = (request.GET.get("source") or "assets").strip().lower()
+    if source not in ("assets", "dashboard"):
+        source = "assets"
+    location_filter = (request.GET.get("location") or "").strip()
+    status_filter = (request.GET.get("status") or "").strip().lower()
+    date_start = _parse_iso_date(request.GET.get("date_start") or "")
+    date_end = _parse_iso_date(request.GET.get("date_end") or "")
+
+    qs = Asset.objects.filter(is_archived=False).select_related("category")
+    if location_filter and location_filter.lower() != "all":
+        qs = qs.filter(location__iexact=location_filter)
+    if status_filter and status_filter != "all":
+        qs = qs.filter(status=status_filter)
+    if date_start:
+        qs = qs.filter(created_at__date__gte=date_start)
+    if date_end:
+        qs = qs.filter(created_at__date__lte=date_end)
+
+    buf = io.StringIO()
+    buf.write("\ufeff")  # UTF-8 BOM so Microsoft Excel opens UTF-8 cleanly
+    writer = csv.writer(buf)
+
+    if source == "dashboard":
+        assets_list = list(qs.values("status", "condition", "location"))
+        total = len(assets_list)
+        by_status = {
+            "available": sum(1 for a in assets_list if a["status"] == "available"),
+            "checked_out": sum(1 for a in assets_list if a["status"] == "checked_out"),
+            "stored": sum(1 for a in assets_list if a["status"] == "stored"),
+            "unusable": sum(1 for a in assets_list if a["status"] == "unusable"),
+        }
+        by_condition = {
+            "good": sum(1 for a in assets_list if a["condition"] == "good"),
+            "fair": sum(1 for a in assets_list if a["condition"] == "fair"),
+            "needs_repair": sum(1 for a in assets_list if a["condition"] == "needs_repair"),
+            "damaged": sum(1 for a in assets_list if a["condition"] == "damaged"),
+        }
+        writer.writerow(["Metric", "Value"])
+        writer.writerow(["Total active assets", total])
+        writer.writerow(["Available", by_status["available"]])
+        writer.writerow(["Checked Out", by_status["checked_out"]])
+        writer.writerow(["Stored (untagged)", by_status["stored"]])
+        writer.writerow(["Unusable", by_status["unusable"]])
+        writer.writerow(["Condition: Good", by_condition["good"]])
+        writer.writerow(["Condition: Fair", by_condition["fair"]])
+        writer.writerow(["Condition: Needs Repair", by_condition["needs_repair"]])
+        writer.writerow(["Condition: Damaged", by_condition["damaged"]])
+        row_count = total
+    else:
+        raw_cols = [c.strip() for c in (request.GET.get("cols") or "").split(",") if c.strip()]
+        allowed_col_map = {
+            "asset name": "Asset name",
+            "unit code": "Unit code",
+            "serial number": "Serial number",
+            "category": "Category",
+            "custodian": "Custodian",
+            "location": "Location",
+            "status": "Status",
+            "condition": "Condition",
+            "date acquired": "Date acquired",
+            "remarks": "Remarks",
+        }
+        cols = [
+            allowed_col_map[c.lower()]
+            for c in raw_cols
+            if c.lower() in allowed_col_map
+        ]
+        if not cols:
+            cols = ["Asset name", "Serial number", "Custodian", "Location", "Status"]
+        writer.writerow(cols)
+
+        active_assignments = Assignment.objects.filter(returned_at__isnull=True).select_related("holder")
+        assets_qs = qs.prefetch_related(
+            Prefetch("assignments", queryset=active_assignments, to_attr="open_assignments")
+        ).order_by("name", "unit_number")
+
+        row_count = 0
+        for asset in assets_qs:
+            row_count += 1
+            open_asgn = getattr(asset, "open_assignments", [])
+            holder = open_asgn[0].holder if open_asgn else None
+            custodian_name = (
+                f"{holder.first_name} {holder.last_name}".strip() if holder else ""
+            )
+            meta_notes = ""
+            if isinstance(asset.metadata, dict):
+                meta_notes = str(asset.metadata.get("remarks") or asset.metadata.get("notes") or "")
+            value_by_col = {
+                "Asset name": asset.name or asset.model or asset.unit_number,
+                "Unit code": asset.unit_number or "",
+                "Serial number": asset.serial_number or "",
+                "Category": asset.category.name if asset.category_id else "",
+                "Custodian": custodian_name,
+                "Location": asset.location or "",
+                "Status": (asset.status or "").replace("_", " ").title(),
+                "Condition": (asset.condition or "").replace("_", " ").title(),
+                "Date acquired": timezone.localtime(asset.created_at).strftime("%Y-%m-%d")
+                if asset.created_at
+                else "",
+                "Remarks": meta_notes,
+            }
+            writer.writerow([_safe_csv_cell(value_by_col.get(col, "")) for col in cols])
+
+    with transaction.atomic():
+        log_activity(
+            action="report.export",
+            entity="report",
+            entity_id=user.pk,
+            user=user,
+            role=_inventory_acting_role(user),
+            details={
+                "source": source,
+                "row_count": row_count,
+                "location": location_filter or "all",
+                "status": status_filter or "all",
+            },
+        )
+
+    today_str = timezone.localdate().isoformat()
+    response = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="SnapBOX-Report-{source}-{today_str}.csv"'
+    response["Cache-Control"] = "no-store"
+    return response

@@ -1,8 +1,8 @@
 /* SnapBox Service Worker: offline app shell, @zxing/browser precache, and safe read-only page caching.
    NEVER caches Admin Mode pages, auth endpoints, CSV/PDF exports, or non-GET mutations. */
 
-const SHELL_CACHE = "snapbox-shell-v17";
-const PAGE_CACHE = "snapbox-pages-v17";
+const SHELL_CACHE = "snapbox-shell-v19";
+const PAGE_CACHE = "snapbox-pages-v19";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE = [
@@ -45,6 +45,7 @@ const PRECACHE = [
 
 const NO_CACHE_PREFIXES = [
   "/admin/",
+  "/admin-mode/",
   "/accounts/admin/",
   "/core/admin/",
   "/integrity/admin/",
@@ -52,18 +53,31 @@ const NO_CACHE_PREFIXES = [
   "/accounts/login/",
   "/accounts/logout/",
   "/accounts/register/",
+  "/accounts/pending/",
+  "/accounts/reset-password/",
   "/accounts/password-reset/",
-  "/accounts/security/",
   "/accounts/verify/",
+  "/accounts/success/",
+  "/accounts/accept-terms/",
+  "/accounts/profile/",
+  "/accounts/security/",
   "/operations/scanner/",
 ];
 
 function isSensitiveOrNoCache(url, response) {
   const path = url.pathname;
-  if (NO_CACHE_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+  if (
+    NO_CACHE_PREFIXES.some(
+      (prefix) => path === prefix.slice(0, -1) || path.startsWith(prefix)
+    )
+  ) {
     return true;
   }
-  if (url.searchParams.get("export") === "csv" || path.includes("/labels/pdf")) {
+  if (
+    url.searchParams.get("export") === "csv" ||
+    path.includes("/labels/pdf") ||
+    path.includes("/reports/export")
+  ) {
     return true;
   }
   if (response) {
