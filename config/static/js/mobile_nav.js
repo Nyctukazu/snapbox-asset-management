@@ -308,7 +308,17 @@
       hoistStylesheetsFromRoot(doc.head);
     }
 
-    const nextHtml = doc.body.innerHTML;
+    let nextHtml = doc.body.innerHTML;
+    if (
+      target.id === "field-custody-list" &&
+      doc.body.firstElementChild &&
+      doc.body.firstElementChild.id === "field-custody-list"
+    ) {
+      const innerRoot = doc.body.firstElementChild;
+      const activeTab = innerRoot.getAttribute("data-active-tab");
+      if (activeTab) target.setAttribute("data-active-tab", activeTab);
+      nextHtml = innerRoot.innerHTML;
+    }
     if (skipIfTyping && target.innerHTML === nextHtml) return false;
 
     clearSkeleton(target);

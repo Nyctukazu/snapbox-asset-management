@@ -514,17 +514,31 @@ def remove_asset_qr_label(*, asset, actor):
             active_label.save(update_fields=["revoked_at"])
             removed_code = active_label.label_code
         else:
-            batch = LabelBatch.objects.create(
-                created_by=actor, first_code=fallback_code, last_code=fallback_code
+            existing_fallback = (
+                QRLabel.objects.select_for_update()
+                .filter(label_code__iexact=fallback_code)
+                .first()
             )
-            QRLabel.objects.create(
-                label_code=fallback_code,
-                batch=batch,
-                asset=asset,
-                linked_at=asset.created_at or now,
-                revoked_at=now,
-            )
-            removed_code = fallback_code
+            if existing_fallback is not None:
+                existing_fallback.asset = asset
+                existing_fallback.linked_at = (
+                    existing_fallback.linked_at or asset.created_at or now
+                )
+                existing_fallback.revoked_at = now
+                existing_fallback.save(update_fields=["asset", "linked_at", "revoked_at"])
+                removed_code = existing_fallback.label_code
+            else:
+                batch = LabelBatch.objects.create(
+                    created_by=actor, first_code=fallback_code, last_code=fallback_code
+                )
+                QRLabel.objects.create(
+                    label_code=fallback_code,
+                    batch=batch,
+                    asset=asset,
+                    linked_at=asset.created_at or now,
+                    revoked_at=now,
+                )
+                removed_code = fallback_code
 
         locked_asset, previous_code = unlink_label_from_asset(asset_id=asset.pk)
         log_activity(
@@ -618,6 +632,35 @@ def replace_asset_qr_label(*, asset, raw_code: str, actor):
             asset=locked_asset,
             actor=actor,
         )
+        prev_upper = (previous_code or "").strip().upper()
+        if (
+            prev_upper
+            and prev_upper != new_code
+            and len(prev_upper) <= 15
+            and _is_official_label_code(prev_upper)
+        ):
+            now = timezone.now()
+            prev_label = (
+                QRLabel.objects.select_for_update()
+                .filter(label_code__iexact=prev_upper)
+                .first()
+            )
+            if prev_label is None:
+                prev_batch = LabelBatch.objects.create(
+                    created_by=actor, first_code=prev_upper, last_code=prev_upper
+                )
+                QRLabel.objects.create(
+                    label_code=prev_upper,
+                    batch=prev_batch,
+                    asset=locked_asset,
+                    linked_at=locked_asset.created_at or now,
+                    revoked_at=now,
+                )
+            elif prev_label.revoked_at is None and prev_label.asset_id in (None, locked_asset.pk):
+                prev_label.asset = locked_asset
+                prev_label.linked_at = prev_label.linked_at or locked_asset.created_at or now
+                prev_label.revoked_at = now
+                prev_label.save(update_fields=["asset", "linked_at", "revoked_at"])
         log_activity(
             action="label.replace",
             entity="asset",
@@ -1293,9 +1336,9 @@ def execute_single_scan_action(
         }
         if normalized_mode == "check-out" and resolved.asset is not None:
             active = get_active_assignment(resolved.asset)
-            extra["custody_mismatch"] = "already_checked_out"
-            extra["suggested_mode"] = "check-in"
             if active is not None:
+                extra["custody_mismatch"] = "already_checked_out"
+                extra["suggested_mode"] = "check-in"
                 extra["active_holder"] = {
                     "id": active.holder_id,
                     "name": f"{active.holder.first_name} {active.holder.last_name}".strip(),

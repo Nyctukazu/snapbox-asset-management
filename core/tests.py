@@ -1907,3 +1907,96 @@ class AsymmetricCompanionShellTests(TestCase):
         inline_src = (base / "config" / "static" / "js" / "inline_settings.js").read_text(encoding="utf-8")
         self.assertNotIn("SN-2026-001", inline_src)
         self.assertIn("/assets/reports/export/", inline_src)
+
+    def test_medium_wave_1_offline_camera_panel_custody_sort_and_labels_fixes(self):
+        from pathlib import Path
+        from django.conf import settings
+
+        base = Path(settings.BASE_DIR)
+
+        # 1. #18 & #19: offline_queue.js stops 2s auth retry loop and parses extended QR formats
+        oq_src = (base / "operations" / "static" / "operations" / "js" / "offline_queue.js").read_text(encoding="utf-8")
+        self.assertIn('item.error_code !== "auth_required"', oq_src)
+        self.assertIn("if (!authRequired)", oq_src)
+        self.assertIn("SBX1:[AB]:([A-Z0-9._-]+):[0-9A-F]+", oq_src)
+        self.assertIn("SBX1[:|]([A-Z0-9._-]+)[:|][0-9A-F]+", oq_src)
+        self.assertIn("String(c.unit_number).trim().toUpperCase()", oq_src)
+
+        # 2. #20: qr_scanner.js keeps isPaused in sync with pausedForSingleReview
+        qr_src = (base / "operations" / "static" / "operations" / "js" / "qr_scanner.js").read_text(encoding="utf-8")
+        self.assertIn("} else if (!isPaused && !pausedForSingleReview) {", qr_src)
+        self.assertIn("pausedForSingleReview = false;\n    recentScans.clear();\n    updatePauseUi();", qr_src.replace("\r\n", "\n"))
+        self.assertIn("teardownCamera();\n        isPaused = true;\n        updatePauseUi();", qr_src.replace("\r\n", "\n"))
+
+        # 3. #21: desktop_panel.js matches /custody/custodian/<id>/ and current panel selectors
+        dp_src = (base / "config" / "static" / "js" / "desktop_panel.js").read_text(encoding="utf-8")
+        self.assertIn(r"/^\/(?:custody\/)?custodian\/(\d+)\//", dp_src)
+        for sel in (
+            ".desktop-panel-form .custodian-asset-tabs a",
+            ".desktop-panel-form .ad-report-button",
+            ".desktop-panel-form .aa-pagination a",
+        ):
+            self.assertIn(sel, dp_src)
+
+        # 4. #22: mobile field_custody partial exposes data-active-tab, nav.js syncs tabs,
+        # and mobile_nav.js unwraps outer #field-custody-list on cached swaps.
+        self.client.force_login(self.ao_user)
+        cust_resp = self.client.get(
+            reverse("operations:field_custody"),
+            {"tab": "available"},
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(cust_resp.status_code, 200)
+        self.assertContains(cust_resp, 'id="field-custody-list" data-active-tab="available"')
+        cust_full = self.client.get(
+            reverse("operations:field_custody"),
+            **self.MOBILE_HEADERS,
+        )
+        self.assertContains(cust_full, 'data-custody-tab="available"')
+        self.assertContains(cust_full, 'hx-get="/operations/field/custody/?tab=available"')
+        nav_src = (base / "config" / "static" / "js" / "nav.js").read_text(encoding="utf-8")
+        self.assertIn("function syncFieldCustodyTabs()", nav_src)
+        mnav_src = (base / "config" / "static" / "js" / "mobile_nav.js").read_text(encoding="utf-8")
+        self.assertIn('target.id === "field-custody-list"', mnav_src)
+
+        # 5. #23: Inventory "Name A-Z" and "Name Z-A" sort DB assets by name, not model
+        Asset.objects.create(
+            unit_number="MNL-00901",
+            name="Alpha Mic",
+            category=self.category,
+            model="ZZZ-Model",
+            status="available",
+            condition="good",
+        )
+        Asset.objects.create(
+            unit_number="MNL-00902",
+            name="Zulu Speaker",
+            category=self.category,
+            model="AAA-Model",
+            status="available",
+            condition="good",
+        )
+        self.client.force_login(self.im_user)
+        asc_resp = self.client.get(
+            reverse("assets:inventory"),
+            {"sort": "name_asc", "q": "MNL-0090"},
+            **self.DESKTOP_HEADERS,
+        )
+        self.assertEqual(asc_resp.status_code, 200)
+        asc_codes = [row["code"] for row in asc_resp.context["assets"]]
+        self.assertEqual(asc_codes, ["MNL-00901", "MNL-00902"])
+        desc_resp = self.client.get(
+            reverse("assets:inventory"),
+            {"sort": "name_desc", "q": "MNL-0090"},
+            **self.DESKTOP_HEADERS,
+        )
+        desc_codes = [row["code"] for row in desc_resp.context["assets"]]
+        self.assertEqual(desc_codes, ["MNL-00902", "MNL-00901"])
+
+        # 6. #25: inline_settings.js refreshes labels on range change, shows errors, and preflights summary=1
+        inline_src = (base / "config" / "static" / "js" / "inline_settings.js").read_text(encoding="utf-8")
+        self.assertIn("scheduleRangeRefresh", inline_src)
+        self.assertIn("setLabelsError", inline_src)
+        self.assertIn("&summary=1", inline_src)
+        self.assertIn("Enable at least one Include filter", inline_src)

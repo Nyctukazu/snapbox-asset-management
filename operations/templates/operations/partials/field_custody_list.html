@@ -1,4 +1,4 @@
-{% if not append_only %}<div class="field-list" id="field-custody-list" aria-live="polite">{% endif %}
+{% if not append_only %}<div class="field-list" id="field-custody-list" data-active-tab="{{ tab }}" aria-live="polite">{% endif %}
   {% for item in items %}
     {% include "operations/partials/field_asset_card.html" with item=item matches=None query="" %}
   {% empty %}

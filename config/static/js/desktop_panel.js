@@ -213,7 +213,7 @@
         const match = pathname.match(/^\/assets\/asset\/([^/]+)\//);
         if (match) return decodeURIComponent(match[1]);
       } else if (mode === "custodian") {
-        const match = pathname.match(/^\/custodian\/(\d+)\//);
+        const match = pathname.match(/^\/(?:custody\/)?custodian\/(\d+)\//);
         if (match) return match[1];
       }
     } catch (error) {
@@ -299,7 +299,7 @@
     }
 
     const openLink = event.target.closest(
-      "[data-panel-open], .desktop-panel-form .ae-report-link, .desktop-panel-form .ad-edit-link, .desktop-panel-form .ad-actions a, .desktop-panel-form .ad-tabs a, .desktop-panel-form .al-actions a, .desktop-panel-form .ar-report-link, .desktop-panel-form .aa-more a, .desktop-panel-form .custodian-edit-btn, .desktop-panel-form .custodian-tabs a, .desktop-panel-form .custodian-pagination a"
+      "[data-panel-open], .desktop-panel-form .ae-report-link, .desktop-panel-form .ad-edit-link, .desktop-panel-form .ad-actions a, .desktop-panel-form .ad-tabs a, .desktop-panel-form .al-actions a, .desktop-panel-form .ar-report-link, .desktop-panel-form .ad-report-button, .desktop-panel-form .aa-more a, .desktop-panel-form .aa-pagination a, .desktop-panel-form .custodian-edit-btn, .desktop-panel-form .custodian-tabs a, .desktop-panel-form .custodian-asset-tabs a, .desktop-panel-form .custodian-pagination a"
     );
     if (openLink && openLink.getAttribute("href")) {
       event.preventDefault();

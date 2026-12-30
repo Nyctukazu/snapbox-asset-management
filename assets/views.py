@@ -292,8 +292,8 @@ def inventory(request):
                 )
             qs = qs.distinct()
         ordering = {
-            "name_asc": ("model", "unit_number"),
-            "name_desc": ("-model", "unit_number"),
+            "name_asc": ("name", "model", "unit_number"),
+            "name_desc": ("-name", "-model", "-unit_number"),
             "recent": ("-created_at", "-pk"),
             "oldest": ("created_at", "pk"),
             "code_asc": ("unit_number",),

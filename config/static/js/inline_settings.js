@@ -179,6 +179,21 @@
       });
     };
 
+    const setLabelsError = (msg) => {
+      if (statusNoteEl) {
+        statusNoteEl.textContent = msg || "";
+      }
+      if (!msg || !tableBody) return;
+      tableBody.innerHTML = "";
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.className = "inline-settings__muted";
+      td.textContent = msg;
+      tr.appendChild(td);
+      tableBody.appendChild(tr);
+    };
+
     const loadLabelsPool = () => {
       if (!labelsDataUrl) return;
       const params = new URLSearchParams();
@@ -189,9 +204,21 @@
       if (rangeTo && rangeTo.value.trim()) params.set("to", rangeTo.value.trim());
 
       fetch(`${labelsDataUrl}?${params.toString()}`, { credentials: "same-origin" })
-        .then((res) => res.json())
-        .then((data) => {
-          if (!data || !data.ok) return;
+        .then(async (res) => {
+          let data = null;
+          try {
+            data = await res.json();
+          } catch (_) {
+            data = null;
+          }
+          return { ok: res.ok, status: res.status, data };
+        })
+        .then(({ ok, data }) => {
+          if (!data || !data.ok) {
+            const errMsg = (data && (data.error || data.range_error)) || "Unable to load QR labels.";
+            setLabelsError(errMsg);
+            return;
+          }
           canExportLabels = Boolean(data.can_export);
           if (unusedCountEl && typeof data.unused_count === "number") {
             unusedCountEl.textContent = data.unused_count.toLocaleString();
@@ -205,9 +232,20 @@
           if (rangeTo && !rangeTo.value.trim() && data.default_to) {
             rangeTo.value = data.default_to;
           }
+          if (data.range_error) {
+            setLabelsError(data.range_error);
+            return;
+          }
+          if (!ok) {
+            setLabelsError("Unable to load QR labels.");
+            return;
+          }
+          setLabelsError("");
           renderLabelsRows(data.items || []);
         })
-        .catch(() => {});
+        .catch(() => {
+          setLabelsError("Unable to load QR labels right now.");
+        });
     };
 
     document.addEventListener("snapbox:inline-labels-open", loadLabelsPool);
@@ -245,8 +283,22 @@
       });
     }
 
+    let rangeTimer = null;
+    const scheduleRangeRefresh = () => {
+      window.clearTimeout(rangeTimer);
+      rangeTimer = window.setTimeout(loadLabelsPool, 250);
+    };
+    if (rangeFrom) {
+      rangeFrom.addEventListener("input", scheduleRangeRefresh);
+      rangeFrom.addEventListener("change", loadLabelsPool);
+    }
+    if (rangeTo) {
+      rangeTo.addEventListener("input", scheduleRangeRefresh);
+      rangeTo.addEventListener("change", loadLabelsPool);
+    }
+
     if (previewBtn) {
-      previewBtn.addEventListener("click", () => {
+      previewBtn.addEventListener("click", async () => {
         if (!canExportLabels) {
           window.alert("You need Inventory Manager or Assignment Officer permissions to export signed QR label PDFs.");
           return;
@@ -266,12 +318,40 @@
             }
             params.set("codes", Array.from(selectedCodes).join(","));
           } else {
+            if (!includedStatuses.has("unused") && !includedStatuses.has("used")) {
+              window.alert("Enable at least one Include filter (Unused or Used) before previewing the PDF.");
+              return;
+            }
             if (rangeFrom && rangeFrom.value.trim()) params.set("from", rangeFrom.value.trim());
             if (rangeTo && rangeTo.value.trim()) params.set("to", rangeTo.value.trim());
           }
           params.set("include_unused", includedStatuses.has("unused") ? "1" : "0");
           params.set("include_used", includedStatuses.has("used") ? "1" : "0");
-          window.open(`${labelsPdfUrl}?${params.toString()}`, "_blank", "noopener");
+
+          const pdfUrl = `${labelsPdfUrl}?${params.toString()}`;
+          try {
+            const checkRes = await fetch(`${pdfUrl}&summary=1`, {
+              credentials: "same-origin",
+            });
+            const checkData = await checkRes.json().catch(() => null);
+            if (!checkRes.ok || !checkData || !checkData.ok) {
+              const errMsg =
+                (checkData && checkData.error) ||
+                "Unable to generate PDF preview for the selected labels.";
+              setLabelsError(errMsg);
+              window.alert(errMsg);
+              return;
+            }
+          } catch (_) {
+            window.alert("Unable to validate label range right now. Please try again.");
+            return;
+          }
+
+          setLabelsError("");
+          const popup = window.open(pdfUrl, "_blank", "noopener");
+          if (!popup) {
+            window.location.assign(pdfUrl);
+          }
           return;
         }
         if (pdfModal && pdfGrid) {

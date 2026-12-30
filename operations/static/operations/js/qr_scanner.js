@@ -675,6 +675,8 @@
       return;
     }
     isPaused = false;
+    pausedForSingleReview = false;
+    recentScans.clear();
     updatePauseUi();
     if (!cameraStream) {
       startCamera(selectedDeviceId);
@@ -1103,6 +1105,8 @@
       // Release camera hardware while the user reviews or fills the single-scan card.
       if (pausedForSingleReview && cameraStream) {
         teardownCamera();
+        isPaused = true;
+        updatePauseUi();
         if (pauseBtn) pauseBtn.disabled = false;
         if (viewfinder) viewfinder.dataset.cameraState = "paused";
       }
@@ -2080,7 +2084,7 @@
     if (!isOpen) return;
     if (document.hidden) {
       teardownCamera();
-    } else if (!isPaused) {
+    } else if (!isPaused && !pausedForSingleReview) {
       startCamera(selectedDeviceId);
     }
   });

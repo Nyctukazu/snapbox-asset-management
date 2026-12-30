@@ -541,3 +541,42 @@ document.addEventListener("click", (event) => {
     }
   });
 })();
+
+/* ---------- Mobile Field Custody Tab & Hidden Filter Input Sync ---------- */
+(function () {
+  "use strict";
+
+  function syncFieldCustodyTabs() {
+    const listEl = document.getElementById("field-custody-list");
+    const shell = document.querySelector("[data-field-custody]");
+    if (!shell) return;
+
+    let activeTab = listEl ? listEl.getAttribute("data-active-tab") || "" : "";
+    if (!activeTab) {
+      try {
+        activeTab = new URL(window.location.href).searchParams.get("tab") || "";
+      } catch (_) {
+        activeTab = "";
+      }
+    }
+    if (!activeTab) return;
+
+    shell.querySelectorAll(".field-tab[data-custody-tab]").forEach((tabEl) => {
+      const isMatch = tabEl.getAttribute("data-custody-tab") === activeTab;
+      tabEl.classList.toggle("is-active", isMatch);
+      if (isMatch) {
+        tabEl.setAttribute("aria-current", "page");
+      } else {
+        tabEl.removeAttribute("aria-current");
+      }
+    });
+
+    const hiddenTabInput = shell.querySelector('.field-lookup-form input[name="tab"]');
+    if (hiddenTabInput) {
+      hiddenTabInput.value = activeTab;
+    }
+  }
+
+  document.addEventListener("htmx:afterSwap", syncFieldCustodyTabs);
+  window.addEventListener("snapbox:fragment-mounted", syncFieldCustodyTabs);
+})();

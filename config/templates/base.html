@@ -108,16 +108,16 @@
 
   {# Self-hosted so it still loads from the offline cache #}
   <script src="{% static 'js/htmx.min.js' %}"></script>
-  <script src="{% static 'js/nav.js' %}?v=6"></script>
+  <script src="{% static 'js/nav.js' %}?v=7"></script>
   {% if is_mobile_shell %}
     <script src="{% static 'js/fragment_cache.js' %}?v=2" defer></script>
-    <script src="{% static 'js/mobile_nav.js' %}?v=6" defer></script>
+    <script src="{% static 'js/mobile_nav.js' %}?v=7" defer></script>
   {% endif %}
   {% block photo_picker_js %}{% if not is_mobile_shell %}<script src="{% static 'js/photo_picker.js' %}?v=3" defer></script>{% endif %}{% endblock %}
   <script src="{% static 'js/scanner.js' %}?v=4"></script>
   <script src="{% static 'js/network_status.js' %}?v=3" defer></script>
-  <script src="{% static 'operations/js/offline_queue.js' %}?v=3" defer></script>
-  <script src="{% static 'operations/js/qr_scanner.js' %}?v=11" defer></script>
+  <script src="{% static 'operations/js/offline_queue.js' %}?v=4" defer></script>
+  <script src="{% static 'operations/js/qr_scanner.js' %}?v=12" defer></script>
   {% block page_js %}{% endblock %}
 </body>
 </html>

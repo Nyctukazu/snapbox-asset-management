@@ -59,9 +59,39 @@
 
   function parseDisplayCode(rawPayload) {
     const text = String(rawPayload || "").trim();
-    const signedMatch = text.match(/^SBX1:[AB]:([A-Z0-9-]+):[0-9A-Fa-f]+$/);
-    if (signedMatch) return signedMatch[1];
-    return text.slice(0, 40);
+    if (!text) return "";
+
+    const signedMatch = text.match(/^SBX1:[AB]:([A-Z0-9._-]+):[0-9A-F]+$/i);
+    if (signedMatch) return signedMatch[1].toUpperCase();
+
+    const legacyMatch = text.match(/^SBX1[:|]([A-Z0-9._-]+)[:|][0-9A-F]+$/i);
+    if (legacyMatch) return legacyMatch[1].toUpperCase();
+
+    if (text.startsWith("{") && text.endsWith("}")) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === "object") {
+          const candidate = parsed.c || parsed.code || parsed.unit_number || parsed.id;
+          if (candidate) return String(candidate).trim().toUpperCase().slice(0, 40);
+        }
+      } catch (_) {
+        // Ignore invalid JSON payload
+      }
+    }
+
+    if (/^https?:\/\//i.test(text) || text.startsWith("/")) {
+      try {
+        const url = new URL(text, window.location.origin);
+        const paramCode = url.searchParams.get("code") || url.searchParams.get("q");
+        if (paramCode) return paramCode.trim().toUpperCase().slice(0, 40);
+        const pathMatch = url.pathname.match(/\/asset\/([^/]+)\//i);
+        if (pathMatch) return decodeURIComponent(pathMatch[1]).trim().toUpperCase().slice(0, 40);
+      } catch (_) {
+        // Ignore malformed URL
+      }
+    }
+
+    return text.toUpperCase().slice(0, 40);
   }
 
   /* ---------- Storage Layer (IndexedDB + localStorage fallback) ---------- */
@@ -247,7 +277,9 @@
     }
     if (navigator.onLine === false) return;
     const now = Date.now();
-    const pending = items.filter((item) => item.status === "pending");
+    const pending = items.filter(
+      (item) => item.status === "pending" && item.error_code !== "auth_required"
+    );
     if (!pending.length) return;
     const soonest = Math.min(...pending.map((item) => item.next_retry_at || 0));
     const waitMs = Math.max(2000, soonest - now);
@@ -261,7 +293,9 @@
       return { synced: 0, conflicts: 0, rejected: 0, remaining: 0, authRequired: false };
     }
     const items = await listItems();
-    const pending = items.filter((item) => item.status === "pending");
+    const pending = items.filter(
+      (item) => item.status === "pending" && item.error_code !== "auth_required"
+    );
     if (!pending.length) {
       return { synced: 0, conflicts: 0, rejected: 0, remaining: 0, authRequired: false };
     }
@@ -276,8 +310,14 @@
 
     try {
       for (const item of pending) {
+        if (!force && item.error_code === "auth_required") {
+          continue;
+        }
         if (!force && item.next_retry_at && item.next_retry_at > Date.now()) {
           continue;
+        }
+        if (force && item.error_code === "auth_required") {
+          await putItem({ ...item, error_code: "", error_message: "" });
         }
         try {
           const response = await fetchWithTimeout(
@@ -383,7 +423,9 @@
     }
 
     const updated = await notifyChange();
-    scheduleBackoff(updated);
+    if (!authRequired) {
+      scheduleBackoff(updated);
+    }
     if (synced > 0) {
       window.dispatchEvent(
         new CustomEvent("snapbox:data-mutated", {
@@ -417,11 +459,11 @@
       const versionMap = new Map();
       (details.conflicts || []).forEach((c) => {
         if (c && c.unit_number && c.current_version) {
-          versionMap.set(c.unit_number, c.current_version);
+          versionMap.set(String(c.unit_number).trim().toUpperCase(), c.current_version);
         }
       });
       updatedPayload.items = updatedPayload.items.map((entry) => {
-        const code = parseDisplayCode(entry.raw_payload);
+        const code = parseDisplayCode(entry.raw_payload).toUpperCase();
         if (versionMap.has(code)) {
           return { ...entry, expected_version: versionMap.get(code) };
         }

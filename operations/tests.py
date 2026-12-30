@@ -1496,3 +1496,85 @@ class OperationsScannerTests(TestCase):
         )
         self.assertEqual(bad_batch.status_code, 403)
         self.assertIsNone(ActivityLog.verify_chain())
+
+    def test_medium_wave_1_custody_guard_and_qr_label_lifecycle_fixes(self):
+        from operations.services import remove_asset_qr_label, replace_asset_qr_label
+
+        # 1. #17: Check-out on unusable/damaged asset MUST NOT report already_checked_out
+        # or suggest switching to check-in mode (prevents infinite check-in/check-out loop).
+        damaged = Asset.objects.create(
+            unit_number="MNL-00777",
+            name="Broken Amp",
+            category=self.category,
+            model="Fender",
+            status="unusable",
+            condition="damaged",
+        )
+        damaged_qr = build_qr_payload("MNL-00777", label_kind="asset")
+        self.client.force_login(self.officer)
+        out_resp = self._post_json(
+            self.action_url,
+            {
+                "mode": "check-out",
+                "raw_payload": damaged_qr,
+                "expected_version": damaged.version,
+                "holder_id": self.holder.pk,
+            },
+            idem_key=uuid.uuid4(),
+        )
+        self.assertEqual(out_resp.status_code, 409)
+        body = out_resp.json()
+        self.assertEqual(body["error"], "custody_state_conflict")
+        self.assertNotIn("custody_mismatch", body)
+        self.assertNotIn("suggested_mode", body)
+
+        # 2. #26a: remove_asset_qr_label updates an unlinked QRLabel in place (no IntegrityError 500)
+        unlinked_asset = Asset.objects.create(
+            unit_number="MNL-00778",
+            name="Spare Stand",
+            category=self.category,
+            model="K&M",
+            status="available",
+            condition="good",
+        )
+        batch = LabelBatch.objects.create(
+            created_by=self.manager,
+            first_code="MNL-00778",
+            last_code="MNL-00778",
+        )
+        QRLabel.objects.create(label_code="MNL-00778", batch=batch, asset=None)
+
+        updated_asset, removed_code = remove_asset_qr_label(
+            asset=unlinked_asset, actor=self.manager
+        )
+        self.assertEqual(removed_code, "MNL-00778")
+        self.assertTrue(updated_asset.unit_number.startswith("AUTO-"))
+        revoked_row = QRLabel.objects.get(label_code="MNL-00778")
+        self.assertIsNotNone(revoked_row.revoked_at)
+        self.assertEqual(revoked_row.asset_id, unlinked_asset.pk)
+        self.assertIsNotNone(revoked_row.linked_at)
+
+        # 3. #26b: replace_asset_qr_label revokes previous_code even when no QRLabel row existed
+        legacy_asset = Asset.objects.create(
+            unit_number="MNL-00779",
+            name="Legacy Mixer",
+            category=self.category,
+            model="Behringer",
+            status="available",
+            condition="good",
+        )
+        self.assertFalse(QRLabel.objects.filter(label_code="MNL-00779").exists())
+
+        replaced_asset, new_label, prev_code = replace_asset_qr_label(
+            asset=legacy_asset,
+            raw_code="MNL-00780",
+            actor=self.manager,
+        )
+        self.assertEqual(prev_code, "MNL-00779")
+        self.assertEqual(new_label.label_code, "MNL-00780")
+        self.assertEqual(replaced_asset.unit_number, "MNL-00780")
+        self.assertIsNone(new_label.revoked_at)
+        old_label = QRLabel.objects.get(label_code="MNL-00779")
+        self.assertIsNotNone(old_label.revoked_at)
+        self.assertEqual(old_label.asset_id, legacy_asset.pk)
+        self.assertIsNone(ActivityLog.verify_chain())
