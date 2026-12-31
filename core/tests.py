@@ -2096,3 +2096,98 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertEqual(modal_resp.status_code, 200)
         self.assertContains(modal_resp, 'name="filter" value="critical"')
         self.assertContains(modal_resp, 'name="q" value="MNL-00001"')
+
+    def test_low_severity_fixes_37_to_41(self):
+        from pathlib import Path
+        from django.conf import settings
+        from django.test import RequestFactory
+        from core.context_processors import build_user_notifications
+        from custody.models import Assignment, Holder
+
+        base = Path(settings.BASE_DIR)
+
+        # 1. #37: Blank Asset.model renders asset.name instead of literal "None"
+        blank_model_asset = Asset.objects.create(
+            unit_number="MNL-09901",
+            name="Fallback Tripod",
+            category=self.category,
+            model=None,
+            status="checked_out",
+            condition="good",
+        )
+        holder = Holder.objects.create(
+            first_name="Sam",
+            last_name="Helper",
+            ministry="Media",
+            contact_number="09170001111",
+            email="sam-low@example.com",
+        )
+        Assignment.objects.create(
+            asset=blank_model_asset,
+            holder=holder,
+            assigned_by=self.ao_user,
+        )
+        self.client.force_login(self.ao_user)
+        cust_detail = self.client.get(
+            reverse("custody:custodian_detail", args=[holder.pk]),
+            **self.DESKTOP_HEADERS,
+        )
+        self.assertEqual(cust_detail.status_code, 200)
+        self.assertContains(cust_detail, "Fallback Tripod")
+        self.assertNotContains(cust_detail, ">None<")
+
+        for tpl_rel in (
+            "operations/templates/operations/checkout_form.html",
+            "operations/templates/operations/checkin_form.html",
+            "operations/templates/operations/verify_form.html",
+            "operations/templates/operations/report_problem_form.html",
+        ):
+            src = (base / tpl_rel).read_text(encoding="utf-8")
+            self.assertIn("asset.model|default:asset.name|default:asset.unit_number", src)
+
+        # 2. #38: Check-in helper note accurately states Needs repair sets status to Unusable
+        checkin_src = (
+            base / "operations/templates/operations/checkin_form.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "Good or Fair condition sets status to Available; Needs repair or Damaged sets status to Unusable.",
+            checkin_src,
+        )
+
+        # 3. #39: build_user_notifications excludes cleared IDs BEFORE slicing [:5]
+        attention_assets = []
+        for idx in range(6):
+            attention_assets.append(
+                Asset.objects.create(
+                    unit_number=f"MNL-0991{idx}",
+                    name=f"Faulty Unit {idx}",
+                    category=self.category,
+                    model=f"Model {idx}",
+                    status="unusable",
+                    condition="damaged",
+                )
+            )
+        rf = RequestFactory()
+        req1 = rf.get("/")
+        req1.user = self.im_user
+        req1.session = {}
+        first_five = build_user_notifications(req1)
+        self.assertEqual(len(first_five), 5)
+
+        req2 = rf.get("/")
+        req2.user = self.im_user
+        req2.session = {"cleared_notification_ids": [item["id"] for item in first_five]}
+        after_clear = build_user_notifications(req2)
+        self.assertEqual(len(after_clear), 1)
+        self.assertEqual(after_clear[0]["id"], f"asset-{attention_assets[0].pk}")
+
+        # 4. #40: Expanded user sidebar selector does not shift Admin Mode Work Tools panel
+        nav_panels_css = (base / "config/static/css/nav_panels.css").read_text(encoding="utf-8")
+        self.assertIn(
+            'html.menu-sidebar-expanded[data-theme="admin"] .inline-settings-panel',
+            nav_panels_css,
+        )
+
+        # 5. #41: network_status.js re-applies offline form guard on cached fragment swaps
+        net_js = (base / "config/static/js/network_status.js").read_text(encoding="utf-8")
+        self.assertIn('window.addEventListener("snapbox:fragment-mounted"', net_js)

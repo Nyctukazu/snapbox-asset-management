@@ -1915,7 +1915,8 @@ html.menu-sidebar-expanded .inline-settings-panel {
 }
 
 /* ---------- Admin Mode Theme for the 4 Work Tools Panels & Modals ---------- */
-[data-theme="admin"] .inline-settings-panel {
+[data-theme="admin"] .inline-settings-panel,
+html.menu-sidebar-expanded[data-theme="admin"] .inline-settings-panel {
   top: 72px;
   left: 268px;
   background: #161826;

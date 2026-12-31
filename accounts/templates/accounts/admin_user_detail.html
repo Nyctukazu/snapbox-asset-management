@@ -118,7 +118,7 @@
           {% endfor %}
           <div class="admin-user-roles-footer">
             <button class="admin-users-button admin-users-button--save" type="submit"{% if not can_edit_roles %} disabled{% endif %}>Save changes</button>
-            <p class="admin-user-card-detail__footnote">{% if can_edit_roles %}Choose roles and save to apply changes.{% elif is_self %}You cannot change your own account roles here.{% elif target_is_protected_admin %}Only a Super Admin can change a Super Admin's roles.{% else %}You need the Role Admin or Super Admin role to change these roles.{% endif %}</p>
+            <p class="admin-user-card-detail__footnote">{{ roles_footnote }}</p>
           </div>
         </form>
       </div>

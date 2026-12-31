@@ -74,7 +74,7 @@ class AdminModeTests(TestCase):
 
     def test_password_then_email_code_opens_admin_dashboard(self):
         response = self.client.get(reverse("accounts:admin_enter"))
-        self.assertContains(response, "Confirm your password")
+        self.assertContains(response, "Enter admin mode")
 
         response = self.client.post(
             reverse("accounts:admin_enter"),
@@ -2557,3 +2557,69 @@ class MediumWave2AccountsBugFixesTests(TestCase):
             filters["active"] + filters["inactive"] + filters["pending"] + filters["banned"],
         )
         self.assertEqual(filters["all"], 2)
+
+    def test_admin_user_detail_roles_footnote_accuracy(self):
+        from accounts.admin_mode import start_admin_session
+
+        def enter_admin(actor):
+            self.client.force_login(actor)
+            session = self.client.session
+            session.save()
+            req = type("FakeReq", (), {"session": session, "user": actor, "META": {}})()
+            start_admin_session(req, actor)
+            session.save()
+
+        super_admin = User.objects.create_user(
+            email="fn-super@example.com",
+            password="Strong!Password2026",
+            first_name="Fn",
+            last_name="Super",
+        )
+        super_role, _ = Role.objects.get_or_create(name=Role.SUPER_ADMIN)
+        user_admin_role, _ = Role.objects.get_or_create(name=Role.USER_ADMIN)
+        role_admin_role, _ = Role.objects.get_or_create(name=Role.ROLE_ADMIN)
+        super_admin.roles.add(super_role)
+
+        viewer_only = User.objects.create_user(
+            email="fn-viewer@example.com",
+            password="Strong!Password2026",
+            first_name="Fn",
+            last_name="Viewer",
+            is_viewer_only=True,
+        )
+        user_admin = User.objects.create_user(
+            email="fn-ua@example.com",
+            password="Strong!Password2026",
+            first_name="Fn",
+            last_name="UserAdmin",
+        )
+        user_admin.roles.add(user_admin_role)
+        target_role_admin = User.objects.create_user(
+            email="fn-ra@example.com",
+            password="Strong!Password2026",
+            first_name="Fn",
+            last_name="RoleAdmin",
+        )
+        target_role_admin.roles.add(role_admin_role)
+
+        # Super Admin viewing viewer-only account sees accurate viewer-only explanation
+        enter_admin(super_admin)
+        resp_viewer = self.client.get(
+            reverse("accounts:admin_user_detail", args=[viewer_only.pk])
+        )
+        self.assertEqual(resp_viewer.status_code, 200)
+        self.assertContains(
+            resp_viewer,
+            "Viewer-only accounts cannot be assigned operational or admin roles.",
+        )
+
+        # User Admin viewing Role Admin sees accurate "admin account's roles" wording
+        enter_admin(user_admin)
+        resp_admin = self.client.get(
+            reverse("accounts:admin_user_detail", args=[target_role_admin.pk])
+        )
+        self.assertEqual(resp_admin.status_code, 200)
+        self.assertContains(
+            resp_admin,
+            "Only a Super Admin can change an admin account&#x27;s roles.",
+        )

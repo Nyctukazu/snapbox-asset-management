@@ -24,7 +24,7 @@
     <div class="ae-photo">
       <span class="ad-photo">{% include "core/partials/asset_icon.html" with asset=asset size=40 %}</span>
       <div>
-        <strong>{{ asset.model }}</strong>
+        <strong>{{ asset.model|default:asset.name|default:asset.unit_number }}</strong>
         <small>{{ asset.unit_number }} · Held by {{ active_assignment.holder.first_name }} {{ active_assignment.holder.last_name }}</small>
       </div>
     </div>
@@ -41,7 +41,7 @@
       </div>
     {% endfor %}
 
-    <p class="ae-note">Returning in Good, Fair, or Needs repair condition sets status to Available; Damaged sets status to Unusable.</p>
+    <p class="ae-note">Returning in Good or Fair condition sets status to Available; Needs repair or Damaged sets status to Unusable.</p>
     <div class="ae-actions">
       <a href="{{ cancel_url }}">Cancel</a>
       <button type="submit">Confirm check in</button>

@@ -65,7 +65,7 @@ from .forms import (
     SnapBoxPasswordChangeForm,
     SnapBoxSetPasswordForm,
 )
-from .models import Role, User, UserSession, VerificationToken
+from .models import AdminSession, Role, User, UserSession, VerificationToken
 from .signals import track_user_session
 from .telemetry import collect_request_telemetry
 from .validators import is_password_policy_compliant

@@ -231,6 +231,9 @@
   document.addEventListener("htmx:afterSettle", () => {
     setOfflineFormsGuard(navigator.onLine === false);
   });
+  window.addEventListener("snapbox:fragment-mounted", () => {
+    setOfflineFormsGuard(navigator.onLine === false);
+  });
 
   window.addEventListener("snapbox:network-degraded", flagTransientDegraded);
   window.addEventListener("snapbox:queue-changed", (event) => {

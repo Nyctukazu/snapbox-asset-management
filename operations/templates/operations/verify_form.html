@@ -24,7 +24,7 @@
     <div class="ae-photo">
       <span class="ad-photo">{% include "core/partials/asset_icon.html" with asset=asset size=40 %}</span>
       <div>
-        <strong>{{ asset.model }}</strong>
+        <strong>{{ asset.model|default:asset.name|default:asset.unit_number }}</strong>
         <small>{{ asset.unit_number }} · {{ asset.category }}</small>
       </div>
     </div>

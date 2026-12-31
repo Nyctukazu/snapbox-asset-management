@@ -728,6 +728,18 @@ def _render_user_detail(request, account, *, password_form=None):
         {"label": _format_activity(log.action), "logged_at": log.logged_at}
         for log in recent_logs
     ]
+    can_edit_roles = _can_edit_target_roles(request.user, account) and not is_pending
+    target_is_protected_admin = _has_admin_role(account) and not request.user.is_superadmin
+    if can_edit_roles:
+        roles_footnote = "Choose roles and save to apply changes."
+    elif is_self:
+        roles_footnote = "You cannot change your own account roles here."
+    elif account.is_viewer_only:
+        roles_footnote = "Viewer-only accounts cannot be assigned operational or admin roles."
+    elif target_is_protected_admin:
+        roles_footnote = "Only a Super Admin can change an admin account's roles."
+    else:
+        roles_footnote = "You need the Role Admin or Super Admin role to change these roles."
     context = {
         "active_nav": "admin_users",
         "account": account,
@@ -736,9 +748,10 @@ def _render_user_detail(request, account, *, password_form=None):
         "role_groups": _role_options(request, account) if not is_pending else [],
         "can_manage_accounts": _can_manage_accounts(request.user),
         "can_manage_roles": _can_manage_roles(request.user),
-        "can_edit_roles": _can_edit_target_roles(request.user, account) and not is_pending,
+        "can_edit_roles": can_edit_roles,
         "can_act_on_account": _can_act_on_account(request.user, account),
-        "target_is_protected_admin": _has_admin_role(account) and not request.user.is_superadmin,
+        "target_is_protected_admin": target_is_protected_admin,
+        "roles_footnote": roles_footnote,
         "active_session_count": _active_session_count(account),
         "recent_activity": recent_activity,
         "activity_href": reverse("integrity:admin_system_activity"),

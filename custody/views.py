@@ -331,7 +331,7 @@ def custodian(request):
             )
             for assignment in assignments:
                 row = {
-                    "model": assignment.asset.model,
+                    "model": assignment.asset.model or assignment.asset.name or assignment.asset.unit_number,
                     "unit_number": assignment.asset.unit_number,
                     "category": assignment.asset.category.name,
                     "status": "Returned" if assignment.returned_at else "Holding",
@@ -500,7 +500,7 @@ def custodian_detail(request, pk):
             asset = assignment.asset
 
             item = {
-                "model": asset.model,
+                "model": asset.model or asset.name or asset.unit_number,
                 "unit_number": asset.unit_number,
                 "category": asset.category.name,
                 "condition": asset.condition,

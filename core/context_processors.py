@@ -233,13 +233,21 @@ def build_user_notifications(request):
         return []
 
     cleared_ids = set(request.session.get("cleared_notification_ids", []))
+    cleared_asset_pks = [
+        int(cid[6:])
+        for cid in cleared_ids
+        if isinstance(cid, str) and cid.startswith("asset-") and cid[6:].isdigit()
+    ]
     seen_ids = set(request.session.get("seen_notification_ids", []))
-    assets = (
+    assets_qs = (
         Asset.objects.filter(is_archived=False)
         .filter(Q(status="unusable") | Q(condition__in=("damaged", "needs_repair")))
         .only("id", "unit_number", "model", "status", "condition")
-        .order_by("-created_at", "unit_number")[:5]
+        .order_by("-created_at", "unit_number")
     )
+    if cleared_asset_pks:
+        assets_qs = assets_qs.exclude(pk__in=cleared_asset_pks)
+    assets = assets_qs[:5]
 
     items = []
     for asset in assets:
