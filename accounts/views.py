@@ -307,6 +307,7 @@ def pending_approval_view(request):
         logout(request)
         return redirect("accounts:login")
     if not user.email_verified:
+        request.session.pop(SIGNUP_VERIFY_TOKEN_ID, None)
         request.session[SIGNUP_VERIFY_USER_ID] = user.pk
         request.session[SIGNUP_VERIFY_EMAIL] = user.email
     return render(request, "accounts/pending_approval.html")
@@ -343,14 +344,17 @@ class SnapBoxRegisterView(CreateView):
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        if (
-            self.request.method == "POST"
-            and "terms" not in self.request.POST
-            and self.request.session.get("terms_accepted")
-        ):
-            data = self.request.POST.copy()
-            data["terms"] = "on"
-            kwargs["data"] = data
+        if self.request.method == "POST":
+            if "terms_present" in self.request.POST:
+                if "terms" not in self.request.POST:
+                    self.request.session.pop("terms_accepted", None)
+            elif (
+                "terms" not in self.request.POST
+                and self.request.session.get("terms_accepted")
+            ):
+                data = self.request.POST.copy()
+                data["terms"] = "on"
+                kwargs["data"] = data
         return kwargs
 
     def post(self, request, *args, **kwargs):
@@ -1104,7 +1108,7 @@ def accept_terms(request):
         request.session["terms_accepted"] = True
         return redirect("accounts:register")
     request.session.pop("terms_accepted", None)
-    return redirect("accounts:terms")
+    return redirect("accounts:register")
 
 
 PWD_RESET_CODE_HASH = "pwd_reset_code_hash"

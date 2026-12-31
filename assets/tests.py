@@ -1195,7 +1195,8 @@ class InventoryPerformanceAndPhotoLimitTests(TestCase):
         self.assertTrue(asset.can_restore_archive)
 
         active_inv = self.client.get(reverse("assets:inventory"))
-        self.assertNotContains(active_inv, "MNL-80001")
+        self.assertNotIn("MNL-80001", [a["code"] for a in active_inv.context["assets"]])
+        self.assertContains(active_inv, "sb-flash--success")
         archived_inv = self.client.get(reverse("assets:inventory"), {"status": "archived"})
         self.assertContains(archived_inv, "MNL-80001")
 

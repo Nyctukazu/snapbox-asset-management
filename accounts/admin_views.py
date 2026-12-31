@@ -198,7 +198,7 @@ def _user_list(request):
             | Q(account_status=User.STATUS_ACTIVE, is_online=False)
         ).count(),
     }
-    total_count = base_users.count()
+    total_count = sum(status_counts.values())
 
     users = User.objects.prefetch_related("roles").annotate(
         _full_name=Concat(
@@ -261,7 +261,8 @@ def _user_list(request):
         display_limit = int(request.GET.get("limit", 4))
     except (TypeError, ValueError):
         display_limit = 4
-    display_limit = min(100, max(4, display_limit))
+    MAX_USER_LIST_LIMIT = 500
+    display_limit = min(MAX_USER_LIST_LIMIT, max(4, display_limit))
     account_users = list(accounts[:display_limit])
     for account in account_users:
         _attach_presence(
@@ -295,8 +296,8 @@ def _user_list(request):
         "account_users": account_users,
         "account_count": account_count,
         "shown_count": len(account_users),
-        "next_limit": min(display_limit + 4, account_count),
-        "has_more": account_count > display_limit,
+        "next_limit": min(display_limit + 4, account_count, MAX_USER_LIST_LIMIT),
+        "has_more": account_count > display_limit and display_limit < MAX_USER_LIST_LIMIT,
         "can_manage_accounts": _can_manage_accounts(request.user),
     }
 

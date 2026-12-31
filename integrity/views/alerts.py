@@ -131,7 +131,7 @@ def admin_alerts_mobile(request):
             "role__name",
             "review__id",
         )
-        .order_by("-logged_at", "-id")[:250]
+        .order_by("-logged_at", "-id")[:1000]
     )
     logs.reverse()
     anomaly_pks = _detect_anomaly_log_pks(logs, system_mode=True)

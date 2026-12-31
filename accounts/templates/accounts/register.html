@@ -45,8 +45,9 @@
 
       {% include "accounts/partials/bot_fields.html" %}
 
+      <input type="hidden" name="terms_present" value="1">
       <label class="auth-checkbox">
-        <input type="checkbox" name="terms" required class="auth-checkbox__input"{% if form.terms.value or request.session.terms_accepted %} checked{% endif %}>
+        <input type="checkbox" name="terms" required class="auth-checkbox__input"{% if form.is_bound %}{% if form.terms.value %} checked{% endif %}{% elif form.terms.value or request.session.terms_accepted %} checked{% endif %}>
         <span class="auth-checkbox__box" aria-hidden="true"></span>
         <span class="auth-checkbox__label">
           I agree to the

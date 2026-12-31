@@ -685,8 +685,8 @@ def _get_activity_context(request, selected_date=None):
             actor_user=request.user,
         )
 
-    q = (request.GET.get("q") or "").strip()
-    filter_mode = (request.GET.get("filter") or "all").strip().lower()
+    q = (request.GET.get("q") or request.POST.get("q") or "").strip()
+    filter_mode = (request.GET.get("filter") or request.POST.get("filter") or "all").strip().lower()
     allowed_filters = ("all", "critical", "assets", "accounts") if include_account_events else ("all", "critical", "assets")
     if filter_mode not in allowed_filters:
         filter_mode = "all"
@@ -870,7 +870,12 @@ def activity_review(request, event_id):
         return render(
             request,
             "integrity/partials/review_modal.html",
-            {"event": event, "selected_date_iso": selected_date.isoformat()},
+            {
+                "event": event,
+                "selected_date_iso": selected_date.isoformat(),
+                "filter_mode": request.POST.get("filter") or request.GET.get("filter") or "all",
+                "query": request.POST.get("q") or request.GET.get("q") or "",
+            },
         )
 
     event = _get_all_demo_events_by_id(show_contact=show_contact).get(event_id)
@@ -898,5 +903,10 @@ def activity_review(request, event_id):
     return render(
         request,
         "integrity/partials/review_modal.html",
-        {"event": event, "selected_date_iso": selected_date.isoformat()},
+        {
+            "event": event,
+            "selected_date_iso": selected_date.isoformat(),
+            "filter_mode": request.POST.get("filter") or request.GET.get("filter") or "all",
+            "query": request.POST.get("q") or request.GET.get("q") or "",
+        },
     )

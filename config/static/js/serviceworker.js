@@ -1,8 +1,8 @@
 /* SnapBox Service Worker: offline app shell, @zxing/browser precache, and safe read-only page caching.
    NEVER caches Admin Mode pages, auth endpoints, CSV/PDF exports, or non-GET mutations. */
 
-const SHELL_CACHE = "snapbox-shell-v19";
-const PAGE_CACHE = "snapbox-pages-v19";
+const SHELL_CACHE = "snapbox-shell-v20";
+const PAGE_CACHE = "snapbox-pages-v20";
 const OFFLINE_URL = "/offline/";
 
 const PRECACHE = [
@@ -141,15 +141,16 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/serviceworker.js") return;
 
   // App shell static assets & manifest: cache-first with background revalidation (SWR)
-  // so mobile navigation never blocks on CSS/JS/font/SVG network round-trips.
+  // keyed by pathname (no ?v= query) so precached assets hit immediately with zero duplicates.
   if (url.pathname.startsWith("/static/") || url.pathname === "/manifest.json") {
+    const cacheKey = new Request(url.origin + url.pathname);
     event.respondWith(
-      caches.match(req).then((cached) => {
+      caches.match(cacheKey).then((cached) => {
         const networkUpdate = fetch(req)
           .then((res) => {
             if (res && res.ok) {
               const copy = res.clone();
-              caches.open(SHELL_CACHE).then((cache) => cache.put(req, copy));
+              caches.open(SHELL_CACHE).then((cache) => cache.put(cacheKey, copy));
             }
             return res;
           })
@@ -160,7 +161,7 @@ self.addEventListener("fetch", (event) => {
           return cached;
         }
         return networkUpdate.then(
-          (res) => res || caches.match(req, { ignoreSearch: true })
+          (res) => res || caches.match(cacheKey, { ignoreSearch: true })
         );
       })
     );
@@ -173,9 +174,14 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate" || isHtmx || acceptsHtml) {
     if (isSensitiveOrNoCache(url)) {
       event.respondWith(
-        fetch(req).catch(() => {
+        fetch(req).catch(async () => {
           if (req.mode === "navigate") {
-            return caches.match(OFFLINE_URL);
+            const offlinePage = await caches.match(OFFLINE_URL);
+            if (offlinePage) return offlinePage;
+            return new Response(
+              "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>Offline | SnapBox</title></head><body><h1>Offline</h1><p>Reconnect to continue.</p></body></html>",
+              { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }
+            );
           }
           return new Response(
             '<div class="sb-offline-fragment" role="status" aria-live="polite"><strong>Offline</strong> — Reconnect to load this view.</div>',

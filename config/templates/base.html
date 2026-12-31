@@ -31,7 +31,7 @@
 
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=2">
   <link rel="stylesheet" href="{% static 'css/role-tags.css' %}">
-  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=5">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}?v=6">
   <link rel="stylesheet" href="{% static 'css/shell.css' %}?v=6">
   <link rel="stylesheet" href="{% static 'css/nav.css' %}?v=6">
   {% if not is_mobile_shell %}
@@ -88,6 +88,15 @@
           <a href="?shell=auto">Return to mobile field view</a>
         </div>
       {% endif %}
+      {% block flash_messages %}
+        {% if messages %}
+          <div class="sb-flash-stack" role="status" aria-live="polite">
+            {% for message in messages %}
+              <div class="sb-flash sb-flash--{{ message.level_tag|default:'info' }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endblock %}
       <div id="sb-page-content" class="sb-skeleton-host"{% if is_mobile_shell %} hx-history-elt{% endif %}>
         {% block content %}{% endblock %}
       </div>
@@ -108,10 +117,10 @@
 
   {# Self-hosted so it still loads from the offline cache #}
   <script src="{% static 'js/htmx.min.js' %}"></script>
-  <script src="{% static 'js/nav.js' %}?v=7"></script>
+  <script src="{% static 'js/nav.js' %}?v=8"></script>
   {% if is_mobile_shell %}
     <script src="{% static 'js/fragment_cache.js' %}?v=2" defer></script>
-    <script src="{% static 'js/mobile_nav.js' %}?v=7" defer></script>
+    <script src="{% static 'js/mobile_nav.js' %}?v=8" defer></script>
   {% endif %}
   {% block photo_picker_js %}{% if not is_mobile_shell %}<script src="{% static 'js/photo_picker.js' %}?v=3" defer></script>{% endif %}{% endblock %}
   <script src="{% static 'js/scanner.js' %}?v=4"></script>

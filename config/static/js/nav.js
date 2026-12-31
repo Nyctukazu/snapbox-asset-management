@@ -577,6 +577,34 @@ document.addEventListener("click", (event) => {
     }
   }
 
+  function syncMobileAlertTabs() {
+    const listEl = document.getElementById("mobile-admin-alert-list");
+    const shell = document.querySelector("[data-admin-alerts-mobile]");
+    if (!shell) return;
+
+    let activeState = listEl ? listEl.getAttribute("data-active-state") || "" : "";
+    if (!activeState) {
+      try {
+        activeState = new URL(window.location.href).searchParams.get("state") || "";
+      } catch (_) {
+        activeState = "";
+      }
+    }
+    if (!activeState) return;
+
+    shell.querySelectorAll(".field-tab[data-alert-state]").forEach((tabEl) => {
+      const isMatch = tabEl.getAttribute("data-alert-state") === activeState;
+      tabEl.classList.toggle("is-active", isMatch);
+      if (isMatch) {
+        tabEl.setAttribute("aria-current", "page");
+      } else {
+        tabEl.removeAttribute("aria-current");
+      }
+    });
+  }
+
   document.addEventListener("htmx:afterSwap", syncFieldCustodyTabs);
+  document.addEventListener("htmx:afterSwap", syncMobileAlertTabs);
   window.addEventListener("snapbox:fragment-mounted", syncFieldCustodyTabs);
+  window.addEventListener("snapbox:fragment-mounted", syncMobileAlertTabs);
 })();

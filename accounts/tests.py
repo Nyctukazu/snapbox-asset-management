@@ -2432,3 +2432,128 @@ class SignupVerificationAndBotHardeningTests(TestCase):
                 self.assertFalse(bool(user.avatar))
                 self.assertFalse(storage.exists(anon_name))
                 self.assertIsNone(ActivityLog.verify_chain())
+
+
+class MediumWave2AccountsBugFixesTests(TestCase):
+    def test_auth_forms_have_explicit_actions(self):
+        # #27: password_reset_request.html always posts to accounts:password_reset
+        reset_resp = self.client.get(reverse("accounts:password_reset"))
+        self.assertEqual(reset_resp.status_code, 200)
+        self.assertContains(
+            reset_resp, f'action="{reverse("accounts:password_reset")}"'
+        )
+
+        # #27: admin_mode.html posts to admin_enter in password stage
+        admin = User.objects.create_user(
+            email="mw2-admin@example.com",
+            password="Strong!Password2026",
+            first_name="MW2",
+            last_name="Admin",
+        )
+        super_role, _ = Role.objects.get_or_create(name=Role.SUPER_ADMIN)
+        admin.roles.add(super_role)
+        self.client.force_login(admin)
+        enter_resp = self.client.get(reverse("accounts:admin_enter"))
+        self.assertEqual(enter_resp.status_code, 200)
+        self.assertContains(
+            enter_resp, f'action="{reverse("accounts:admin_enter")}"'
+        )
+
+    def test_pending_approval_clears_stale_signup_verify_token_id(self):
+        from accounts.views import SIGNUP_VERIFY_EMAIL, SIGNUP_VERIFY_TOKEN_ID, SIGNUP_VERIFY_USER_ID
+
+        pending = User.objects.create_user(
+            email="mw2-pending@example.com",
+            password="Strong!Password2026",
+            first_name="Pend",
+            last_name="User",
+            account_status=User.STATUS_PENDING,
+            email_verified=False,
+        )
+        self.client.force_login(pending)
+        session = self.client.session
+        session[SIGNUP_VERIFY_TOKEN_ID] = 999999
+        session.save()
+
+        resp = self.client.get(reverse("accounts:pending_approval"))
+        self.assertEqual(resp.status_code, 200)
+        session = self.client.session
+        self.assertNotIn(SIGNUP_VERIFY_TOKEN_ID, session)
+        self.assertEqual(session[SIGNUP_VERIFY_USER_ID], pending.pk)
+        self.assertEqual(session[SIGNUP_VERIFY_EMAIL], pending.email)
+
+    def test_declining_or_unchecking_terms_blocks_registration(self):
+        # Accept then decline on terms page -> clears session and redirects to register
+        self.client.post(reverse("accounts:accept_terms"), {"action": "accept"})
+        self.assertTrue(self.client.session.get("terms_accepted"))
+
+        decline_resp = self.client.post(
+            reverse("accounts:accept_terms"), {"action": "decline"}
+        )
+        self.assertRedirects(decline_resp, reverse("accounts:register"))
+        self.assertNotIn("terms_accepted", self.client.session)
+
+        # Even if previously accepted, submitting form with terms_present=1 and no terms checkbox fails
+        self.client.post(reverse("accounts:accept_terms"), {"action": "accept"})
+        unchecked_resp = self.client.post(
+            reverse("accounts:register"),
+            {
+                "first_name": "No",
+                "last_name": "Terms",
+                "email": "mw2-noterms@example.com",
+                "password1": "Strong!Password2026",
+                "password2": "Strong!Password2026",
+                "terms_present": "1",
+            },
+        )
+        self.assertEqual(unchecked_resp.status_code, 200)
+        self.assertContains(unchecked_resp, "You must agree to the Terms")
+        self.assertNotIn("terms_accepted", self.client.session)
+        self.assertFalse(User.objects.filter(email="mw2-noterms@example.com").exists())
+
+    def test_admin_users_all_count_excludes_unverified_pending_and_cap_stops_has_more(self):
+        admin = User.objects.create_user(
+            email="mw2-uc-admin@example.com",
+            password="Strong!Password2026",
+            first_name="UC",
+            last_name="Admin",
+        )
+        super_role, _ = Role.objects.get_or_create(name=Role.SUPER_ADMIN)
+        admin.roles.add(super_role)
+        # Unverified pending user (must NOT inflate All count)
+        User.objects.create_user(
+            email="mw2-unverified@example.com",
+            password="Strong!Password2026",
+            first_name="Unv",
+            last_name="Pend",
+            account_status=User.STATUS_PENDING,
+            email_verified=False,
+        )
+        # Verified pending user (must count in both Pending and All)
+        User.objects.create_user(
+            email="mw2-verified@example.com",
+            password="Strong!Password2026",
+            first_name="Ver",
+            last_name="Pend",
+            account_status=User.STATUS_PENDING,
+            email_verified=True,
+        )
+
+        self.client.force_login(admin)
+        # Enter Admin Mode directly via helper session + AdminSession
+        from accounts.admin_mode import start_admin_session
+        session = self.client.session
+        session.save()
+        req = type("FakeReq", (), {"session": session, "user": admin, "META": {}})()
+        start_admin_session(req, admin)
+        session.save()
+
+        resp = self.client.get(reverse("accounts:admin_users"))
+        self.assertEqual(resp.status_code, 200)
+        filters = {item["key"]: item["count"] for item in resp.context["status_filters"]}
+        self.assertEqual(filters["pending"], 1)
+        self.assertEqual(
+            filters["all"],
+            filters["active"] + filters["inactive"] + filters["pending"] + filters["banned"],
+        )
+        self.assertEqual(filters["all"], 2)

@@ -1116,7 +1116,7 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertIn('"/static/js/fragment_cache.js"', sw_src)
         self.assertIn('"/static/js/mobile_nav.js"', sw_src)
         self.assertIn("event.waitUntil(networkUpdate);", sw_src)
-        self.assertIn("snapbox-shell-v19", sw_src)
+        self.assertIn("snapbox-shell-v20", sw_src)
         self.assertIn('if (url.pathname === "/serviceworker.js") return;', sw_src)
         self.assertIn("!isHtmx &&", sw_src)
 
@@ -2000,3 +2000,99 @@ class AsymmetricCompanionShellTests(TestCase):
         self.assertIn("setLabelsError", inline_src)
         self.assertIn("&summary=1", inline_src)
         self.assertIn("Enable at least one Include filter", inline_src)
+
+    def test_medium_wave_2_flash_mobile_shell_sw_and_activity_alerts_fixes(self):
+        from datetime import timedelta
+        from pathlib import Path
+        from django.conf import settings
+        from django.utils import timezone
+        from integrity.models import ActivityLog
+        from integrity.services import log_activity
+
+        base = Path(settings.BASE_DIR)
+
+        # 1. #31: Flash messages render on / and /menu/ via base.html, without duplicating on /accounts/login/
+        self.client.force_login(self.ao_user)
+        bad_prof = self.client.post(
+            reverse("accounts:profile_update"),
+            {"first_name": "", "last_name": ""},
+            follow=True,
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(bad_prof.status_code, 200)
+        self.assertContains(bad_prof, "sb-flash--error")
+        self.assertContains(bad_prof, "Please provide both first and last name.")
+
+        # Login template suppresses base.html flash_messages block so messages aren't double-rendered
+        login_tpl = (base / "accounts" / "templates" / "accounts" / "login.html").read_text(encoding="utf-8")
+        self.assertIn("{% block flash_messages %}{% endblock %}", login_tpl)
+
+        # 2. #32: Direct mobile /menu/ keeps mobile_field_bar; mobile_nav skips /menu/ seed & reverts active tab on error
+        mob_menu = self.client.get(reverse("core:menu"), **self.MOBILE_HEADERS)
+        self.assertEqual(mob_menu.status_code, 200)
+        self.assertContains(mob_menu, "mobile-field-bar")
+        mnav_src = (base / "config" / "static" / "js" / "mobile_nav.js").read_text(encoding="utf-8")
+        self.assertIn('!document.getElementById("mainMenuView")', mnav_src)
+        self.assertIn("syncBottomNavActive(window.location.pathname);", mnav_src)
+
+        # 3. #33: Service Worker normalizes static cacheKey by pathname & guards missing OFFLINE_URL
+        sw_src = (base / "config" / "static" / "js" / "serviceworker.js").read_text(encoding="utf-8")
+        self.assertIn("const cacheKey = new Request(url.origin + url.pathname);", sw_src)
+        self.assertIn("const offlinePage = await caches.match(OFFLINE_URL);", sw_src)
+
+        # 4. #34a: Admin Dashboard "Failed logins" link uses ?tab=accounts
+        admin_views_src = (base / "core" / "views" / "admin.py").read_text(encoding="utf-8")
+        self.assertIn('f"{activity_url}?tab=accounts"', admin_views_src)
+        self.assertNotIn('?filter=accounts"', admin_views_src)
+
+        # 4. #34b: Mobile alerts uses 1000-row window and exposes data-active-state + tab sync
+        alerts_src = (base / "integrity" / "views" / "alerts.py").read_text(encoding="utf-8")
+        self.assertIn("[:1000]", alerts_src)
+        self.client.force_login(self.admin_user)
+        alerts_resp = self.client.get(
+            reverse("integrity:admin_alerts_mobile"),
+            {"state": "all"},
+            HTTP_HX_REQUEST="true",
+            **self.MOBILE_HEADERS,
+        )
+        self.assertEqual(alerts_resp.status_code, 200)
+        self.assertContains(alerts_resp, 'id="mobile-admin-alert-list" data-active-state="all"')
+        nav_src = (base / "config" / "static" / "js" / "nav.js").read_text(encoding="utf-8")
+        self.assertIn("function syncMobileAlertTabs()", nav_src)
+
+        # 4. #34c: anomaly_detail finds an anomaly older than the global 1000-row cap via its date
+        old_log = log_activity(
+            action="admin_mode.lockout",
+            entity="account",
+            entity_id=self.admin_user.pk,
+            user=self.admin_user,
+            role=None,
+            details={"reason": "rate_limited"},
+        )
+        ActivityLog.objects.filter(pk=old_log.pk).update(
+            logged_at=timezone.now() - timedelta(days=30)
+        )
+        self._enter_admin_mode()
+        detail_resp = self.client.get(
+            reverse("integrity:admin_anomaly_detail", args=[old_log.pk]),
+            **self.DESKTOP_HEADERS,
+        )
+        self.assertEqual(detail_resp.status_code, 200)
+
+        # 4. #34d: user activity_review modal preserves filter & q in hidden inputs
+        user_log = log_activity(
+            action="custody.checkout",
+            entity="asset",
+            entity_id=self.asset.pk,
+            user=self.admin_user,
+            role=None,
+            details={"critical": True, "alert_title": "Test Critical"},
+        )
+        modal_resp = self.client.get(
+            reverse("integrity:activity_review", args=[user_log.pk]),
+            {"date": timezone.localdate().isoformat(), "filter": "critical", "q": "MNL-00001"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(modal_resp.status_code, 200)
+        self.assertContains(modal_resp, 'name="filter" value="critical"')
+        self.assertContains(modal_resp, 'name="q" value="MNL-00001"')

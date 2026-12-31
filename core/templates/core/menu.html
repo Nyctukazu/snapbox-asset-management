@@ -2,7 +2,7 @@
 {% load static %}
 
 {% block title %}Menu{% endblock %}
-{% block header %}{% endblock %}
+{% block header %}{% if is_mobile_shell %}{{ block.super }}{% endif %}{% endblock %}
 
 {% block photo_picker_css %}<link rel="stylesheet" href="{% static 'css/photo_picker.css' %}?v=3">{% endblock %}
 {% block photo_picker_modal %}{% include "components/photo_capture_modal.html" %}{% endblock %}

@@ -265,8 +265,8 @@ def dashboard(request):
                 "secondary_label": "Users",
                 "secondary_href": users_url,
                 "primary_label": "Investigate",
-                "primary_href": f"{activity_url}?filter=accounts",
-                "href": f"{activity_url}?filter=accounts",
+                "primary_href": f"{activity_url}?tab=accounts",
+                "href": f"{activity_url}?tab=accounts",
             }
         )
     if pending_count > 0:

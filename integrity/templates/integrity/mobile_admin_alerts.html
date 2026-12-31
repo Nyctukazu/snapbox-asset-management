@@ -29,6 +29,7 @@
 
   <nav class="field-tabs" aria-label="Alert filter" hx-sync="closest .field-shell:abort">
     <a class="field-tab{% if state == 'open' %} is-active{% endif %}"
+       data-alert-state="open"
        href="{% url 'integrity:admin_alerts_mobile' %}?state=open"
        hx-get="{% url 'integrity:admin_alerts_mobile' %}?state=open"
        hx-target="#mobile-admin-alert-list"
@@ -36,6 +37,7 @@
        hx-push-url="true"
        data-skeleton-kind="alerts">Open ({{ open_count }})</a>
     <a class="field-tab{% if state == 'all' %} is-active{% endif %}"
+       data-alert-state="all"
        href="{% url 'integrity:admin_alerts_mobile' %}?state=all"
        hx-get="{% url 'integrity:admin_alerts_mobile' %}?state=all"
        hx-target="#mobile-admin-alert-list"

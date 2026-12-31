@@ -41,7 +41,7 @@
           <button
             type="button"
             class="critical-card__review"
-            hx-get="{% url 'integrity:activity_review' ev.id %}?date={{ selected_date_iso }}"
+            hx-get="{% url 'integrity:activity_review' ev.id %}?date={{ selected_date_iso }}&amp;filter={{ filter_mode|urlencode }}&amp;q={{ query|urlencode }}"
             hx-target="#activity-modal-root"
             hx-swap="innerHTML"
           >
@@ -134,7 +134,7 @@
             <button
               type="button"
               class="event-card__title-btn"
-              hx-get="{% url 'integrity:activity_review' ev.id %}?date={{ selected_date_iso }}"
+              hx-get="{% url 'integrity:activity_review' ev.id %}?date={{ selected_date_iso }}&amp;filter={{ filter_mode|urlencode }}&amp;q={{ query|urlencode }}"
               hx-target="#activity-modal-root"
               hx-swap="innerHTML"
             >

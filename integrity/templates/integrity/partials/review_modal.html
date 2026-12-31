@@ -54,6 +54,8 @@
       >
         {% csrf_token %}
         <input type="hidden" name="date" value="{{ selected_date_iso }}">
+        <input type="hidden" name="filter" value="{{ filter_mode|default:'all' }}">
+        <input type="hidden" name="q" value="{{ query|default:'' }}">
         {% if event.is_reviewed %}
         <input type="hidden" name="action" value="unreview">
         <button type="submit" class="btn-outline">Restore to critical alerts</button>

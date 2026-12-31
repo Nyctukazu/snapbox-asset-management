@@ -421,3 +421,49 @@ body {
     white-space: nowrap;
   }
 }
+
+/* ---------- Global Django Flash Messages ---------- */
+.sb-flash-stack {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px 0;
+  max-width: var(--desktop-max-width, 1280px);
+  margin: 0 auto;
+}
+.sb-flash {
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.sb-flash--error {
+  border-color: #b42318;
+  background: #fee4e2;
+  color: #7a271a;
+}
+.sb-flash--warning {
+  border-color: #b54708;
+  background: #fef0c7;
+  color: #7a2e0e;
+}
+.sb-flash--success {
+  border-color: #067647;
+  background: #dcfae6;
+  color: #067647;
+}
+.sb-flash--info,
+.sb-flash--debug {
+  border-color: #175cd3;
+  background: #eff8ff;
+  color: #1849a9;
+}
+
+.terms-actions__form {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}

@@ -26,15 +26,15 @@
     {% include "accounts/partials/terms_content.html" %}
 
     <div class="terms-actions">
-      <form method="post" action="{% url 'accounts:accept_terms' %}">
+      <form method="post" action="{% url 'accounts:accept_terms' %}" class="terms-actions__form">
         {% csrf_token %}
         <button type="submit" name="action" value="accept" class="btn btn--primary btn--full">
           Accept &amp; Continue
         </button>
+        <button type="submit" name="action" value="decline" class="btn btn--ghost btn--full">
+          Decline
+        </button>
       </form>
-      <a href="{% url 'accounts:register' %}" class="btn btn--ghost btn--full">
-        Decline
-      </a>
     </div>
   </div>
 </div>

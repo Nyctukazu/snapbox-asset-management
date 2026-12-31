@@ -902,17 +902,21 @@ def system_activity(request):
 @admin_mode_required
 @require_http_methods(["GET", "POST"])
 def anomaly_detail(request, log_id):
-    all_events = _load_system_events(selected_date=None)
-    event = next((ev for ev in all_events if ev["id"] == log_id), None)
-    if event is None:
-        raise Http404("Activity event not found.")
-
     log_obj = (
         ActivityLog.objects.select_related("user", "role", "review", "review__reviewed_by")
         .filter(pk=log_id)
         .first()
     )
     if log_obj is None:
+        raise Http404("Activity event not found.")
+
+    all_events = _load_system_events(selected_date=None)
+    event = next((ev for ev in all_events if ev["id"] == log_id), None)
+    if event is None:
+        event_date = timezone.localdate(log_obj.logged_at)
+        dated_events = _load_system_events(selected_date=event_date)
+        event = next((ev for ev in dated_events if ev["id"] == log_id), None)
+    if event is None:
         raise Http404("Activity event not found.")
 
     review_error = ""

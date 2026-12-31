@@ -1,4 +1,4 @@
-{% if not append_only %}<div class="field-list" id="mobile-admin-alert-list" aria-live="polite">{% endif %}
+{% if not append_only %}<div class="field-list" id="mobile-admin-alert-list" data-active-state="{{ state }}" aria-live="polite">{% endif %}
   {% for alert in alerts %}
     <button type="button"
             class="field-alert-item"

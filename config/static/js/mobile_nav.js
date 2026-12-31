@@ -528,6 +528,12 @@
     releaseInflight(target);
     if (!target || isPageContentTarget(target)) {
       hideProgress();
+      if (
+        isPageContentTarget(target) &&
+        (event.type !== "htmx:afterRequest" || !xhr || xhr.status === 0 || xhr.status >= 400)
+      ) {
+        syncBottomNavActive(window.location.pathname);
+      }
     }
 
     // Invalidate on confirmed non-GET HTMX mutations or explicit server header.
@@ -640,7 +646,8 @@
     initialApi &&
     initialContent &&
     initialApi.isCacheableUrl(initialUrl) &&
-    !document.querySelector("[data-admin-alerts-mobile]")
+    !document.querySelector("[data-admin-alerts-mobile]") &&
+    !document.getElementById("mainMenuView")
   ) {
     const titleTag = document.title ? `<title>${document.title}</title>` : "";
     initialApi.put("sb-page-content", initialUrl, titleTag + initialContent.innerHTML);
